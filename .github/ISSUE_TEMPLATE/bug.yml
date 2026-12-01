@@ -1,0 +1,53 @@
+name: Relatar um problema
+description: Algo no Daidalos não funciona como deveria.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por avisar! Falha de segurança **não** entra aqui: siga a [política de segurança](https://github.com/ByelBardini/daidalos/security/policy).
+  - type: textarea
+    id: steps
+    attributes:
+      label: Passos para reproduzir
+      description: O que você fez, passo a passo, até o problema aparecer.
+      placeholder: |
+        1. Abri o mapa …
+        2. Desenhei uma parede e coloquei uma porta …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: O que você esperava
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: O que aconteceu
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Sistema
+      options:
+        - Windows
+        - Linux
+        - macOS
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versão do Daidalos
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Prints, vídeo ou o mapa (.daidalos)
+      description: Arraste os arquivos para cá. Um `.daidalos` que reproduz o problema ajuda muito.

@@ -1,0 +1,17 @@
+# Limites do CLAUDE.md. Os níveis dos lints ficam no [workspace.lints] do Cargo.toml;
+# a lista e o porquê de cada um estão em .claude/skills/refatorar/SKILL.md.
+# app/clippy.toml sobe o teto de linhas para 60 (componente); crates/core/clippy.toml
+# proíbe relógio e sorteio (o core é determinístico).
+
+too-many-lines-threshold = 20
+too-many-arguments-threshold = 4
+cognitive-complexity-threshold = 10
+excessive-nesting-threshold = 4
+
+disallowed-names = ["..", "data", "handler", "manager", "helper", "helpers", "utils", "tmp", "temp", "stuff", "thing", "obj"]
+allowed-idents-below-min-chars = ["..", "a", "b"]
+
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-dbg-in-tests = true
+allow-print-in-tests = true
