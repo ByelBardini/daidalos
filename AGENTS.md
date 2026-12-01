@@ -2,7 +2,7 @@
 
 Leia este arquivo **antes** de explorar ou alterar o código. O produto está descrito em [`docs/spec.md`](docs/spec.md) (editor de grids e mapas de batalha para RPG: app desktop em Dioxus, servidor em Axum, Postgres e S3, exportação em PNG/JPG/WebP). O detalhe por área do que já existe fica em [`docs/context/`](docs/context/) — abra só o arquivo relevante para a tarefa. Estilo e comportamento do agente: `CLAUDE.md`.
 
-> **Estado do repositório:** só a spec e a configuração de agentes. O workspace Cargo nasce na fase 0 da spec (§10). Até lá, stack, layout e comandos abaixo são o **alvo**: quem cria a pasta segue esta forma, e o `/atualizar-contexto` corrige o que mudar.
+> **Estado do repositório:** workspace criado; o layout abaixo vira real conforme as áreas nascem. Pasta que ainda não existe segue esta forma ao nascer, e o `/atualizar-contexto` corrige o que mudar. Versões: todas em `[workspace.dependencies]` do `Cargo.toml` da raiz; cada crate só declara `<crate>.workspace = true`.
 
 ## Stack
 
@@ -10,10 +10,10 @@ Leia este arquivo **antes** de explorar ou alterar o código. O produto está de
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `crates/core` (`daidalos-core`) | Rust puro: modelo do documento (`MapDocument`, camadas, paredes, aberturas, objetos), geometria, comandos de undo/redo, migração do esquema, renderizador `tiny-skia`, exportação (`image`, `webp`), pacote `.daidalos` (zip); `serde` |
 | `crates/api` (`daidalos-api`)   | Tipos da API (request/response) com `serde`, `#[serde(deny_unknown_fields)]` e construtor que valida; depende só de `serde` e `daidalos-core`                                |
-| `app/` (`daidalos-app`)         | Dioxus (desktop, webview), CSS com variáveis de tema (só escuro), viewport do editor em SVG, cliente HTTP, `keyring` (token no cofre do sistema), Fluent (i18n, pt-BR padrão) |
-| `server/` (`daidalos-server`)   | Axum, Tokio, SQLx + PostgreSQL, `aws-sdk-s3` (MinIO no dev), `argon2`, `tracing` (JSON), migrações em `server/migrations/`, CLI de admin (`user create`)                       |
+| `app/` (`daidalos-app`)         | Dioxus 0.7 (desktop, webview), CSS com variáveis de tema (só escuro), viewport do editor em SVG, cliente HTTP, `keyring` (token no cofre do sistema), Fluent (i18n, pt-BR padrão) |
+| `server/` (`daidalos-server`)   | Axum 0.8, Tokio, SQLx 0.9 + PostgreSQL 17, `aws-sdk-s3` (Garage no dev), `argon2`, `tracing` (JSON), migrações em `server/migrations/`, CLI de admin (`user create`)                       |
 | `xtask/`                        | `cargo xtask`: ferramentas do repositório (mockup das telas por `dioxus-ssr`; depois, os drivers das skills)                                                                 |
-| Ferramentas                     | Cargo workspace, `rustfmt`, Clippy (limites em `clippy.toml` e `[workspace.lints]`), `cargo-machete`, Docker Compose (Postgres + MinIO), GitHub Actions                      |
+| Ferramentas                     | Rust 1.99+ (edition 2024), Cargo workspace (resolver 3), `rustfmt`, Clippy (limites em `clippy.toml` e `[workspace.lints]`), `cargo-machete`, Docker Compose (Postgres + Garage), GitHub Actions                      |
 
 ## Layout do repositório
 
@@ -45,8 +45,9 @@ server/src/infrastructure/    # Um adaptador por porta (storage S3, argon2, rel�
 server/src/modules/<m>/       # Um módulo por área (users, sessions, maps, folders, tags, assets)
 server/migrations/            # SQL das migrações (sqlx migrate)
 server/tests/                 # Integração: Router real + Postgres descartável (#[sqlx::test])
+server/Dockerfile             # Imagem do server (multi-stage); contexto do build na raiz, filtrado pelo .dockerignore
 xtask/                        # cargo xtask <tarefa>
-infra/compose/compose.yaml    # Postgres e MinIO de desenvolvimento; serviço do server para a VPS
+infra/compose/compose.yaml    # Postgres e Garage de desenvolvimento; serviço do server (profile prod); garage.toml ao lado
 docs/spec.md                  # Especificação do produto (escopo, modelo, arquitetura, fases)
 docs/context/                 # Memória do projeto para agentes de IA: <area>.md é o índice, <area>/ o detalhe
 docs/plans/                   # Planos (fora do git): pasta do /planejamento e do /construir-tela, arquivo único do /refatorar
@@ -59,13 +60,13 @@ docs/plans/                   # Planos (fora do git): pasta do /planejamento e d
 .github/                      # CI (workflows/ci.yml), dependabot.yml, ISSUE_TEMPLATE/, pull_request_template.md
 ```
 
-Comandos da raiz (a partir da fase 0):
+Comandos da raiz:
 
 - `cargo build --workspace` · `cargo check --workspace`
 - `cargo test --workspace` — unit, `tests/` e doctests de todos os crates · `cargo test -p daidalos-<crate>` — um crate · `cargo test -p daidalos-<crate> <nome>` — um teste
 - `cargo clippy --workspace --all-targets -- -D warnings` · `cargo fmt --all` · `cargo fmt --all --check` · `cargo machete` (dependência sem uso)
-- `dx serve -p daidalos-app` — o app desktop em desenvolvimento (CLI do Dioxus)
-- `docker compose -f infra/compose/compose.yaml up -d` — Postgres e MinIO de desenvolvimento · `cargo run -p daidalos-server` — a API · `sqlx migrate run --source server/migrations` — aplica as migrações no `DATABASE_URL` · `cargo run -p daidalos-server -- user create <usuário>` — cria conta
+- `dx serve -p daidalos-app` — o app desktop em desenvolvimento (CLI do Dioxus) · `dx build -p daidalos-app --release` e `target\dx\daidalos-app\release\windows\app\daidalos-app.exe --stress-scene` — a cena de carga com o contador de fps (o `cargo run` abre sem o tema)
+- `docker compose -f infra/compose/compose.yaml up -d` — Postgres e Garage de desenvolvimento · `docker compose -f infra/compose/compose.yaml --profile prod up -d --build` — o mesmo com a imagem do server · `cargo run -p daidalos-server` — a API · `sqlx migrate run --source server/migrations` — aplica as migrações no `DATABASE_URL` · `cargo run -p daidalos-server -- user create <usuário>` — cria conta (ainda não existe: chega com o login)
 - `cargo xtask mockup <pasta das telas> [saída]` — as telas de um plano num `index.html` só, renderizadas com os componentes reais
 
 ## Grafo de crates
@@ -81,6 +82,7 @@ daidalos-core  ◄──  daidalos-api  ◄──  daidalos-app
 - Regra que o app **e** o servidor precisam (geometria, validação do documento, migração do esquema, render da miniatura) → `crates/core`.
 - Forma do que atravessa a rede → `crates/api`.
 - App e servidor nunca dependem um do outro.
+- Toda aresta do grafo já está declarada, mesmo sem uso; a que o código ainda não usa fica em `[package.metadata.cargo-machete] ignored` do `Cargo.toml` do crate. Quem passa a usar a aresta tira o nome da lista (lista vazia → apaga a seção), senão o `cargo machete` do CI não vê dependência morta.
 
 ## Camadas do server
 
@@ -105,6 +107,13 @@ Uma linha por **hub**; o detalhe mora no arquivo, não nesta tabela. O hub de um
 | Área | O que cobre | Arquivo |
 | ---- | ----------- | ------- |
 | Design system | Marca (asa de Dédalo, família Lorkarium), tokens de cor e fonte, componentes, moldura do editor, regras anti-template e voz; arquivos da marca em `app/assets/brand/` | [`docs/context/design-system.md`](docs/context/design-system.md) |
+| api | `daidalos-api`: um arquivo por área de tipos de request/response, serde e validação; `health` é o primeiro | [`docs/context/api.md`](docs/context/api.md) |
+| app | `daidalos-app`: composição em `main.rs`, tema e fontes embutidas, i18n (Fluent pt-BR e formatador de número), componentes compartilhados; detalhe em `app/interface.md` | [`docs/context/app.md`](docs/context/app.md) |
+| editor | `app/src/editor/` e `app/src/routes/editor.rs`: a câmera (a única conta mundo ↔ tela), ferramentas e atalhos, a moldura, o viewport SVG com grid, pan e zoom, e a cena de carga `--stress-scene`; o spike do SVG (o SVG fica) em `editor/spike-svg.md` | [`docs/context/editor.md`](docs/context/editor.md) |
+| core | `daidalos-core`: regras do crate (sem relógio nem I/O), módulos `document` e `geometry`, valores do grid e do mundo com faixas, padrão do grid e do fundo | [`docs/context/core.md`](docs/context/core.md) |
+| infra | Compose (Postgres 17, Garage e o bucket, `server` no profile `prod`), Dockerfile do server, portas, credenciais e o `.env.example` | [`docs/context/infra.md`](docs/context/infra.md) |
+| server | `daidalos-server`: config e env vars, pool e `ping`, migrações no boot, router com log por requisição, `GET /health`; esquema do Postgres em `server/esquema.md` | [`docs/context/server.md`](docs/context/server.md) |
+| xtask | `cargo xtask <tarefa>`: o alias, as tarefas existentes e como acrescentar uma | [`docs/context/xtask.md`](docs/context/xtask.md) |
 
 Área sem linha aqui ainda não tem doc: o `/atualizar-contexto` cria o hub junto com o primeiro código da área. Até lá, a referência é o `docs/spec.md`.
 

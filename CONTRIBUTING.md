@@ -10,14 +10,18 @@ Obrigado pelo interesse! O Daidalos é open source: issues, sugestões e pull re
 - O detalhe de cada área (rotas, tabelas, documento do mapa, armadilhas): [docs/context/](docs/context/). Leia o arquivo da área antes de mexer no código dela e atualize-o junto com a mudança.
 - Mudança grande ou que mexe no produto? Abra uma issue de sugestão antes, para combinarmos o caminho.
 
+## Ambiente
+
+Pré-requisitos, instalação das ferramentas (`dx`, `sqlx-cli`, `cargo-machete`) e os comandos do dia a dia estão no [README](README.md#ambiente-de-desenvolvimento).
+
 ## Pull requests
 
 1. Crie uma branch a partir da `main`.
 2. Escreva o teste antes ou junto com o código (no `#[cfg(test)] mod tests` do arquivo, ou em `<crate>/tests/`).
-3. Antes de abrir o PR, rode:
+3. Antes de abrir o PR, rode o mesmo portão do CI:
 
    ```sh
-   cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+   cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo machete
    ```
 
 4. Commits no padrão convencional, em português: `feat(editor): …`, `fix(server): …`, `docs(context): …`.

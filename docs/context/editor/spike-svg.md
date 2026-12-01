@@ -1,0 +1,70 @@
+# Spike de desempenho do SVG
+
+A spec §3 pede prova de que o viewport em SVG aguenta a cena de carga da §9 antes de construir em cima dele. Este arquivo guarda o protocolo, os números, a máquina e a decisão. Hub: [`../editor.md`](../editor.md).
+
+## Decisão
+
+**O SVG fica** (medição de 2026-12-01). Nos três cenários da regra, com entrada saturada, a vista atualizou a cada quadro do monitor (164 Hz). A mediana ficou em 6,0 a 6,1 ms (≈ 164 fps) e o p95 em no máximo 10,1 ms. A regra pede mediana ≥ 55 fps e p95 ≤ 25 ms.
+
+Ressalva: foi medido numa máquina só, de mesa e forte (abaixo). Máquina modesta não foi medida. Se alguém reclamar de lentidão, o protocolo abaixo se repete nela.
+
+## A cena de carga
+
+- `dx build -p daidalos-app --release` e depois `target\dx\daidalos-app\release\windows\app\daidalos-app.exe --stress-scene`.
+- A cena: 200×200 células, 3.000 objetos (quadrados de 0,7 célula, um `rect` cada, nas 4 cores do mockup) e 300 paredes (polilinhas ortogonais de 2 a 4 pontos, num `path` só). Semente 7, `StressScene::generate` em `app/src/editor/stress_scene.rs`.
+- Abre a 25 %. Objetos e paredes passam pelo mesmo culling do grid: só o que toca as células visíveis vira elemento.
+- No zoom mínimo (14 %), são ~520 objetos na tela. A 25 %, ~170. A 100 %, ~10.
+- O rodapé mostra "N fps · M ms" pela mediana dos últimos 120 intervalos do `requestAnimationFrame` (`FrameMeter` em `fps_meter.rs`).
+- A cada segundo o log (`stderr`, nível `info`) traz `fps`, `median_ms`, `p95_ms` e `samples`.
+
+## Protocolo
+
+Janela de 1280×800, viewport de 956×720. A entrada é injetada pelo protocolo de depuração do WebView2. Os eventos são de entrada real do Chromium (`Input.dispatchMouseEvent`), não `dispatchEvent`, e o cursor do sistema não se mexe.
+
+1. Abrir o app com `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` e `--stress-scene`.
+2. Gravar dentro da página, durante cada cenário:
+   - o intervalo entre quadros do `requestAnimationFrame`;
+   - o instante de cada troca do `d` do `path.viewport-grid` (`MutationObserver`): o intervalo entre trocas é o fps do conteúdo;
+   - o atraso de cada evento de entrada até a troca seguinte.
+3. Cenários:
+   - **(b)** 10 s de arrastes com o botão do meio a 25 %. São diagonais de 80 % do viewport, ida e volta, com movimento a cada ack (~164 eventos/s).
+   - **(a)** O mesmo a 100 %, depois de 10 giros de 100 px no centro.
+   - **(c)** 20 giros de 100 px para dentro (25 % → 400 %) e 20 de volta, sem intervalo. O CDP espera o ack de cada giro, então a entrada fica em ~49/s.
+   - **(c2)** O mesmo zoom com um `WheelEvent` disparado na página a cada quadro (~164/s), para saturar a entrada.
+   - **(d)**, informativo: pan no zoom mínimo (10 px por célula), o pior caso de objetos visíveis.
+4. Mediana e p95 de cada série.
+
+O roteiro da medição (um script Node 22+ por CDP, sem dependências) e os resultados brutos não estão no repositório: o passo a passo acima basta para refazê-lo.
+
+Para medir à mão, sem CDP: abra com `--stress-scene`, arraste e gire a roda por 10 s em cada zoom e leia no log a linha `stress scene frame times`. Essa leitura só cobre o ritmo de quadros; veja a armadilha abaixo.
+
+## Números
+
+Três execuções válidas, com o app reiniciado antes de cada uma. Em todas, a cadência do `requestAnimationFrame` ficou em mediana 6,1 ms e p95 ≤ 6,2 ms; o pior quadro teve 12,3 ms.
+
+A tabela mostra a troca de conteúdo do SVG (intervalo entre atualizações). Cada célula traz mediana / p95, em ms, e entre parênteses as atualizações por segundo de cada execução.
+
+| Cenário | Execução 1 | Execução 2 | Execução 3 | Passa |
+| ------- | ---------- | ---------- | ---------- | ----- |
+| (a) pan a 100 % | 6,1 / 7,3 (163/s) | 6,1 / 7,7 (159/s) | 6,0 / 7,1 (163/s) | sim |
+| (b) pan a 25 % | 6,1 / 10,0 (157/s) | 6,1 / 10,1 (157/s) | 6,0 / 6,8 (163/s) | sim |
+| (c) zoom 25 → 400 → 25 %, giros pelo CDP | 19,3 / 24,9 (50/s) | 19,6 / 24,6 (49/s) | 19,9 / 26,2 (48/s) | sim¹ |
+| (c2) o mesmo zoom, um giro por quadro | — | 6,0 / 8,5 (165/s) | 6,0 / 7,1 (164/s) | sim |
+| (d) pan a 14 % | 6,1 / 9,8 (156/s) | 6,1 / 9,5 (157/s) | 6,1 / 9,0 (159/s) | (informativo) |
+
+¹ Em (c), o conteúdo trocou uma vez por giro, e o ritmo é o da entrada (~49 giros/s pelo CDP), não o do render. Do giro até a troca do SVG: mediana 0,2–0,4 ms, p95 13–19 ms. O (c2) satura a entrada e mostra o render acompanhando a cada quadro.
+
+No pan, a atualização segue a entrada em mediana 0,4–1,6 ms e p95 ≤ 4,6 ms.
+
+## Máquina
+
+- Intel Core i5-12600K, 31,7 GB de RAM, NVIDIA GeForce RTX 4060 Ti (driver 32.0.16.1088), monitor 2560×1440 a 164 Hz, escala 100 %.
+- Windows 11 Pro (build 26300), WebView2 158.0.4370.45.
+- Dioxus 0.7.10 e Rust 1.99.1, com `dx build --release`.
+
+## Armadilhas
+
+- `cargo run -p daidalos-app --release` abre a janela **sem o `theme.css`**: o `asset!` só resolve no bundle do `dx`. Sem a grade da moldura, o viewport mede 1249×154 e o número não vale. Meça sempre o executável do `dx build --release`.
+- Num monitor acima de 60 Hz, o contador do rodapé mostra a cadência do monitor (164 fps aqui). Ele mede o `requestAnimationFrame`, não a troca de conteúdo. Se o Rust atrasar o diff, os quadros continuam curtos e o SVG fica velho. Por isso o protocolo mede também o intervalo entre trocas do `d` do grid.
+- Execução que começa onde a anterior parou (no zoom mínimo, por exemplo) mede os cenários no zoom errado. Reinicie o app antes de cada execução.
+- Tela bloqueada ou janela encoberta pausam o `requestAnimationFrame`. Antes de medir, confira `document.visibilityState === "visible"` e o rodapé passando de "— fps".
