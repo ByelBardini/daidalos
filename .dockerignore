@@ -1,0 +1,9 @@
+# Contexto do build do server/Dockerfile (raiz do repositório).
+target/
+.git/
+docs/
+app/assets/
+.claude/
+.github/
+.env
+.env.*
