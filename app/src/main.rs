@@ -1,8 +1,12 @@
-//! Binário do app desktop do Daidalos: monta a janela e abre a primeira tela.
+//! Binário do app desktop do Daidalos: monta a janela, as portas da sessão e
+//! abre a primeira tela pela guarda da sessão.
+
+use std::sync::Arc;
 
 use daidalos_app::i18n::Translator;
 use daidalos_app::launch_options::{LaunchOptions, SceneMode};
-use daidalos_app::routes::EditorScreen;
+use daidalos_app::routes::{EditorScreen, Route, SessionPorts, use_session_root};
+use daidalos_app::services::{CredentialStore, HttpAuthApi, KeyringCredentialStore, ServerUrl};
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder, icon_from_memory};
 use dioxus::prelude::*;
 
@@ -15,11 +19,44 @@ const FONTS_DIR: Asset = asset!("/assets/fonts", AssetOptions::folder());
 
 fn main() {
     let scene = launch_scene();
-    dioxus::LaunchBuilder::desktop()
+    let launcher = dioxus::LaunchBuilder::desktop()
         .with_cfg(window_config())
         .with_context_provider(|| Box::new(pt_br_translator()))
-        .with_context(scene)
-        .launch(App);
+        .with_context(scene);
+    // A cena de carga não fala com o server: abre o editor sem a guarda.
+    match scene {
+        SceneMode::Stress => launcher.launch(StressApp),
+        SceneMode::Normal => launcher.with_context(session_ports()).launch(App),
+    }
+}
+
+/// O cliente do server, o cofre e o token guardado, antes da janela. Sem eles o
+/// app não tem como abrir sessão: sai citando o erro (o endereço do server vai
+/// só para o terminal, nunca para a interface).
+#[expect(
+    clippy::print_stderr,
+    reason = "saída de CLI antes da janela; o logger do Dioxus ainda não existe"
+)]
+fn session_ports() -> SessionPorts {
+    match build_session_ports() {
+        Ok(ports) => ports,
+        Err(error) => {
+            eprintln!("daidalos-app: {error}");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn build_session_ports() -> Result<SessionPorts, Box<dyn std::error::Error>> {
+    let api = HttpAuthApi::new(ServerUrl::from_build()?)?;
+    let store = KeyringCredentialStore::open()?;
+    // Cofre ilegível abre o login; o `launch()` do driver lê de novo e registra o erro.
+    let stored = store.load().unwrap_or_default();
+    Ok(SessionPorts {
+        api: Arc::new(api),
+        store: Arc::new(store),
+        stored,
+    })
 }
 
 /// `--stress-scene` abre a cena de carga (spec §9); argumento desconhecido
@@ -59,8 +96,28 @@ fn pt_br_translator() -> Translator {
     Translator::pt_br().expect("the embedded pt-BR .ftl files load (checked by i18n::tests)")
 }
 
+/// O app de verdade: a sessão no contexto e as rotas sob a guarda.
 #[component]
 fn App() -> Element {
+    use_session_root(use_context::<SessionPorts>());
+    rsx! {
+        ThemeHead {}
+        Router::<Route> {}
+    }
+}
+
+/// A cena de carga (`--stress-scene`): o editor direto, sem sessão.
+#[component]
+fn StressApp() -> Element {
+    rsx! {
+        ThemeHead {}
+        EditorScreen {}
+    }
+}
+
+/// O tema e a fonte da interface pré-carregada.
+#[component]
+fn ThemeHead() -> Element {
     rsx! {
         document::Stylesheet { href: THEME_CSS }
         document::Link {
@@ -70,6 +127,5 @@ fn App() -> Element {
             r#type: "font/woff2",
             crossorigin: "anonymous",
         }
-        EditorScreen {}
     }
 }

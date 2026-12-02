@@ -10,6 +10,7 @@ editor-breadcrumb-library = Biblioteca
 editor-untitled-map = Mapa sem nome
 editor-undo = Desfazer (Ctrl+Z)
 editor-redo = Refazer (Ctrl+Y)
+editor-sign-out = Sair da conta { $username }
 
 ## Barra de ferramentas: nome, dica do rodapé e o rótulo acessível com o atalho
 
