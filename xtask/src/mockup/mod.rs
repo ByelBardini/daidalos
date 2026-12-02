@@ -80,7 +80,7 @@ pub(crate) fn run(args: &[String]) -> Result<PathBuf> {
     page::write_index(&workspace, &rendered, &output_dir)
 }
 
-fn workspace_root() -> Result<PathBuf> {
+pub(crate) fn workspace_root() -> Result<PathBuf> {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let root = manifest_dir
         .parent()
