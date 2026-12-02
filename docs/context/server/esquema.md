@@ -15,7 +15,7 @@ Migrações em `server/migrations/`, aplicadas no boot (`database::migrate`). Os
 - `role` é `text` + `CHECK` em vez de enum do Postgres: vira enum Rust sem tipo custom no SQLx.
 - `Mestre` e `mestre` são a mesma conta; o login deve buscar por `lower(username) = lower($1)` para usar o índice.
 
-## `sessions` — mesma migração
+## `sessions` — mesma migração (+ `persistent` em `20261202000000_add_sessions_persistent.sql`)
 
 | Coluna | Tipo | Restrição |
 | ------ | ---- | --------- |
@@ -24,10 +24,12 @@ Migrações em `server/migrations/`, aplicadas no boot (`database::migrate`). Os
 | `token_hash` | `bytea` | `NOT NULL UNIQUE` (`sessions_token_hash_key`) |
 | `expires_at` | `timestamptz` | `NOT NULL` |
 | `created_at` | `timestamptz` | `NOT NULL DEFAULT now()` |
+| `persistent` | `boolean` | `NOT NULL DEFAULT false` — "Manter conectado": prazo deslizante de 30 dias (`true`) ou 12 h (`false`) |
 
 - O server guarda só o SHA-256 do token (spec §8): vazar a tabela não entrega sessões válidas.
 - Apagar o usuário apaga as sessões dele (cascade); o índice em `user_id` serve ao cascade e ao "sair de todas as sessões".
+- `persistent` veio numa migração nova porque migração aplicada não se edita; linha gravada sem a coluna vale como sessão de 12 h.
 
 ## Provas
 
-`server/tests/schema.rs`: papéis `admin`/`user` aceitos, `owner` recusado pelo CHECK, `Mestre`/`mestre` colidem, sessão de usuário inexistente recusada pela FK, cascade apaga as sessões, `token_hash` repetido recusado.
+`server/tests/schema.rs`: papéis `admin`/`user` aceitos, `owner` recusado pelo CHECK, `Mestre`/`mestre` colidem, sessão de usuário inexistente recusada pela FK, cascade apaga as sessões, `token_hash` repetido recusado. `server/tests/sessions.rs`: `persistent` nasce `false` numa linha inserida sem ela.

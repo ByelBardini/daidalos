@@ -6,14 +6,24 @@ Hub do `daidalos-app` (Dioxus 0.7 desktop, webview). Detalhe dos componentes e d
 
 | Arquivo | O que cobre |
 | ------- | ----------- |
-| [`app/interface.md`](app/interface.md) | Componentes compartilhados (`Icon`, `IconButton`, `PanelSection`) e os da moldura do editor (`TitleBar`, `ToolBar`, `SidePanels`, `StatusBar`), props, ícones existentes e o mapa token → classe do `theme.css` |
+| [`app/sessao.md`](app/sessao.md) | Roteamento (`Route`, `SessionGate`, `LoginRoute`, `SessionPorts`) e o fluxo completo da sessão; serviços da sessão (`app/src/services/`): `ServerUrl`, o contrato do `AuthApi` (`HttpAuthApi`) e do `CredentialStore` (`KeyringCredentialStore`), os fakes de teste; o estado da sessão (`app/src/state/`): `SessionPhase`, transições e efeitos, `SessionDriver` e o calendário de novas tentativas |
+| [`app/interface.md`](app/interface.md) | Componentes compartilhados (`Icon`, `IconButton`, `PanelSection` e os do formulário: `TextField`, `PasswordField`, `CheckboxField`, `PrimaryButton`, `FormMessage`) e os da moldura do editor (`TitleBar`, `ToolBar`, `SidePanels`, `StatusBar`), props, ícones existentes e o mapa token → classe do `theme.css` |
 
 ## Composição (`app/src/main.rs`)
 
 - `main` monta a janela (`window_config`: "Daidalos", 1280×800, mínima 1024×640, ícone `daidalos.ico`, sem menu nativo — o `dx` 0.7 não tem chave de janela no `Dioxus.toml`) e põe o `Translator` pt-BR no contexto por `LaunchBuilder::with_context_provider`.
-- `App` carrega o tema (`document::Stylesheet` com `asset!("/assets/theme.css")`) e pré-carrega a Hanken Grotesk. A tela é a `EditorScreen` (`daidalos_app::routes`): o app abre direto na moldura do editor ([`editor.md`](editor.md)); não há roteamento entre telas ainda.
+- Antes da janela, `session_ports()` monta `ServerUrl::from_build()`, `HttpAuthApi`, `KeyringCredentialStore` e lê o token guardado (cofre ilegível → `None`; o driver relê e registra). Falha ao montar sai no `stderr` com código 1 (só terminal, nunca interface). As `SessionPorts` vão ao contexto por `with_context`.
+- `App` (`ThemeHead` + `Router::<Route>`) chama `use_session_root(ports)`: o `Signal<SessionPhase>` e o `SessionDriver` no contexto e o `launch()` disparado. As rotas passam pela guarda da sessão: sem sessão, o login; com ela, a moldura do editor ([`editor.md`](editor.md)). Detalhe em [`app/sessao.md`](app/sessao.md).
+- `ThemeHead` carrega o tema (`document::Stylesheet` com `asset!("/assets/theme.css")`) e pré-carrega a Hanken Grotesk.
+- `--stress-scene` abre o `StressApp` (`ThemeHead` + `EditorScreen`): pula a guarda e não monta as portas da sessão.
 - Antes da janela, `launch_scene()` passa os argumentos a `LaunchOptions::parse` (`app/src/launch_options.rs`) e põe o `SceneMode` no contexto (`with_context`); argumento desconhecido sai no `stderr` com código 2 ([`editor.md`](editor.md), cena de carga).
-- `app/src/lib.rs` expõe `components`, `editor`, `i18n`, `launch_options` e `routes` como biblioteca: o binário e o `cargo xtask mockup` usam os mesmos módulos.
+- `app/src/lib.rs` expõe `components`, `editor`, `i18n`, `launch_options`, `routes`, `services` e `state` como biblioteca: o binário e o `cargo xtask mockup` usam os mesmos módulos.
+
+## Serviços (`app/src/services/`)
+
+- Todo I/O do app atrás de trait, com fake nomeado em `app/src/test_support.rs`: a API do auth (`reqwest`, o único lugar do cliente HTTP) e o cofre do token (`keyring`, só em `services/credentials/`). Contrato em [`app/sessao.md`](app/sessao.md).
+- Env var **de build** `DAIDALOS_SERVER_URL` (lida por `option_env!` em `ServerUrl::from_build`, padrão `http://127.0.0.1:8080`): o endereço do server é do build, sem arquivo de config nem tela.
+- O endereço **nunca** aparece em texto de interface nem em mensagem mostrada ao usuário; só no `tracing`.
 
 ## Tema e fontes (`app/assets/`)
 
@@ -27,15 +37,16 @@ Hub do `daidalos-app` (Dioxus 0.7 desktop, webview). Detalhe dos componentes e d
 - Uso: `use_translator()` num componente; `tr("chave")` e `tr_with("chave", &[("arg", MessageArg::from(140))])`. Chave inexistente devolve a própria chave e registra `tracing::warn!` com `key`.
 - Isolamento bidi desligado (`set_use_isolating(false)`): o texto sai limpo no SSR e nos testes.
 - Números: todo número de mensagem passa pelo formatador do bundle, que chama `i18n::number::format_number` — milhar com ponto, decimal com vírgula, menos tipográfico `−` (U+2212), metade arredondada para longe do zero (`17,25` com 1 casa → `17,3`). Casas: as naturais do valor, limitadas por `maximumFractionDigits` e completadas até `minimumFractionDigits` do `NUMBER()` da mensagem.
-- `pt-BR/editor.ftl`: as chaves da moldura (`editor-*`: título, ferramentas `editor-tool-<nome>` e `-hint`, painéis, grid, rodapé) com o texto exato das telas aprovadas. Arquivo `.ftl` novo: em `pt-BR/` e na lista `PT_BR_SOURCES`.
+- `pt-BR/editor.ftl`: as chaves da moldura (`editor-*`: título, ferramentas `editor-tool-<nome>` e `-hint`, painéis, grid, rodapé) com o texto exato das telas aprovadas. `pt-BR/auth.ftl`: as chaves do login e da abertura (`auth-*`: assinatura, frase, rótulos, botões, erros de campo, falhas do auth, aviso de sessão encerrada, textos da abertura), lista em [`app/sessao.md`](app/sessao.md). Arquivo `.ftl` novo: em `pt-BR/` e na lista `PT_BR_SOURCES`.
 
 ## Testes
 
 - `cargo test -p daidalos-app`: i18n e formatador sem UI; componentes renderizados por `dioxus-ssr` (`VirtualDom::new_with_props` + `rebuild_in_place` + `dioxus_ssr::render`) conferindo o HTML acessível.
-- O log é conferido por um `Subscriber` de teste nomeado (`RecordingSubscriber` em `i18n/mod.rs`), sem `tracing-subscriber`.
+- O log é conferido por um `Subscriber` de teste nomeado (`i18n::recording::RecordingSubscriber`, `#[cfg(test)] pub(crate)`; `RecordingSubscriber::capture(|| ..)` devolve o resultado e os eventos), sem `tracing-subscriber`. Ele grava também o TRACE do Dioxus: filtre por `WARN`/`ERROR` ao procurar chave faltando.
 
 ## Armadilhas
 
 - `rsx!` não tem `aria_hidden`/`focusable` no `svg`: use o atributo por string (`"aria-hidden": "true"`).
 - Array de `const fn` não é promovido a `'static` num `match`: os traços dos ícones são `const` de módulo.
 - O `AssetOptions::css()` do manganis 0.7.10 ignora `with_hash_suffix(false)`: não conte com nome fixo do CSS; caminho relativo a partir dele, sim.
+- Macro do `tracing` conta ramos na `cognitive_complexity`, e mais com as features unificadas do workspace (o `-p daidalos-app` passa, o `--workspace` não): numa função que já tem `match`, ponha o log numa função própria (ver `log_unreachable` e `unexpected` em `services/auth_api.rs`).

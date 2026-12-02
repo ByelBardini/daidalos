@@ -10,8 +10,8 @@ Leia este arquivo **antes** de explorar ou alterar o código. O produto está de
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `crates/core` (`daidalos-core`) | Rust puro: modelo do documento (`MapDocument`, camadas, paredes, aberturas, objetos), geometria, comandos de undo/redo, migração do esquema, renderizador `tiny-skia`, exportação (`image`, `webp`), pacote `.daidalos` (zip); `serde` |
 | `crates/api` (`daidalos-api`)   | Tipos da API (request/response) com `serde`, `#[serde(deny_unknown_fields)]` e construtor que valida; depende só de `serde` e `daidalos-core`                                |
-| `app/` (`daidalos-app`)         | Dioxus 0.7 (desktop, webview), CSS com variáveis de tema (só escuro), viewport do editor em SVG, cliente HTTP, `keyring` (token no cofre do sistema), Fluent (i18n, pt-BR padrão) |
-| `server/` (`daidalos-server`)   | Axum 0.8, Tokio, SQLx 0.9 + PostgreSQL 17, `aws-sdk-s3` (Garage no dev), `argon2`, `tracing` (JSON), migrações em `server/migrations/`, CLI de admin (`user create`)                       |
+| `app/` (`daidalos-app`)         | Dioxus 0.7 (desktop, webview), CSS com variáveis de tema (só escuro), viewport do editor em SVG, router do Dioxus (guarda da sessão), cliente HTTP `reqwest` (rustls), `keyring` (token no cofre do sistema), Fluent (i18n, pt-BR padrão) |
+| `server/` (`daidalos-server`)   | Axum 0.8, Tokio, SQLx 0.9 + PostgreSQL 17, `aws-sdk-s3` (Garage no dev), `argon2`, `sha2` + `rand` (token da sessão), `tracing` (JSON), migrações em `server/migrations/`, CLI de admin (`user create`, senha por `rpassword`)                       |
 | `xtask/`                        | `cargo xtask`: ferramentas do repositório (mockup das telas por `dioxus-ssr`; depois, os drivers das skills)                                                                 |
 | Ferramentas                     | Rust 1.99+ (edition 2024), Cargo workspace (resolver 3), `rustfmt`, Clippy (limites em `clippy.toml` e `[workspace.lints]`), `cargo-machete`, Docker Compose (Postgres + Garage), GitHub Actions                      |
 
@@ -40,11 +40,12 @@ server/src/app/               # Monta o Router e o AppState, registra os módulo
 server/src/config/            # Leitura e validação das env vars (o único lugar que lê std::env)
 server/src/database/          # Pool do SQLx e transações
 server/src/auth/              # Extrator AuthUser (sessão por token), rate limit do login
-server/src/ports/             # Traits de I/O que não é banco (Clock, ObjectStorage, PasswordHasher, IdGenerator)
-server/src/infrastructure/    # Um adaptador por porta (storage S3, argon2, relógio do sistema)
+server/src/cli/               # Subcomandos do binário (user create) e a porta da senha sem eco
+server/src/ports/             # Traits de I/O que não é banco (Clock, IdGenerator, PasswordHasher, SessionTokens; depois ObjectStorage)
+server/src/infrastructure/    # Um adaptador por porta (relógio do sistema, UUID v7, argon2, token da sessão; depois storage S3)
 server/src/modules/<m>/       # Um módulo por área (users, sessions, maps, folders, tags, assets)
 server/migrations/            # SQL das migrações (sqlx migrate)
-server/tests/                 # Integração: Router real + Postgres descartável (#[sqlx::test])
+server/tests/                 # Integração: Router real + Postgres descartável (#[sqlx::test]); fakes públicos em support/
 server/Dockerfile             # Imagem do server (multi-stage); contexto do build na raiz, filtrado pelo .dockerignore
 xtask/                        # cargo xtask <tarefa>
 infra/compose/compose.yaml    # Postgres e Garage de desenvolvimento; serviço do server (profile prod); garage.toml ao lado
@@ -66,7 +67,7 @@ Comandos da raiz:
 - `cargo test --workspace` — unit, `tests/` e doctests de todos os crates · `cargo test -p daidalos-<crate>` — um crate · `cargo test -p daidalos-<crate> <nome>` — um teste
 - `cargo clippy --workspace --all-targets -- -D warnings` · `cargo fmt --all` · `cargo fmt --all --check` · `cargo machete` (dependência sem uso)
 - `dx serve -p daidalos-app` — o app desktop em desenvolvimento (CLI do Dioxus) · `dx build -p daidalos-app --release` e `target\dx\daidalos-app\release\windows\app\daidalos-app.exe --stress-scene` — a cena de carga com o contador de fps (o `cargo run` abre sem o tema)
-- `docker compose -f infra/compose/compose.yaml up -d` — Postgres e Garage de desenvolvimento · `docker compose -f infra/compose/compose.yaml --profile prod up -d --build` — o mesmo com a imagem do server · `cargo run -p daidalos-server` — a API · `sqlx migrate run --source server/migrations` — aplica as migrações no `DATABASE_URL` · `cargo run -p daidalos-server -- user create <usuário>` — cria conta (ainda não existe: chega com o login)
+- `docker compose -f infra/compose/compose.yaml up -d` — Postgres e Garage de desenvolvimento · `docker compose -f infra/compose/compose.yaml --profile prod up -d --build` — o mesmo com a imagem do server · `cargo run -p daidalos-server` — a API · `sqlx migrate run --source server/migrations` — aplica as migrações no `DATABASE_URL` · `cargo run -p daidalos-server -- user create <usuário> [--admin]` — cria conta (pede a senha duas vezes, sem eco)
 - `cargo xtask mockup <pasta das telas> [saída]` — as telas de um plano num `index.html` só, renderizadas com os componentes reais
 
 ## Grafo de crates
@@ -108,11 +109,11 @@ Uma linha por **hub**; o detalhe mora no arquivo, não nesta tabela. O hub de um
 | ---- | ----------- | ------- |
 | Design system | Marca (asa de Dédalo, família Lorkarium), tokens de cor e fonte, componentes, moldura do editor, regras anti-template e voz; arquivos da marca em `app/assets/brand/` | [`docs/context/design-system.md`](docs/context/design-system.md) |
 | api | `daidalos-api`: um arquivo por área de tipos de request/response, serde e validação; `health` é o primeiro | [`docs/context/api.md`](docs/context/api.md) |
-| app | `daidalos-app`: composição em `main.rs`, tema e fontes embutidas, i18n (Fluent pt-BR e formatador de número), componentes compartilhados; detalhe em `app/interface.md` | [`docs/context/app.md`](docs/context/app.md) |
+| app | `daidalos-app`: composição em `main.rs`, tema e fontes embutidas, i18n (Fluent pt-BR e formatador de número), componentes compartilhados, roteamento e guarda da sessão; detalhe em `app/interface.md` e `app/sessao.md` (serviços, estado, telas e rotas da sessão) | [`docs/context/app.md`](docs/context/app.md) |
 | editor | `app/src/editor/` e `app/src/routes/editor.rs`: a câmera (a única conta mundo ↔ tela), ferramentas e atalhos, a moldura, o viewport SVG com grid, pan e zoom, e a cena de carga `--stress-scene`; o spike do SVG (o SVG fica) em `editor/spike-svg.md` | [`docs/context/editor.md`](docs/context/editor.md) |
 | core | `daidalos-core`: regras do crate (sem relógio nem I/O), módulos `document` e `geometry`, valores do grid e do mundo com faixas, padrão do grid e do fundo | [`docs/context/core.md`](docs/context/core.md) |
 | infra | Compose (Postgres 17, Garage e o bucket, `server` no profile `prod`), Dockerfile do server, portas, credenciais e o `.env.example` | [`docs/context/infra.md`](docs/context/infra.md) |
-| server | `daidalos-server`: config e env vars, pool e `ping`, migrações no boot, router com log por requisição, `GET /health`; esquema do Postgres em `server/esquema.md` | [`docs/context/server.md`](docs/context/server.md) |
+| server | `daidalos-server`: config e env vars, pool e `ping`, migrações no boot, router com log por requisição, `GET /health`; esquema do Postgres em `server/esquema.md`, auth (login, sessões, `AuthUser`, rate limit, CLI) em `server/auth.md` | [`docs/context/server.md`](docs/context/server.md) |
 | xtask | `cargo xtask <tarefa>`: o alias, as tarefas existentes e como acrescentar uma | [`docs/context/xtask.md`](docs/context/xtask.md) |
 
 Área sem linha aqui ainda não tem doc: o `/atualizar-contexto` cria o hub junto com o primeiro código da área. Até lá, a referência é o `docs/spec.md`.
@@ -132,3 +133,5 @@ Uma linha por **hub**; o detalhe mora no arquivo, não nesta tabela. O hub de um
 5. Env var nova: em `server/src/config/`, no `.env.example` e recebida por parâmetro — nunca `std::env` fora de lá.
 6. Mexeu no documento do mapa: `schema_version` e migração no core; mexeu no render ou na exportação: os testes de imagem de referência.
 7. Antes de finalizar: `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`.
+   - O Clippy vale pelo `--workspace`: com `-p` ele pode passar e o do workspace falhar, porque as features unificadas mudam a expansão das macros (o `tracing` soma ramos à `cognitive_complexity`).
+   - O checkout usa `core.autocrlf=true` e o `rustfmt.toml` pede `newline_style = "Unix"`: o `cargo fmt` (e o `--check`) converte ou acusa CRLF → LF em arquivos que você não tocou, inclusive de outra sessão. Formate só os seus (`rustfmt <arquivo>`) e devolva o CRLF dos alheios com `git checkout -- <arquivo>` quando a diferença for só o fim de linha.

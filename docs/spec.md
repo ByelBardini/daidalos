@@ -248,7 +248,7 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 - Login devolve um **token de sessão opaco**. O servidor guarda só o hash do token, com expiração
 - No app, o token fica no **cofre de credenciais do sistema** (crate `keyring`)
 - Papéis: `admin` e `user`. Contas criadas pelo admin via CLI (`daidalos-server user create`). Cadastro aberto fica para o futuro
-- Rate limit no login
+- Rate limit no login: 5 tentativas por minuto por IP + usuário; o 429 vai **sem** `Retry-After` e sem tempo no corpo (a interface nunca diz quando a espera acaba)
 
 ### Banco (PostgreSQL)
 
@@ -320,6 +320,8 @@ GET    /tags                  POST /tags
 - Exportação PNG/JPG/WebP com pixels por célula e escolha de camadas/grid
 
 ### Fase 2: Servidor e bibliotecas
+> Login e sessões foram adiantados para antes do MVP do editor — plano `2026-12-01-login-e-sessao`.
+
 - Servidor Axum + Postgres + MinIO via Docker
 - Login, sessões, CLI de admin
 - `RemoteRepository`: mapas e assets no servidor

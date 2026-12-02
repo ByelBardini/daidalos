@@ -6,7 +6,7 @@ Paleta da família Lorkarium (tinta, pergaminho, ouro, brasa, musgo), mais os pa
 
 ## Tokens
 
-Bloco-fonte do arquivo de tema em `app/assets/` (fase 0):
+Bloco-fonte do `:root` de `app/assets/theme.css`:
 
 ```css
 :root {

@@ -21,7 +21,8 @@ Hub: [`../design-system.md`](../design-system.md). Cores em [`cores.md`](cores.m
 | Liga/desliga (grid visível, snap) | chave 42 × 24, ligada em `primary`; a pílula é a forma que diz "liga/desliga" (exceção) |
 | Lista (mapas, camadas, assets) | linhas de largura total separadas por fio `divider`, sem caixa; hover: nome em `primary`, sem pintar fundo |
 | Diálogo | `card`, borda `border`, fundo de trás `rgba(0,0,0,.7)`, sem sombra nem desfoque |
-| Aviso de erro | fundo `destructive` a 10 %, borda `destructive` a 60 %, texto `destructive-text` |
+| Aviso em linha (erro ou neutro) | ícone de 16 px + texto 14, sem caixa nem fundo: filete de 2 px à esquerda. Erro: filete `destructive`, texto `destructive-text`, `role="alert"`. Neutro: filete `input`, texto `label`, `role="status"` |
+| Caixa de seleção | 16 × 16, raio 2 px, **sem preenchimento**: vazia com borda `input`; marcada, borda e ✓ em `primary`. Rótulo à direita, 14 `muted-foreground`; o `input` real fica fora da vista e o foco se desenha na caixa |
 
 Ícones de interface: conjunto **Lucide** em SVG inline, 16 px em painel e 20 px na barra de ferramentas, traço 1,5–2, `currentColor`. Ícone que não existe no Lucide (ferramenta de parede, porta/janela, dispersão) é desenhado no traço da marca: retas e facetas, junção redonda, viewBox 24.
 
@@ -46,6 +47,8 @@ Valem as do Lorkarium, adaptadas:
 - Tela usa a largura toda; limite de largura só em parágrafo (`max-width: 65ch`).
 - Ponto de status só quando mapeia um estado definido, e dito também em texto.
 - Erro nunca só por cor: texto ligado ao campo (`aria-describedby`) e `aria-invalid`.
+- Aviso nunca em caixa: a caixa com fundo e borda parece campo (reprovado no login); o aviso é ícone + texto com filete à esquerda.
+- Caixa de seleção nunca cheia de cor: só a borda e o ✓ mudam.
 
 ## Voz e textos
 

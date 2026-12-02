@@ -1,30 +1,63 @@
 # server
 
-`daidalos-server`: a API HTTP (Axum) sobre Postgres e S3. Hoje existe o encanamento — configuração, pool, migrações, boot, router com log por requisição — e o primeiro módulo, `health`. Camadas de um módulo de área: tabela "Camadas do server" do `AGENTS.md`; fatia nova pela skill `/desenvolver-server`.
+`daidalos-server`: a API HTTP (Axum) sobre Postgres e S3. Hoje existe o encanamento — configuração, pool, migrações, boot, router com log por requisição —, o módulo `health` e o auth (`POST /auth/login`, `POST /auth/logout`, `GET /me`, o extrator `AuthUser`). Camadas de um módulo de área: tabela "Camadas do server" do `AGENTS.md`; fatia nova pela skill `/desenvolver-server`.
 
 ## Índice
 
 | Arquivo | O que cobre |
 | ------- | ----------- |
 | [`server/esquema.md`](server/esquema.md) | Tabelas do Postgres (`users`, `sessions`), restrições e o porquê de cada uma |
+| [`server/auth.md`](server/auth.md) | Contas: regra do nome e da senha, `UserRepository`, `UsersService`; sessões: prazo, renovação, `SessionRepository`, `SessionsService`; as três rotas do auth, o extrator `AuthUser` (rota autenticada nova começa aqui), o limite de tentativas e o hash falso |
 
 ## Crate
 
-- `server/src/lib.rs` expõe `app`, `config` e `database`; `modules` é privado (cada `router()` é `pub(crate)`). `server/src/main.rs` é o binário (`anyhow` só ali).
+- `server/src/lib.rs` expõe `app`, `auth`, `cli`, `config`, `database`, `modules`, `ports` e `infrastructure`; em `modules`, só o que a integração usa por fora é `pub` (`users`, `sessions`), o resto (`health`) é `pub(crate)` e cada `router()` é `pub(crate)`; `test_support` só existe em `#[cfg(test)]`. `server/src/main.rs` é o binário (`anyhow` só ali).
 - `missing_docs` vale: item público precisa de `///` com um `# Examples` que compila.
-- Dependências: `axum`, `sqlx` (runtime tokio, rustls, postgres, uuid, time, migrate, macros), `tokio`, `thiserror`, `tracing`, `tracing-subscriber` (json, env-filter), `daidalos-api`; em `[dev-dependencies]` `tower` (`oneshot`), `http-body-util` e `serde_json` para os testes do router, e `uuid` e `time` enquanto só os testes os usam — quem os usar no código passa para `[dependencies]`.
+- Dependências: `axum`, `sqlx` (runtime tokio, rustls, postgres, uuid, time, migrate, macros), `tokio`, `thiserror`, `tracing`, `tracing-subscriber` (json, env-filter), `uuid` (v7), `time`, `argon2`, `sha2`, `rand`, `rpassword` (só em `cli/password_prompt.rs`), `daidalos-api`; em `[dev-dependencies]` `tower` (`oneshot`), `http-body-util` e `serde_json` para os testes do router.
+
+## Portas (`server/src/ports/`) e adaptadores (`server/src/infrastructure/`)
+
+I/O que não é banco entra por trait (`Send + Sync`), um adaptador real por pasta de `infrastructure/`, e os fakes nomeados em `server/src/test_support.rs` (`#[cfg(test)]`, itens `pub(crate)`). `argon2`, `sha2` e `rand` só são importados no adaptador deles.
+
+| Porta | Adaptador | Fake |
+| ----- | --------- | ---- |
+| `Clock::now() -> OffsetDateTime` | `SystemClock` (`clock/`, UTC) | `FakeClock::new(at)`, `advance(time::Duration)` por `&self` |
+| `IdGenerator::new_id() -> Uuid` | `UuidV7Generator` (`id/`, `Uuid::now_v7()`) | `SequentialIds` (`Uuid::from_u128(1)`, `2`…) |
+| `PasswordHasher::hash(&str) -> Result<PasswordHash, _>`, `verify(&str, &PasswordHash) -> Result<bool, _>` | `Argon2PasswordHasher` (`password/`, Argon2id com os parâmetros padrão do crate, sal do `getrandom`) | `PlainPasswordHasher` (`"plain$" + senha`) |
+| `SessionTokens::issue() -> SessionToken`, `digest(&SessionToken) -> TokenDigest` | `RandomSessionTokens` (`session_tokens/`, 32 bytes do `rand::rng()` em hex, SHA-256 do texto) | `SequentialSessionTokens` (`"000…01"`, `"000…02"`…, digest real) |
+
+- `PasswordHash`: newtype do texto PHC (`new`, `as_str`, `algorithm_prefix`); o `Debug` mostra só `$<algoritmo>$***`. `verify` com senha errada é `Ok(false)`; PHC ilegível ou algoritmo desconhecido é `PasswordHashError::Malformed { algorithm }`, que cita só o prefixo do algoritmo (até 16 caracteres), nunca o hash.
+- `SessionToken`: 64 caracteres `[0-9a-f]`. `parse` recusa outro tamanho (`Length { len }`) ou caractere fora da faixa, maiúscula inclusive (`InvalidCharacter { position }`), sem citar o texto; `Debug` é `SessionToken(***)`. `TokenDigest(pub [u8; 32])` é o que o banco guarda.
+
+## Linha de comando (`server/src/cli/`)
+
+O `main.rs` lê `CliCommand::parse(args)` antes de tudo:
+
+| Argumentos | O que faz | Saída |
+| ---------- | --------- | ----- |
+| nenhum | sobe a API (Boot, abaixo) | — |
+| `user create <usuário> [--admin]` | lê o `ServerConfig`, conecta, migra, pede `senha: ` e `confirme a senha: ` sem eco e cria a conta (`admin` com `--admin`, senão `user`) | `0` e `usuário "mestre" criado (admin)` no stdout; erro (senhas diferentes: "as senhas não conferem", nome ou senha fora da regra, nome repetido) sai pelo `anyhow` com código `1`, nada gravado |
+| qualquer outra coisa | nada | `2` e `comando desconhecido "<args>"; uso: daidalos-server [user create <usuário> [--admin]]` no stderr |
+
+- A senha entra pela porta `PasswordPrompt::ask(label) -> io::Result<String>` (`TerminalPasswordPrompt` com `rpassword`; fake `ScriptedPasswordPrompt` em `test_support.rs`). `create_user_with(service, account, prompt, out)` é o fluxo testável; `run_create_user(database_url, …)` monta os adaptadores reais (`PgUserRepository`, `Argon2PasswordHasher`, `UuidV7Generator`).
+- O CLI escreve por `writeln!` num `&mut dyn Write` (o stdout em produção, um `Vec<u8>` no teste): `print_stdout` do Clippy fica de pé.
+- O `rpassword` lê do console, não do stdin: `printf … | daidalos-server user create` fica parado esperando o teclado.
 
 ## Boot (`server/src/main.rs`)
 
 1. `ServerConfig::from_env(&ProcessEnv)?` — erro de config sai pelo `anyhow` antes do log existir.
 2. `tracing-subscriber` em **JSON** (`fmt().json()`) com `EnvFilter::try_new(config.log_filter.as_str())`.
 3. `database::connect` → `database::migrate` → `TcpListener::bind(config.bind_addr)`.
-4. `axum::serve(listener, build_router(AppState { pool }))` com desligamento gracioso em Ctrl+C e SIGTERM (Unix); sem conseguir ouvir o sinal, espera para sempre em vez de desligar.
+4. `AppState::new(pool, AppPorts::production())` (gera o hash falso do login; falha sai pelo `anyhow`).
+5. `axum::serve(listener, build_router(state).into_make_service_with_connect_info::<SocketAddr>())` — o `ConnectInfo` dá o IP ao limite de tentativas do login — com desligamento gracioso em Ctrl+C e SIGTERM (Unix); sem conseguir ouvir o sinal, espera para sempre em vez de desligar.
 
 ## Router (`server/src/app/mod.rs`)
 
-- `AppState { pub pool: PgPool }` (`Clone`), entregue por `State` a todo handler.
+- `AppState { pool: PgPool, sessions: Arc<SessionsService>, login_limiter: Arc<LoginRateLimiter> }` (`Clone`, sem `Debug`), entregue por `State` a todo handler. Monta-se por `AppState::new(pool, AppPorts) -> Result<_, PasswordHashError>`, que cria os `Pg*Repository` sobre o pool e o `SessionsService` com hash falso novo.
+- `AppPorts { clock, hasher, tokens, ids }` (`Arc<dyn …>`, campos `pub`): `AppPorts::production()` são os adaptadores reais; o teste troca um campo (`AppPorts { clock: fake, ..AppPorts::production() }`).
+- O router servido sem `into_make_service_with_connect_info` responde 500 no login (falta o `ConnectInfo`); no `oneshot` dos testes, `.layer(MockConnectInfo(addr))`.
 - `build_router(AppState) -> Router`: um `.merge(modules::<m>::router())` por módulo, mais o middleware `axum::middleware::from_fn(log_request)` — um `tracing::info!` por requisição com `method`, `path`, `status` e `latency` (sem `tower-http`).
+- `build_router` faz `merge` de `modules::health::router()` e `modules::sessions::router()`.
 - Módulo novo: pasta em `server/src/modules/<m>/`, `pub(crate) mod <m>;` em `modules/mod.rs` e o `merge` aqui.
 
 ## `/health` (`server/src/modules/health/`)
@@ -57,7 +90,8 @@ O único lugar do server que lê `std::env` (`struct ProcessEnv`). A leitura pas
 ## Testes
 
 - Config e pool em unit (`#[cfg(test)]` do próprio arquivo); o erro de conexão usa um host `.invalid` (falha rápida, sem rede).
-- Router em integração, `server/tests/health.rs`: `build_router` real por `tower::ServiceExt::oneshot`, `#[sqlx::test]`; o banco fora do ar é simulado com `pool.close().await` depois de montar o router (o ping devolve `PoolClosed` na hora) e, sem Postgres nenhum, por um pool `connect_lazy` para um host `.invalid` (`#[tokio::test]`).
+- Auth em integração, `server/tests/auth.rs` (ver [`server/auth.md`](server/auth.md)); fakes das portas **públicas** para a integração em `server/tests/support/mod.rs` (`mod support;` no teste que usa; hoje `FakeClock`), já que os de `src/test_support.rs` são `#[cfg(test)]`.
+- Router em integração, `server/tests/health.rs` (monta `AppState::new(pool, AppPorts::production())`): `build_router` real por `tower::ServiceExt::oneshot`, `#[sqlx::test]`; o banco fora do ar é simulado com `pool.close().await` depois de montar o router (o ping devolve `PoolClosed` na hora) e, sem Postgres nenhum, por um pool `connect_lazy` para um host `.invalid` (`#[tokio::test]`).
 - Esquema em integração, `server/tests/schema.rs`, com `#[sqlx::test(migrations = "./migrations")]`: banco novo por teste a partir do `DATABASE_URL` de um Postgres descartável (receita no `/testar`), nunca o do compose. Cada violação confere o `ErrorKind` e o nome da restrição.
 
 ## Armadilhas
@@ -66,4 +100,6 @@ O único lugar do server que lê `std::env` (`struct ProcessEnv`). A leitura pas
 - O `#[cfg(unix)]` do SIGTERM não passa pelo Clippy no Windows; quem compila esse ramo é o build da imagem Docker (e o CI em Linux).
 - Função auxiliar de teste fora de `#[test]` não ganha o `allow-unwrap-in-tests`: devolva `Result` ou use `assert!`, senão o Clippy (`unwrap_used = deny`) reprova.
 - Teste de conexão contra `127.0.0.1:<porta fechada>` demora 30 s: o SQLx trata conexão recusada como "banco subindo" e tenta de novo até o `acquire_timeout`. Use um host `.invalid`.
+- **Fakes de `src/test_support.rs` não existem em `server/tests/`:** são `#[cfg(test)]`, compilados só no unit do próprio crate. Fake que a integração precisa vai para `server/tests/support/mod.rs` (como o `FakeClock` de lá), implementando a porta pública.
+- O `datetime!` dos testes (e de um doctest de `Session`) usa a feature `macros` do `time`, que chega só pela unificação com o `sqlx`; se sumir, declare `time = { workspace = true, features = ["macros"] }` em `[dev-dependencies]`.
 - **Prova por mutação e data do arquivo:** restaurar o fonte com `Copy-Item`/`cp -p` mantém a data antiga; o cargo vê o artefato mais novo que o fonte, não recompila, e o binário mutado continua rodando (o teste "passa" na sessão e falha depois). Restaure regravando o conteúdo ou toque o arquivo depois. Vale para qualquer crate.
