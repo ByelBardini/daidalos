@@ -1,0 +1,4 @@
+# O SQLx guarda o checksum dos bytes de cada migração aplicada: com CRLF no
+# checkout do Windows (core.autocrlf) a mesma migração vira "modificada" e o
+# server recusa subir. Migração é sempre LF, em qualquer máquina.
+server/migrations/*.sql text eol=lf
