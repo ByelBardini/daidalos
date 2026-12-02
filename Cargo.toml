@@ -38,6 +38,7 @@ argon2 = "0.6"
 sha2 = "0.11"
 rand = "0.10"
 rpassword = "7"
+dotenvy = "0.15"
 
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"

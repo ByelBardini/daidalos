@@ -10,12 +10,13 @@ use axum::response::Response;
 use sqlx::PgPool;
 
 use crate::auth::LoginRateLimiter;
+use crate::config::InitialAdmin;
 use crate::infrastructure::{
     Argon2PasswordHasher, RandomSessionTokens, SystemClock, UuidV7Generator,
 };
 use crate::modules;
 use crate::modules::sessions::{PgSessionRepository, SessionsPorts, SessionsService};
-use crate::modules::users::PgUserRepository;
+use crate::modules::users::{InitialAdminOutcome, PgUserRepository, UsersError, UsersService};
 use crate::ports::{Clock, IdGenerator, PasswordHashError, PasswordHasher, SessionTokens};
 
 /// As portas que não são banco, escolhidas por quem monta o [`AppState`].
@@ -98,6 +99,40 @@ impl AppState {
     }
 }
 
+/// Cria no boot a conta admin do `.env` se ninguém tem esse nome; se já existe, não mexe.
+///
+/// # Errors
+///
+/// [`UsersError`] com o nome ou a senha fora da regra (só quando a conta ainda
+/// não existe), falha do hash ou do banco.
+///
+/// # Examples
+///
+/// ```no_run
+/// # async fn boot(pool: sqlx::PgPool, admin: daidalos_server::config::InitialAdmin)
+/// # -> Result<(), daidalos_server::modules::users::UsersError> {
+/// use daidalos_server::app::{AppPorts, seed_initial_admin};
+///
+/// let outcome = seed_initial_admin(&pool, &AppPorts::production(), &admin).await?;
+/// assert!(!outcome.username().as_str().is_empty());
+/// # Ok(())
+/// # }
+/// ```
+pub async fn seed_initial_admin(
+    pool: &PgPool,
+    ports: &AppPorts,
+    admin: &InitialAdmin,
+) -> Result<InitialAdminOutcome, UsersError> {
+    let users = UsersService::new(
+        Arc::new(PgUserRepository::new(pool.clone())),
+        Arc::clone(&ports.hasher),
+        Arc::clone(&ports.ids),
+    );
+    users
+        .ensure_admin(admin.username(), admin.password().to_owned())
+        .await
+}
+
 /// O `Router` completo: um `router()` por módulo de `crate::modules`, com o log por requisição.
 /// Servir com `into_make_service_with_connect_info::<SocketAddr>()`: o login lê o IP do
 /// `ConnectInfo` para o limite de tentativas.
@@ -109,7 +144,7 @@ impl AppState {
 /// use std::net::SocketAddr;
 /// use daidalos_server::app::{AppPorts, AppState, build_router};
 ///
-/// let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
+/// let listener = tokio::net::TcpListener::bind("127.0.0.1:8790").await?;
 /// let router = build_router(AppState::new(pool, AppPorts::production())?);
 /// axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await?;
 /// # Ok(())

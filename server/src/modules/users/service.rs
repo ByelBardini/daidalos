@@ -72,6 +72,54 @@ impl UsersService {
         self.users.insert(&user).await?;
         Ok(user)
     }
+
+    /// Cria a conta admin inicial se ninguém tem esse nome (em qualquer caixa);
+    /// se já existe, não mexe nela — a senha do banco continua valendo.
+    ///
+    /// # Errors
+    ///
+    /// Os mesmos de [`UsersService::create`]; nome ou senha fora da regra só
+    /// aparecem quando a conta ainda não existe.
+    pub async fn ensure_admin(
+        &self,
+        username: &str,
+        password: String,
+    ) -> Result<InitialAdminOutcome, UsersError> {
+        if let Some(existing) = self.users.find_by_username(username).await? {
+            return Ok(InitialAdminOutcome::AlreadyExists(existing.username));
+        }
+        let user = self.create(username, password, UserRole::Admin).await?;
+        Ok(InitialAdminOutcome::Created(user.username))
+    }
+}
+
+/// O que o boot fez com a conta admin inicial.
+///
+/// # Examples
+///
+/// ```
+/// use daidalos_server::modules::users::{InitialAdminOutcome, Username};
+///
+/// let outcome = InitialAdminOutcome::Created(Username::try_from("Mestre")?);
+/// assert_eq!(outcome.username().as_str(), "mestre");
+/// # Ok::<(), daidalos_server::modules::users::UsersError>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InitialAdminOutcome {
+    /// A conta não existia e foi criada como admin.
+    Created(Username),
+    /// Já havia uma conta com esse nome; nada mudou.
+    AlreadyExists(Username),
+}
+
+impl InitialAdminOutcome {
+    /// O nome da conta, como está gravado.
+    #[must_use]
+    pub fn username(&self) -> &Username {
+        match self {
+            Self::Created(username) | Self::AlreadyExists(username) => username,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -125,6 +173,60 @@ mod tests {
                 UsersError::Repository(UserRepositoryError::UsernameTaken { username })
                     if username == "mestre"
             ),
+            "{error:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn ensure_admin_creates_the_missing_account_as_admin() {
+        let users = Arc::new(InMemoryUserRepository::default());
+
+        let outcome = service_over(Arc::clone(&users))
+            .ensure_admin("Mestre", "labirinto".into())
+            .await
+            .unwrap();
+
+        assert!(
+            matches!(&outcome, InitialAdminOutcome::Created(_)),
+            "{outcome:?}"
+        );
+        let stored = users.find_by_username("mestre").await.unwrap().unwrap();
+        assert_eq!(stored.role, UserRole::Admin);
+        assert_eq!(stored.password_hash.as_str(), "plain$labirinto");
+    }
+
+    #[tokio::test]
+    async fn ensure_admin_leaves_an_existing_account_untouched() {
+        let users = Arc::new(InMemoryUserRepository::default());
+        let service = service_over(Arc::clone(&users));
+        let existing = service
+            .create("mestre", "senha-do-banco".into(), UserRole::User)
+            .await
+            .unwrap();
+
+        let outcome = service
+            .ensure_admin("MESTRE", "senha-do-env".into())
+            .await
+            .unwrap();
+
+        assert!(
+            matches!(&outcome, InitialAdminOutcome::AlreadyExists(_)),
+            "{outcome:?}"
+        );
+        assert_eq!(outcome.username().as_str(), "mestre");
+        let stored = users.find_by_username("mestre").await.unwrap();
+        assert_eq!(stored, Some(existing));
+    }
+
+    #[tokio::test]
+    async fn ensure_admin_with_an_invalid_name_cites_it() {
+        let error = service_over(Arc::new(InMemoryUserRepository::default()))
+            .ensure_admin("me", "labirinto".into())
+            .await
+            .unwrap_err();
+
+        assert!(
+            matches!(error, UsersError::InvalidUsername { .. }),
             "{error:?}"
         );
     }

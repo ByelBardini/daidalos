@@ -1,12 +1,18 @@
 //! Configuração do server lida do ambiente: o único lugar que toca `std::env`.
 
+mod dotenv_file;
+mod initial_admin;
+
 use std::fmt;
 use std::net::{Ipv4Addr, SocketAddr};
+
+pub use dotenv_file::LayeredEnv;
+pub use initial_admin::InitialAdmin;
 
 const DATABASE_URL_VAR: &str = "DATABASE_URL";
 const BIND_ADDR_VAR: &str = "DAIDALOS_BIND_ADDR";
 const LOG_FILTER_VAR: &str = "RUST_LOG";
-const DEFAULT_BIND_PORT: u16 = 8080;
+const DEFAULT_BIND_PORT: u16 = 8790;
 const DEFAULT_LOG_FILTER: &str = "info";
 
 /// De onde a configuração lê as variáveis; os testes trocam o processo por um fake.
@@ -60,7 +66,7 @@ impl EnvSource for ProcessEnv {
 /// }
 ///
 /// let config = ServerConfig::from_env(&OnlyDatabase)?;
-/// assert_eq!(config.bind_addr.to_string(), "127.0.0.1:8080");
+/// assert_eq!(config.bind_addr.to_string(), "127.0.0.1:8790");
 /// assert_eq!(config.log_filter.as_str(), "info");
 /// # Ok::<(), daidalos_server::config::ConfigError>(())
 /// ```
@@ -68,14 +74,18 @@ impl EnvSource for ProcessEnv {
 pub struct ServerConfig {
     /// Conexão do Postgres (`DATABASE_URL`).
     pub database_url: DatabaseUrl,
-    /// Endereço em que a API escuta (`DAIDALOS_BIND_ADDR`, padrão `127.0.0.1:8080`).
+    /// Endereço em que a API escuta (`DAIDALOS_BIND_ADDR`, padrão `127.0.0.1:8790`).
     pub bind_addr: SocketAddr,
     /// Filtro do `tracing` (`RUST_LOG`, padrão `info`).
     pub log_filter: LogFilter,
+    /// Conta admin criada no boot quando o nome ainda não existe
+    /// (`DAIDALOS_ADMIN_USERNAME` + `DAIDALOS_ADMIN_PASSWORD`, opcionais).
+    pub initial_admin: Option<InitialAdmin>,
 }
 
 impl ServerConfig {
-    /// Lê e valida `DATABASE_URL`, `DAIDALOS_BIND_ADDR` e `RUST_LOG`.
+    /// Lê e valida `DATABASE_URL`, `DAIDALOS_BIND_ADDR`, `RUST_LOG` e a conta
+    /// admin inicial.
     ///
     /// # Errors
     ///
@@ -104,6 +114,7 @@ impl ServerConfig {
             database_url: DatabaseUrl::try_from(database_url)?,
             bind_addr: parse_bind_addr(env.var(BIND_ADDR_VAR))?,
             log_filter: LogFilter::from_var(env.var(LOG_FILTER_VAR)),
+            initial_admin: InitialAdmin::from_env(env)?,
         })
     }
 }
@@ -229,10 +240,28 @@ pub enum ConfigError {
         value: String,
     },
     /// `DAIDALOS_BIND_ADDR` que não é `ip:porta`.
-    #[error("DAIDALOS_BIND_ADDR must be ip:port (like 127.0.0.1:8080), got {value}")]
+    #[error("DAIDALOS_BIND_ADDR must be ip:port (like 127.0.0.1:8790), got {value}")]
     InvalidBindAddr {
         /// O valor recebido.
         value: String,
+    },
+    /// Só uma das duas variáveis da conta admin inicial.
+    #[error(
+        "{present} is set but {missing} is missing: set both (or neither) for the initial admin"
+    )]
+    IncompleteInitialAdmin {
+        /// A variável que falta.
+        missing: &'static str,
+        /// A variável que veio.
+        present: &'static str,
+    },
+    /// `.env` que existe mas não abre ou tem linha fora de `NOME=valor`.
+    #[error("{path} must hold NAME=value lines: {reason}")]
+    InvalidDotenv {
+        /// Caminho do arquivo.
+        path: String,
+        /// O motivo, sem o texto da linha.
+        reason: String,
     },
 }
 
@@ -276,9 +305,35 @@ mod tests {
     }
 
     #[test]
-    fn missing_bind_addr_defaults_to_localhost_8080() {
+    fn missing_bind_addr_defaults_to_localhost_8790_not_the_dx_port() {
         let config = ServerConfig::from_env(&FakeEnv::with(&[(DATABASE_URL_VAR, URL)])).unwrap();
-        assert_eq!(config.bind_addr, "127.0.0.1:8080".parse().unwrap());
+        assert_eq!(config.bind_addr, "127.0.0.1:8790".parse().unwrap());
+    }
+
+    #[test]
+    fn initial_admin_is_read_into_the_config() {
+        let env = FakeEnv::with(&[
+            (DATABASE_URL_VAR, URL),
+            ("DAIDALOS_ADMIN_USERNAME", "mestre"),
+            ("DAIDALOS_ADMIN_PASSWORD", "labirinto"),
+        ]);
+        let config = ServerConfig::from_env(&env).unwrap();
+        let admin = config.initial_admin.unwrap();
+        assert_eq!(admin.username(), "mestre");
+        assert_eq!(admin.password(), "labirinto");
+    }
+
+    #[test]
+    fn half_an_initial_admin_refuses_the_config() {
+        let env = FakeEnv::with(&[
+            (DATABASE_URL_VAR, URL),
+            ("DAIDALOS_ADMIN_USERNAME", "mestre"),
+        ]);
+        let error = ServerConfig::from_env(&env).unwrap_err();
+        assert!(
+            matches!(error, ConfigError::IncompleteInitialAdmin { .. }),
+            "{error}"
+        );
     }
 
     #[test]

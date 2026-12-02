@@ -10,4 +10,4 @@ pub use domain::{NewPassword, User, Username, parse_role, role_label};
 pub use error::UsersError;
 pub(crate) use repository::UserRow;
 pub use repository::{PgUserRepository, UserRepository, UserRepositoryError, UserRepositoryFuture};
-pub use service::UsersService;
+pub use service::{InitialAdminOutcome, UsersService};

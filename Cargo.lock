@@ -857,6 +857,7 @@ dependencies = [
  "axum",
  "daidalos-api",
  "daidalos-core",
+ "dotenvy",
  "http-body-util",
  "rand 0.10.4",
  "rpassword",
