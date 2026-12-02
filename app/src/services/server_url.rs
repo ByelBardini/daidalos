@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-const DEFAULT_SERVER_URL: &str = "http://127.0.0.1:8080";
+const DEFAULT_SERVER_URL: &str = "http://127.0.0.1:8790";
 const ACCEPTED_SCHEMES: [&str; 2] = ["http://", "https://"];
 
 /// Endereço base do server: `http://` ou `https://`, com host e sem barra no fim.
@@ -30,7 +30,7 @@ pub struct ServerUrlError {
 }
 
 impl ServerUrl {
-    /// O endereço lido no build por `DAIDALOS_SERVER_URL`, ou `http://127.0.0.1:8080`.
+    /// O endereço lido no build por `DAIDALOS_SERVER_URL`, ou `http://127.0.0.1:8790`.
     ///
     /// # Errors
     ///
@@ -59,8 +59,8 @@ impl ServerUrl {
     /// ```
     /// use daidalos_app::services::ServerUrl;
     ///
-    /// assert!(ServerUrl::parse("http://127.0.0.1:8080").is_ok());
-    /// assert!(ServerUrl::parse("http://127.0.0.1:8080/").is_err());
+    /// assert!(ServerUrl::parse("http://127.0.0.1:8790").is_ok());
+    /// assert!(ServerUrl::parse("http://127.0.0.1:8790/").is_err());
     /// ```
     pub fn parse(value: &str) -> Result<Self, ServerUrlError> {
         let refused = || ServerUrlError {
@@ -83,8 +83,8 @@ impl ServerUrl {
     /// ```
     /// use daidalos_app::services::ServerUrl;
     ///
-    /// let url = ServerUrl::parse("http://127.0.0.1:8080").unwrap();
-    /// assert_eq!(url.endpoint("/auth/login"), "http://127.0.0.1:8080/auth/login");
+    /// let url = ServerUrl::parse("http://127.0.0.1:8790").unwrap();
+    /// assert_eq!(url.endpoint("/auth/login"), "http://127.0.0.1:8790/auth/login");
     /// ```
     #[must_use]
     pub fn endpoint(&self, path: &str) -> String {
@@ -126,14 +126,24 @@ mod tests {
 
     #[test]
     fn parse_accepts_http_and_https() {
-        assert!(ServerUrl::parse("http://127.0.0.1:8080").is_ok());
+        assert!(ServerUrl::parse("http://127.0.0.1:8790").is_ok());
         assert!(ServerUrl::parse("https://mapas.exemplo.com").is_ok());
     }
 
     #[test]
     fn default_is_local_server() {
         let url = ServerUrl::parse(DEFAULT_SERVER_URL).unwrap();
-        assert_eq!(url.to_string(), "http://127.0.0.1:8080");
+        assert_eq!(url.to_string(), "http://127.0.0.1:8790");
+    }
+
+    // Regressão: com o padrão em 8080, o login caía no dev server do `dx serve`
+    // (que escuta na 8080) e o app mostrava "Algo deu errado do nosso lado".
+    #[test]
+    fn default_never_points_at_the_dx_dev_server_port() {
+        assert!(
+            !DEFAULT_SERVER_URL.ends_with(":8080"),
+            "{DEFAULT_SERVER_URL}"
+        );
     }
 
     #[test]
@@ -141,7 +151,7 @@ mod tests {
         if option_env!("DAIDALOS_SERVER_URL").is_none() {
             assert_eq!(
                 ServerUrl::from_build().unwrap().to_string(),
-                "http://127.0.0.1:8080"
+                "http://127.0.0.1:8790"
             );
         }
     }

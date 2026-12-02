@@ -18,6 +18,6 @@ RUN apt-get update \
 RUN useradd --system --uid 10001 --no-create-home daidalos
 COPY --from=build /usr/local/bin/daidalos-server /usr/local/bin/daidalos-server
 USER daidalos
-ENV DAIDALOS_BIND_ADDR=0.0.0.0:8080
-EXPOSE 8080
+ENV DAIDALOS_BIND_ADDR=0.0.0.0:8790
+EXPOSE 8790
 ENTRYPOINT ["/usr/local/bin/daidalos-server"]

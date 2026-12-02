@@ -94,7 +94,7 @@ pub type AuthFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, AuthFailure>>
 /// use std::sync::Arc;
 /// use daidalos_app::services::{AuthApi, HttpAuthApi, ServerUrl};
 ///
-/// let url = ServerUrl::parse("http://127.0.0.1:8080").unwrap();
+/// let url = ServerUrl::parse("http://127.0.0.1:8790").unwrap();
 /// let api: Arc<dyn AuthApi> = Arc::new(HttpAuthApi::new(url).unwrap());
 /// # drop(api);
 /// ```
@@ -122,7 +122,7 @@ pub struct HttpClientBuildError {
 /// ```
 /// use daidalos_app::services::{HttpAuthApi, ServerUrl};
 ///
-/// let url = ServerUrl::parse("http://127.0.0.1:8080").unwrap();
+/// let url = ServerUrl::parse("http://127.0.0.1:8790").unwrap();
 /// assert!(HttpAuthApi::new(url).is_ok());
 /// ```
 #[derive(Debug, Clone)]
