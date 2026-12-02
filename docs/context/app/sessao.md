@@ -4,7 +4,7 @@
 
 ## `ServerUrl` (`server_url.rs`)
 
-- `ServerUrl::from_build()` lê `option_env!("DAIDALOS_SERVER_URL")` no build; sem a variável, `http://127.0.0.1:8080`.
+- `ServerUrl::from_build()` lê `option_env!("DAIDALOS_SERVER_URL")` no build; sem a variável, `http://127.0.0.1:8790`.
 - `ServerUrl::parse(&str)` aceita só `http://` ou `https://`, com host, sem espaço e sem barra no fim. Erro: `ServerUrlError { value }`, mensagem `server url must be http(s)://host[:port] without trailing slash or spaces, got "<valor>"`.
 - `endpoint("/me")` junta o caminho. O valor (e o `Display`) é só para o `tracing`: **nunca** em texto de interface nem em mensagem ao usuário.
 
@@ -62,7 +62,7 @@
 
 Componentes guiados por props, sem rota nem serviço: a fase da sessão decide qual aparece. Texto todo no `pt-BR/auth.ftl` (chaves `auth-*`); classes já no `theme.css`. Nenhuma tela mostra o endereço do server nem um tempo de espera ou contagem.
 
-- `AuthFrame { children }` (`routes::login`): `div.auth-screen` em duas colunas — à esquerda `aside.auth-art` com a assinatura (`role="img"` `aria-label="DAIDALOS"`, asa de `assets/brand/daidalos-icon.svg` por `include_str!`), o `MapArt` e a frase; à direita `main.auth-column` com os `children`.
+- `AuthFrame { children }` (`routes::login`): `div.auth-screen` em duas colunas — à esquerda `aside.auth-art` com o `MapArt` e a frase (sem a assinatura em cima: a marca fica na barra da janela, com a asa de `assets/brand/daidalos-icon.svg` por `include_str!`); à direita `main.auth-column` com os `children`. Tudo dentro de `div.auth-window`; com a janela sem moldura no contexto, a `header.window-bar` vem em cima com "Daidalos / `place`" (`AuthFrame { place: Option<String> }`: "Entrar" no login, nada na abertura).
 - `MapArt`: `div.auth-art__window` `aria-hidden="true"` com `app/assets/login/painel-mapa.svg` por `include_str!` em `dangerous_inner_html`; as cores vêm das classes `map-*`.
 - `LoginScreen { notice: Option<SignedOutNotice>, on_submit: EventHandler<LoginRequest>, failure: Option<AuthFailure>, busy: bool }` (`notice`, `failure` e `busy` têm padrão): "Entrar", o texto de apoio e o formulário (`login_form.rs`, privado):
   - Campos `login-username`, `login-password` (com "Mostrar senha"/"Ocultar senha") e "Manter conectado", que começa marcado.

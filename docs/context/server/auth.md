@@ -1,6 +1,6 @@
 # Autenticação no server
 
-Contas, sessões e o login (spec §8). Contas só nascem pela CLI (`user create`, ver [`../server.md`](../server.md)); não há cadastro pela API. Tabelas em [`esquema.md`](esquema.md).
+Contas, sessões e o login (spec §8). Contas nascem pela CLI (`user create`, ver [`../server.md`](../server.md)) ou, a primeira admin, pelo `.env` no boot (`DAIDALOS_ADMIN_USERNAME` + `DAIDALOS_ADMIN_PASSWORD`); não há cadastro pela API. Tabelas em [`esquema.md`](esquema.md).
 
 ## Usuários (`server/src/modules/users/`)
 
@@ -28,6 +28,7 @@ Módulo sem `routes.rs`: o login mora no módulo de sessões. Tudo é `pub` (re-
 
 - `UsersService::new(Arc<dyn UserRepository>, Arc<dyn PasswordHasher>, Arc<dyn IdGenerator>)`.
 - `create(username: &str, password: String, role) -> Result<User, UsersError>`: valida nome e senha **antes** de qualquer I/O, hash pela porta, id pelo `IdGenerator`, grava e devolve o `User` gravado. Nome repetido em qualquer caixa → `UsersError::Repository(UsernameTaken)`.
+- `ensure_admin(username, password) -> Result<InitialAdminOutcome, UsersError>`: a conta admin do `.env`. Se `find_by_username` acha o nome (em qualquer caixa), devolve `AlreadyExists(Username)` **sem mexer** — nem senha, nem papel: a senha do banco vale mesmo que o `.env` mude. Senão `create(…, Admin)` e `Created(Username)`. Chamada no boot por `app::seed_initial_admin(&pool, &AppPorts, &InitialAdmin)`, que monta o serviço com o `PgUserRepository` e o hash e os ids das `AppPorts`.
 
 ### Fakes (`server/src/test_support.rs`, `#[cfg(test)]`)
 
@@ -39,6 +40,7 @@ Módulo sem `routes.rs`: o login mora no módulo de sessões. Tudo é `pub` (re-
 
 - Unit: domínio (`domain.rs`), serviço com `InMemoryUserRepository` + `PlainPasswordHasher` + `SequentialIds` (`service.rs`), CLI com `ScriptedPasswordPrompt` (`cli/create_user.rs`, `cli/command.rs`).
 - Integração `server/tests/users.rs` (`#[sqlx::test(migrations = "./migrations")]`): grava e acha por `MESTRE`; `Mestre` depois de `mestre` é `UsernameTaken`; nome desconhecido é `None`; papel `owner` (com o CHECK removido) é `CorruptRow` citando o valor.
+- Integração `server/tests/initial_admin.rs`: o primeiro boot cria `Mestre` como admin `mestre` com a senha conferível pelo argon2; o boot seguinte com `MESTRE` e outra senha devolve `AlreadyExists` e a linha fica idêntica.
 
 ## Sessões (`server/src/modules/sessions/`)
 

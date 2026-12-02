@@ -13,7 +13,7 @@
 
 - `server/src/lib.rs` expõe `app`, `auth`, `cli`, `config`, `database`, `modules`, `ports` e `infrastructure`; em `modules`, só o que a integração usa por fora é `pub` (`users`, `sessions`), o resto (`health`) é `pub(crate)` e cada `router()` é `pub(crate)`; `test_support` só existe em `#[cfg(test)]`. `server/src/main.rs` é o binário (`anyhow` só ali).
 - `missing_docs` vale: item público precisa de `///` com um `# Examples` que compila.
-- Dependências: `axum`, `sqlx` (runtime tokio, rustls, postgres, uuid, time, migrate, macros), `tokio`, `thiserror`, `tracing`, `tracing-subscriber` (json, env-filter), `uuid` (v7), `time`, `argon2`, `sha2`, `rand`, `rpassword` (só em `cli/password_prompt.rs`), `daidalos-api`; em `[dev-dependencies]` `tower` (`oneshot`), `http-body-util` e `serde_json` para os testes do router.
+- Dependências: `axum`, `sqlx` (runtime tokio, rustls, postgres, uuid, time, migrate, macros), `tokio`, `thiserror`, `tracing`, `tracing-subscriber` (json, env-filter), `uuid` (v7), `time`, `argon2`, `sha2`, `rand`, `rpassword` (só em `cli/password_prompt.rs`), `dotenvy` (só em `config/dotenv_file.rs`), `daidalos-api`; em `[dev-dependencies]` `tower` (`oneshot`), `http-body-util` e `serde_json` para os testes do router.
 
 ## Portas (`server/src/ports/`) e adaptadores (`server/src/infrastructure/`)
 
@@ -45,11 +45,12 @@ O `main.rs` lê `CliCommand::parse(args)` antes de tudo:
 
 ## Boot (`server/src/main.rs`)
 
-1. `ServerConfig::from_env(&ProcessEnv)?` — erro de config sai pelo `anyhow` antes do log existir.
+1. `ServerConfig::from_env(&LayeredEnv::from_path(ProcessEnv, ".env")?)?` — erro de config sai pelo `anyhow` antes do log existir.
 2. `tracing-subscriber` em **JSON** (`fmt().json()`) com `EnvFilter::try_new(config.log_filter.as_str())`.
-3. `database::connect` → `database::migrate` → `TcpListener::bind(config.bind_addr)`.
-4. `AppState::new(pool, AppPorts::production())` (gera o hash falso do login; falha sai pelo `anyhow`).
-5. `axum::serve(listener, build_router(state).into_make_service_with_connect_info::<SocketAddr>())` — o `ConnectInfo` dá o IP ao limite de tentativas do login — com desligamento gracioso em Ctrl+C e SIGTERM (Unix); sem conseguir ouvir o sinal, espera para sempre em vez de desligar.
+3. `database::connect` → `database::migrate`.
+4. Com `initial_admin`, `app::seed_initial_admin(&pool, &ports, admin)`: cria a conta admin se ninguém tem esse nome (em qualquer caixa), senão não mexe nela; loga `initial admin` com `username` e `result` (`created` ou `already exists, left untouched`). Nome ou senha fora da regra derrubam o boot citando o nome.
+5. `AppState::new(pool, ports)` (gera o hash falso do login; falha sai pelo `anyhow`) → `listen`: `TcpListener::bind(config.bind_addr)`.
+6. `axum::serve(listener, build_router(state).into_make_service_with_connect_info::<SocketAddr>())` — o `ConnectInfo` dá o IP ao limite de tentativas do login — com desligamento gracioso em Ctrl+C e SIGTERM (Unix); sem conseguir ouvir o sinal, espera para sempre em vez de desligar.
 
 ## Router (`server/src/app/mod.rs`)
 
@@ -67,16 +68,19 @@ O `main.rs` lê `CliCommand::parse(args)` antes de tudo:
 
 ## Configuração (`server/src/config/mod.rs`)
 
-O único lugar do server que lê `std::env` (`struct ProcessEnv`). A leitura passa por `trait EnvSource`, e os testes usam o fake `FakeEnv`.
+O único lugar do server que lê `std::env` (`struct ProcessEnv`) e o `.env` (`dotenvy`, só em `config/dotenv_file.rs`). A leitura passa por `trait EnvSource`, e os testes usam o fake `FakeEnv`.
+
+- **`.env`:** o `main.rs` monta `LayeredEnv::from_path(ProcessEnv, ".env")` — o `.env` da pasta de onde o server roda (a raiz no `cargo run`). Variável do processo vence a do arquivo; sem arquivo, só o processo. O arquivo vai para um mapa, **nunca** para `std::env` (escrever no ambiente com o runtime do Tokio de pé é corrida). Linha fora de `NOME=valor` recusa o boot sem citar a linha (pode ser a da senha). Na imagem Docker não há `.env`: as variáveis vêm do `environment` do compose.
 
 | Env var | Obrigatória | Padrão | Validação |
 | ------- | ----------- | ------ | --------- |
 | `DATABASE_URL` | sim | — | começa com `postgres://` ou `postgresql://` (`DatabaseUrl::try_from`) |
-| `DAIDALOS_BIND_ADDR` | não | `127.0.0.1:8080` | `ip:porta` (`SocketAddr`); `localhost` é recusado |
+| `DAIDALOS_BIND_ADDR` | não | `127.0.0.1:8790` | `ip:porta` (`SocketAddr`); `localhost` é recusado |
 | `RUST_LOG` | não | `info` | nenhuma aqui; o subscriber do `tracing` valida ao subir (`LogFilter`) |
+| `DAIDALOS_ADMIN_USERNAME` + `DAIDALOS_ADMIN_PASSWORD` | não (as duas ou nenhuma) | — | só uma das duas recusa o boot; vazias valem como ausentes (`${VAR:-}` do compose); o formato do nome e da senha é o da criação de conta (ver [`server/auth.md`](server/auth.md)) |
 
-- `ServerConfig::from_env(&impl EnvSource) -> Result<ServerConfig, ConfigError>`; campos públicos `database_url`, `bind_addr`, `log_filter`.
-- `ConfigError` (`Missing { name }`, `InvalidDatabaseUrl { value }`, `InvalidBindAddr { value }`) cita a variável, o valor e a forma esperada.
+- `ServerConfig::from_env(&impl EnvSource) -> Result<ServerConfig, ConfigError>`; campos públicos `database_url`, `bind_addr`, `log_filter`, `initial_admin: Option<InitialAdmin>` (o `Debug` do `InitialAdmin` esconde a senha).
+- `ConfigError` (`Missing { name }`, `InvalidDatabaseUrl { value }`, `InvalidBindAddr { value }`, `IncompleteInitialAdmin { missing, present }`, `InvalidDotenv { path, reason }`) cita a variável, o valor e a forma esperada — nunca a senha.
 - A senha da URL nunca sai: `DatabaseUrl::redacted()` troca por `***`, o `Debug` da `DatabaseUrl` usa a versão redigida e o erro de URL inválida também. `as_str()` (com senha) é só para abrir a conexão.
 - As `DAIDALOS_S3_*` estão no `.env.example` mas o server ainda não as lê: entram aqui com o primeiro upload.
 
@@ -85,7 +89,7 @@ O único lugar do server que lê `std::env` (`struct ProcessEnv`). A leitura pas
 - `connect(&DatabaseUrl) -> Result<PgPool, DatabaseError>`; o erro cita a URL redigida. Conexão recusada é tentada de novo pelo SQLx até o `acquire_timeout` (30 s), então um Postgres subindo junto não derruba o boot.
 - `ping(&PgPool, Duration) -> Result<(), DatabaseError>`: `SELECT 1` com `tokio::time::timeout`; `DatabaseError::Ping(sqlx::Error)` ou `PingTimeout { timeout }`. Mora aqui porque o SQLx só pode ser importado em `database/` e nos `repository.rs`.
 - `migrate(&PgPool) -> Result<(), DatabaseError>` aplica as migrações embutidas por `sqlx::migrate!("./migrations")` — no boot, porque a VPS tem uma instância só (não há corrida entre réplicas).
-- Migração nova: `server/migrations/<AAAAMMDDhhmmss>_<nome>.sql`, só `up`, nunca editar uma já aplicada. Aplicar à mão: `sqlx migrate run --source server/migrations`.
+- Migração nova: `server/migrations/<AAAAMMDDhhmmss>_<nome>.sql`, só `up`, nunca editar uma já aplicada. O `.gitattributes` fixa `eol=lf` nelas: o SQLx compara o checksum dos bytes, e o CRLF do checkout Windows (`core.autocrlf`) fazia o boot recusar com "previously applied but has been modified". Aplicar à mão: `sqlx migrate run --source server/migrations`.
 
 ## Testes
 

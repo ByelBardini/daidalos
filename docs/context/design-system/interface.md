@@ -28,7 +28,8 @@ Hub: [`../design-system.md`](../design-system.md). Cores em [`cores.md`](cores.m
 
 ## Moldura do editor (próprio)
 
-- **Barra de título**: `panel`, 48 px; ícone de 24 px, caminho (Biblioteca / pasta / mapa) em `muted-foreground` com o mapa em `foreground`; à direita, desfazer/refazer e o estado de salvamento.
+- **Barra de título**: `panel`, 48 px; ícone de 24 px, caminho (Biblioteca / pasta / mapa) em `muted-foreground` com o mapa em `foreground`; à direita, desfazer/refazer e o estado de salvamento, a conta com o Sair e, colados à borda, os controles da janela.
+- **Janela sem moldura** (como no Lorkarium): nada da barra do Windows. A barra do app é a barra da janela: o vazio arrasta (duplo clique maximiza), e minimizar, maximizar/restaurar e fechar são botões de 46 px na altura da barra, glifo de 10 px traço 1, hover `muted` e o fechar em `destructive`. Nas telas de entrada, uma barra de 38 px em `panel` com a asa e "Daidalos / <lugar>"; a marca não se repete em cima do mapa. Sem o menu de botão direito do navegador no release.
 - **Barra de ferramentas** (vertical, à esquerda): `panel`, botões de 44 × 44. Ferramenta ativa: ícone em `primary` + **traço de 2 px em `primary` na borda esquerda**, sem caixa em volta. Tooltip mostra nome e atalho (`Parede · W`, spec §5).
 - **Painéis** (direita: camadas, propriedades, exportar): `panel`, títulos em caixa alta espaçada. Camada ativa: nome em `primary` + o mesmo traço de 2 px; camada `Notes` com a etiqueta "não exporta" em `note`.
 - **Rodapé**: 32 px, mono 12 `muted-foreground`: coordenada do cursor em células, snap, zoom; à direita, a dica da ferramenta ativa ("duplo clique encerra a parede").

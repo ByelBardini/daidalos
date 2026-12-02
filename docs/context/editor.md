@@ -55,7 +55,7 @@ Operações:
 - Estado: `Signal<EditorTool>` da ferramenta ativa e `Signal<bool>` do tooltip aberto. Clique escolhe a ferramenta e fecha o tooltip; o atalho escolhe e abre o tooltip da ativa (nome + `kbd` do atalho); qualquer outra tecla o fecha.
 - Teclado: a moldura (`div.editor-frame`, `tabindex="-1"`) pega o foco no `onmounted` e em qualquer clique dentro dela, e o `onkeydown` dela recebe as teclas que sobem dos botões. Tab percorre as ferramentas com o foco em ouro.
 - O painel Grid mostra `GridSettings::default()` do core, só leitura, formatado pelo i18n.
-- Conta na barra de título: com a sessão no contexto (`Signal<SessionPhase>` em `SignedIn` + `SessionDriver`), a `TitleBar` recebe `TitleBarAccount { username, on_sign_out }` e mostra, depois de desfazer/refazer, `div.title-bar__account` com `span.title-bar__user` e o `IconButton` `LogOut` (`aria-label` "Sair da conta <usuário>", chave `editor-sign-out`). O clique roda `driver.sign_out()`. Sem sessão no contexto (cena de carga, mockup, testes), sem conta.
+- Conta na barra de título: com a sessão no contexto (`Signal<SessionPhase>` em `SignedIn` + `SessionDriver`), a `TitleBar` recebe `TitleBarAccount { username, on_sign_out }` e mostra, depois de desfazer/refazer, `div.title-bar__account` com `span.title-bar__user` e o `IconButton` `LogOut` (`aria-label` "Sair da conta <usuário>", chave `editor-sign-out`). O clique roda `driver.sign_out()`. Sem sessão no contexto (cena de carga, mockup, testes), sem conta. Na janela sem moldura, a mesma barra leva a área de arrastar (`WindowDragRegion`, depois do caminho) e os controles da janela (`WindowControls`, colados à direita depois do Sair), ver [`app/interface.md`](app/interface.md).
 
 ## Viewport (`app/src/editor/viewport.rs`)
 

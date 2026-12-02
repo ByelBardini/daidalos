@@ -31,13 +31,13 @@ app/src/routes/               # Telas: login, biblioteca, editor, configuraçõe
 app/src/editor/               # Viewport SVG, câmera (mundo ↔ tela), ferramentas, seleção, painéis do editor
 app/src/components/           # Componentes de interface compartilhados por 2+ telas
 app/src/state/                # Estado da aplicação (signals/contexto)
-app/src/services/             # Repository (trait) com LocalRepository e RemoteRepository, cliente HTTP, credenciais
+app/src/services/             # Repository (trait) com LocalRepository e RemoteRepository, cliente HTTP, credenciais, a janela sem moldura
 app/src/i18n/                 # Fluent e os arquivos .ftl
 app/assets/                   # CSS (tokens do tema escuro), fontes, ícones, pacote inicial de assets (CC0)
 app/assets/brand/             # Marca: daidalos-icon.svg (fonte), variação de ouro, daidalos.ico, png/ (ícones e assinatura)
 server/src/main.rs            # Sobe o app: config, banco, storage, router
 server/src/app/               # Monta o Router e o AppState, registra os módulos
-server/src/config/            # Leitura e validação das env vars (o único lugar que lê std::env)
+server/src/config/            # Leitura e validação das env vars e do .env (o único lugar que lê std::env)
 server/src/database/          # Pool do SQLx e transações
 server/src/auth/              # Extrator AuthUser (sessão por token), rate limit do login
 server/src/cli/               # Subcomandos do binário (user create) e a porta da senha sem eco
@@ -67,7 +67,7 @@ Comandos da raiz:
 - `cargo test --workspace` — unit, `tests/` e doctests de todos os crates · `cargo test -p daidalos-<crate>` — um crate · `cargo test -p daidalos-<crate> <nome>` — um teste
 - `cargo clippy --workspace --all-targets -- -D warnings` · `cargo fmt --all` · `cargo fmt --all --check` · `cargo machete` (dependência sem uso)
 - `dx serve -p daidalos-app` — o app desktop em desenvolvimento (CLI do Dioxus) · `dx build -p daidalos-app --release` e `target\dx\daidalos-app\release\windows\app\daidalos-app.exe --stress-scene` — a cena de carga com o contador de fps (o `cargo run` abre sem o tema)
-- `docker compose -f infra/compose/compose.yaml up -d` — Postgres e Garage de desenvolvimento · `docker compose -f infra/compose/compose.yaml --profile prod up -d --build` — o mesmo com a imagem do server · `cargo run -p daidalos-server` — a API · `sqlx migrate run --source server/migrations` — aplica as migrações no `DATABASE_URL` · `cargo run -p daidalos-server -- user create <usuário> [--admin]` — cria conta (pede a senha duas vezes, sem eco)
+- `cargo xtask dev` — tudo de uma vez: `.env`, Postgres (5433) e Garage, a API (8790, log em `target/dev/server.log`) e o app (`dx serve`) · `docker compose -f infra/compose/compose.yaml up -d` — só Postgres e Garage de desenvolvimento · `docker compose -f infra/compose/compose.yaml --profile prod up -d --build` — o mesmo com a imagem do server · `cargo run -p daidalos-server` — a API · `sqlx migrate run --source server/migrations` — aplica as migrações no `DATABASE_URL` · `cargo run -p daidalos-server -- user create <usuário> [--admin]` — cria conta (pede a senha duas vezes, sem eco)
 - `cargo xtask mockup <pasta das telas> [saída]` — as telas de um plano num `index.html` só, renderizadas com os componentes reais
 
 ## Grafo de crates
@@ -113,7 +113,7 @@ Uma linha por **hub**; o detalhe mora no arquivo, não nesta tabela. O hub de um
 | editor | `app/src/editor/` e `app/src/routes/editor.rs`: a câmera (a única conta mundo ↔ tela), ferramentas e atalhos, a moldura, o viewport SVG com grid, pan e zoom, e a cena de carga `--stress-scene`; o spike do SVG (o SVG fica) em `editor/spike-svg.md` | [`docs/context/editor.md`](docs/context/editor.md) |
 | core | `daidalos-core`: regras do crate (sem relógio nem I/O), módulos `document` e `geometry`, valores do grid e do mundo com faixas, padrão do grid e do fundo | [`docs/context/core.md`](docs/context/core.md) |
 | infra | Compose (Postgres 17, Garage e o bucket, `server` no profile `prod`), Dockerfile do server, portas, credenciais e o `.env.example` | [`docs/context/infra.md`](docs/context/infra.md) |
-| server | `daidalos-server`: config e env vars, pool e `ping`, migrações no boot, router com log por requisição, `GET /health`; esquema do Postgres em `server/esquema.md`, auth (login, sessões, `AuthUser`, rate limit, CLI) em `server/auth.md` | [`docs/context/server.md`](docs/context/server.md) |
+| server | `daidalos-server`: config e env vars, pool e `ping`, migrações no boot, router com log por requisição, `GET /health`; esquema do Postgres em `server/esquema.md`, auth (login, sessões, `AuthUser`, rate limit, CLI, admin inicial do `.env`) em `server/auth.md` | [`docs/context/server.md`](docs/context/server.md) |
 | xtask | `cargo xtask <tarefa>`: o alias, as tarefas existentes e como acrescentar uma | [`docs/context/xtask.md`](docs/context/xtask.md) |
 
 Área sem linha aqui ainda não tem doc: o `/atualizar-contexto` cria o hub junto com o primeiro código da área. Até lá, a referência é o `docs/spec.md`.

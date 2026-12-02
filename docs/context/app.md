@@ -11,7 +11,7 @@ Hub do `daidalos-app` (Dioxus 0.7 desktop, webview). Detalhe dos componentes e d
 
 ## Composição (`app/src/main.rs`)
 
-- `main` monta a janela (`window_config`: "Daidalos", 1280×800, mínima 1024×640, ícone `daidalos.ico`, sem menu nativo — o `dx` 0.7 não tem chave de janela no `Dioxus.toml`) e põe o `Translator` pt-BR no contexto por `LaunchBuilder::with_context_provider`.
+- `main` monta a janela (`window_config`: "Daidalos", 1280×800, mínima 1024×640, ícone `daidalos.ico`, sem menu nativo, sem o menu do botão direito do navegador no release (`with_disable_context_menu(!cfg!(debug_assertions))`: no `dx serve` ele fica, para o "Inspecionar" do WebView2) e **sem a moldura do Windows** (`with_decorations(false)`: a barra, o arrastar e os botões minimizar/maximizar/fechar são do app, por `services::use_desktop_window_chrome()` no `App` e no `StressApp`; ver [`app/interface.md`](app/interface.md)) — o `dx` 0.7 não tem chave de janela no `Dioxus.toml`) e põe o `Translator` pt-BR no contexto por `LaunchBuilder::with_context_provider`.
 - Antes da janela, `session_ports()` monta `ServerUrl::from_build()`, `HttpAuthApi`, `KeyringCredentialStore` e lê o token guardado (cofre ilegível → `None`; o driver relê e registra). Falha ao montar sai no `stderr` com código 1 (só terminal, nunca interface). As `SessionPorts` vão ao contexto por `with_context`.
 - `App` (`ThemeHead` + `Router::<Route>`) chama `use_session_root(ports)`: o `Signal<SessionPhase>` e o `SessionDriver` no contexto e o `launch()` disparado. As rotas passam pela guarda da sessão: sem sessão, o login; com ela, a moldura do editor ([`editor.md`](editor.md)). Detalhe em [`app/sessao.md`](app/sessao.md).
 - `ThemeHead` carrega o tema (`document::Stylesheet` com `asset!("/assets/theme.css")`) e pré-carrega a Hanken Grotesk.
@@ -21,8 +21,8 @@ Hub do `daidalos-app` (Dioxus 0.7 desktop, webview). Detalhe dos componentes e d
 
 ## Serviços (`app/src/services/`)
 
-- Todo I/O do app atrás de trait, com fake nomeado em `app/src/test_support.rs`: a API do auth (`reqwest`, o único lugar do cliente HTTP) e o cofre do token (`keyring`, só em `services/credentials/`). Contrato em [`app/sessao.md`](app/sessao.md).
-- Env var **de build** `DAIDALOS_SERVER_URL` (lida por `option_env!` em `ServerUrl::from_build`, padrão `http://127.0.0.1:8080`): o endereço do server é do build, sem arquivo de config nem tela.
+- Todo I/O do app atrás de trait, com fake nomeado em `app/src/test_support.rs`: a API do auth (`reqwest`, o único lugar do cliente HTTP) e o cofre do token (`keyring`, só em `services/credentials/`). Contrato em [`app/sessao.md`](app/sessao.md). A janela sem moldura (`WindowChrome`, `DesktopWindowChrome`, `use_desktop_window_chrome`) mora em `services/window_chrome.rs`, o único lugar que usa `dioxus::desktop`; contrato em [`app/interface.md`](app/interface.md). Os fakes dela ficam nos testes de quem a usa, já que a porta não é `Send`.
+- Env var **de build** `DAIDALOS_SERVER_URL` (lida por `option_env!` em `ServerUrl::from_build`, padrão `http://127.0.0.1:8790`): o endereço do server é do build, sem arquivo de config nem tela.
 - O endereço **nunca** aparece em texto de interface nem em mensagem mostrada ao usuário; só no `tracing`.
 
 ## Tema e fontes (`app/assets/`)
@@ -37,7 +37,7 @@ Hub do `daidalos-app` (Dioxus 0.7 desktop, webview). Detalhe dos componentes e d
 - Uso: `use_translator()` num componente; `tr("chave")` e `tr_with("chave", &[("arg", MessageArg::from(140))])`. Chave inexistente devolve a própria chave e registra `tracing::warn!` com `key`.
 - Isolamento bidi desligado (`set_use_isolating(false)`): o texto sai limpo no SSR e nos testes.
 - Números: todo número de mensagem passa pelo formatador do bundle, que chama `i18n::number::format_number` — milhar com ponto, decimal com vírgula, menos tipográfico `−` (U+2212), metade arredondada para longe do zero (`17,25` com 1 casa → `17,3`). Casas: as naturais do valor, limitadas por `maximumFractionDigits` e completadas até `minimumFractionDigits` do `NUMBER()` da mensagem.
-- `pt-BR/editor.ftl`: as chaves da moldura (`editor-*`: título, ferramentas `editor-tool-<nome>` e `-hint`, painéis, grid, rodapé) com o texto exato das telas aprovadas. `pt-BR/auth.ftl`: as chaves do login e da abertura (`auth-*`: assinatura, frase, rótulos, botões, erros de campo, falhas do auth, aviso de sessão encerrada, textos da abertura), lista em [`app/sessao.md`](app/sessao.md). Arquivo `.ftl` novo: em `pt-BR/` e na lista `PT_BR_SOURCES`.
+- `pt-BR/editor.ftl`: as chaves da moldura (`editor-*`: título, ferramentas `editor-tool-<nome>` e `-hint`, painéis, grid, rodapé) com o texto exato das telas aprovadas. `pt-BR/window.ftl`: os rótulos dos controles da janela (`window-minimize`, `-maximize`, `-restore`, `-close`). `pt-BR/auth.ftl`: as chaves do login e da abertura (`auth-*`: assinatura, frase, rótulos, botões, erros de campo, falhas do auth, aviso de sessão encerrada, textos da abertura), lista em [`app/sessao.md`](app/sessao.md). Arquivo `.ftl` novo: em `pt-BR/` e na lista `PT_BR_SOURCES`.
 
 ## Testes
 
