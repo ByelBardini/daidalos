@@ -1,0 +1,61 @@
+[workspace]
+members = ["crates/core", "crates/api", "app", "server", "xtask"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+repository = "https://github.com/ByelBardini/daidalos"
+publish = false
+
+# Todas as versões do workspace moram aqui; cada crate só acrescenta `<crate>.workspace = true`.
+[workspace.dependencies]
+daidalos-core = { path = "crates/core" }
+daidalos-api = { path = "crates/api" }
+
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+serde_json = "1"
+
+dioxus = { version = "0.7.9", features = ["desktop"] }
+dioxus-ssr = "0.7.9"
+fluent-bundle = "0.16"
+unic-langid = "0.9"
+
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "time", "migrate", "macros"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+time = "0.3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+anyhow = "1"
+
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+
+# Lista e porquê de cada lint: .claude/skills/refatorar/SKILL.md.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+too_many_lines = "warn"
+cognitive_complexity = "warn"
+excessive_nesting = "warn"
+unwrap_used = "deny"
+expect_used = "warn"
+panic = "deny"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "deny"
+print_stdout = "warn"
+print_stderr = "warn"
+allow_attributes_without_reason = "deny"
+min_ident_chars = "warn"
+as_conversions = "warn"
+module_name_repetitions = "allow"

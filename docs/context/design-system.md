@@ -25,9 +25,9 @@ Referência visual: o canvas [Daidalos — Identidade visual](https://claude.ai/
 
 ## Onde mora cada coisa
 
-- Tokens: um arquivo de tema em `app/assets/` (CSS com as variáveis no `:root`), quando o app nascer na fase 0. Os valores estão em [`cores.md`](design-system/cores.md); o bloco CSS de lá é a fonte para criar o arquivo.
+- Tokens: `app/assets/theme.css` (variáveis no `:root`), copiados de [`cores.md`](design-system/cores.md) e [`tipografia.md`](design-system/tipografia.md); valor novo entra primeiro aqui, depois no tema. Classes e componentes: [`app/interface.md`](app/interface.md).
 - Marca: `app/assets/brand/` (SVG é a fonte; PNG e ICO são gerados dele).
-- Fontes: `app/assets/fonts/`, embutidas no app (OFL). **Pendente**: baixar os arquivos na fase 0.
+- Fontes: `app/assets/fonts/`, WOFF2 variáveis embutidas no app (OFL); origem e licenças em `app/assets/CREDITS.md`.
 - Componentes compartilhados por 2+ telas: `app/src/components/` (AGENTS.md).
 
 ## Relação com o Lorkarium

@@ -1,0 +1,13 @@
+# Configuração do `dx` (CLI do Dioxus 0.7). O tamanho da janela (1280×800, mínima
+# 1024×640) não tem chave aqui nesta versão: mora em `src/main.rs`.
+
+[application]
+name = "Daidalos"
+asset_dir = "assets"
+
+[bundle]
+identifier = "io.github.byelbardini.daidalos"
+publisher = "Daidalos"
+icon = ["assets/brand/png/daidalos-icon-256.png", "assets/brand/daidalos.ico"]
+short_description = "Editor de grids e mapas de batalha para RPG"
+category = "Game"

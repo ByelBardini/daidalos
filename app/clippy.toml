@@ -1,0 +1,15 @@
+# O Clippy lê só o clippy.toml mais próximo: os limites da raiz se repetem aqui,
+# com o teto de linhas em 60 porque um componente Dioxus é rsx! + estado (CLAUDE.md).
+
+too-many-lines-threshold = 60
+too-many-arguments-threshold = 4
+cognitive-complexity-threshold = 10
+excessive-nesting-threshold = 4
+
+disallowed-names = ["..", "data", "handler", "manager", "helper", "helpers", "utils", "tmp", "temp", "stuff", "thing", "obj"]
+allowed-idents-below-min-chars = ["..", "a", "b"]
+
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-dbg-in-tests = true
+allow-print-in-tests = true

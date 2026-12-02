@@ -1,0 +1,32 @@
+[package]
+name = "daidalos-app"
+description = "App desktop do Daidalos (Dioxus): biblioteca de mapas e editor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "daidalos-app"
+path = "src/main.rs"
+
+[dependencies]
+daidalos-core.workspace = true
+daidalos-api.workspace = true
+dioxus.workspace = true
+fluent-bundle.workspace = true
+unic-langid.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+dioxus-ssr.workspace = true
+
+[lints]
+workspace = true
+
+# As arestas app → core/api são a arquitetura (AGENTS.md); cada uma sai daqui quando o código a usar.
+[package.metadata.cargo-machete]
+ignored = ["daidalos-api"]

@@ -2,7 +2,7 @@
 
 Hub: [`../design-system.md`](../design-system.md).
 
-As mesmas famílias do Lorkarium, todas com licença OFL e **embutidas no app** em `app/assets/fonts/` (o app é desktop e não depende de rede para desenhar texto). Pendente na fase 0: baixar as versões variáveis e declarar os `@font-face`.
+As mesmas famílias do Lorkarium, todas com licença OFL e **embutidas no app** em `app/assets/fonts/` (o app é desktop e não depende de rede para desenhar texto). Arquivos WOFF2 variáveis (eixo `wght`) e `@font-face` em `app/assets/theme.css`; origem e licenças em `app/assets/CREDITS.md`.
 
 ## Famílias
 
