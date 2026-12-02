@@ -485,3 +485,415 @@ kbd {
   margin-left: auto;
   font-family: var(--font-sans);
 }
+
+/* Tela de entrada (routes/login): mapa à esquerda (7fr), formulário à direita (5fr) */
+.auth-screen {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  height: 100vh;
+  min-height: 640px;
+  background: var(--color-background);
+}
+
+.auth-art {
+  background: var(--color-panel);
+  border-right: 1px solid var(--color-border);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+
+.auth-art__head {
+  padding: 32px 40px 24px;
+}
+
+.auth-art__foot {
+  padding: 24px 40px 32px;
+}
+
+.auth-art__window {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.auth-art__map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.auth-art__motto {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 26px;
+  line-height: 1.2;
+  color: var(--color-foreground);
+  margin: 0;
+}
+
+/* Ilustração do mapa (assets/login/painel-mapa.svg): pintura por classe, só tokens */
+.map-rock {
+  fill: var(--color-panel);
+}
+
+.map-hatch {
+  stroke: var(--color-border);
+  stroke-width: 1.5;
+}
+
+.map-wall {
+  fill: none;
+  stroke: var(--color-input);
+  stroke-width: 14;
+  stroke-linejoin: miter;
+}
+
+.map-floor {
+  fill: color-mix(in srgb, var(--color-muted-foreground) 24%, var(--color-card));
+}
+
+.map-floor-texture {
+  stroke: none;
+}
+
+.map-joint {
+  fill: none;
+  stroke: var(--color-panel);
+  stroke-opacity: 0.6;
+  stroke-width: 1.5;
+}
+
+.map-grid {
+  fill: none;
+  stroke: var(--color-foreground);
+  stroke-opacity: 0.09;
+  stroke-width: 1;
+}
+
+.map-pillar {
+  fill: var(--color-input);
+  stroke: var(--color-panel);
+  stroke-width: 2;
+}
+
+.map-wood {
+  fill: color-mix(in srgb, var(--color-primary) 38%, var(--color-card));
+  stroke: var(--color-panel);
+  stroke-width: 2;
+}
+
+.map-wood-dark {
+  fill: color-mix(in srgb, var(--color-primary) 22%, var(--color-card));
+  stroke: var(--color-panel);
+  stroke-width: 1.5;
+}
+
+.map-door {
+  fill: color-mix(in srgb, var(--color-primary) 30%, var(--color-card));
+  stroke: var(--color-panel);
+  stroke-width: 2;
+}
+
+.map-stair-bed {
+  fill: var(--color-card);
+}
+
+.map-stairs {
+  fill: none;
+  stroke: var(--color-input);
+  stroke-width: 3;
+}
+
+.map-barrel {
+  fill: color-mix(in srgb, var(--color-primary) 26%, var(--color-card));
+  stroke: var(--color-panel);
+  stroke-width: 2;
+}
+
+.map-barrel-ring {
+  fill: none;
+  stroke: var(--color-panel);
+  stroke-opacity: 0.6;
+  stroke-width: 1.5;
+}
+
+.map-rug {
+  fill: color-mix(in srgb, var(--color-destructive) 34%, var(--color-card));
+}
+
+.map-rug-border {
+  fill: none;
+  stroke: color-mix(in srgb, var(--color-primary) 45%, var(--color-card));
+  stroke-width: 2;
+}
+
+.map-selection {
+  fill: none;
+  stroke: var(--color-selection);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.map-handle {
+  fill: var(--color-panel);
+  stroke: var(--color-selection);
+  stroke-width: 1.5;
+}
+
+/* Assinatura: a asa + DAIDALOS em Cinzel */
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.brand-lockup svg {
+  width: 32px;
+  height: 32px;
+  display: block;
+}
+
+.brand-lockup__name {
+  font-family: var(--font-brand);
+  font-weight: 600;
+  letter-spacing: 0.32em;
+  font-size: 16px;
+  color: var(--color-foreground);
+}
+
+/* Coluna do formulário */
+.auth-column {
+  display: grid;
+  padding: 40px 64px;
+}
+
+.auth-column__body {
+  align-self: center;
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.auth-column__title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 32px;
+  line-height: 1.1;
+  margin: 0;
+  color: var(--color-foreground);
+}
+
+.auth-column__lead {
+  margin: 6px 0 0;
+  color: var(--color-muted-foreground);
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Campos (components/text_field.rs, password_field.rs): rótulo acima, erro em linha */
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-field__label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-label);
+}
+
+.text-input {
+  height: 44px;
+  width: 100%;
+  padding: 0 12px;
+  background: var(--color-card);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  color: var(--color-foreground);
+  font: inherit;
+  font-size: 15px;
+}
+
+.text-input::placeholder {
+  color: var(--color-placeholder);
+}
+
+.text-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+}
+
+.text-input[aria-invalid='true'] {
+  border-color: var(--color-destructive);
+}
+
+.password-input {
+  position: relative;
+}
+
+.password-input .text-input {
+  padding-right: 44px;
+}
+
+.password-input .icon-button {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+}
+
+.form-field__error {
+  font-size: 13px;
+  color: var(--color-destructive-text);
+  margin: 0;
+}
+
+/* Aviso em linha (components/form_message.rs): filete de 2 px, sem caixa nem fundo */
+.form-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--color-input);
+  color: var(--color-label);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.form-message .icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.form-message--error {
+  border-left-color: var(--color-destructive);
+  color: var(--color-destructive-text);
+}
+
+/* Caixa de seleção (components/checkbox_field.rs): sem preenchimento; marcada, borda e ✓ em primary */
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+  position: relative;
+}
+
+/* O input real fica só fora da vista: continua focável e anunciado */
+.checkbox-field__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.checkbox-box {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--color-input);
+  border-radius: 2px;
+  display: grid;
+  place-items: center;
+  color: var(--color-primary);
+}
+
+.checkbox-box[data-checked='true'] {
+  border-color: var(--color-primary);
+}
+
+/* O foco de teclado do input escondido se desenha na caixa */
+.checkbox-field__input:focus-visible + .checkbox-box {
+  outline: var(--focus-ring-width) solid var(--color-primary);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.checkbox-box__mark {
+  width: 12px;
+  height: 12px;
+  display: block;
+}
+
+/* Botão principal (components/primary_button.rs): um por tela */
+.primary-button {
+  height: 44px;
+  width: 100%;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.primary-button:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.primary-button:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+
+.primary-button--inline {
+  width: auto;
+  padding: 0 20px;
+  align-self: flex-start;
+}
+
+/* Tela de abertura (routes/boot.rs) */
+.boot-status {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.boot-status__line {
+  margin: 0;
+  color: var(--color-label);
+}
+
+.boot-status__detail {
+  color: var(--color-muted-foreground);
+  margin: 0;
+}
+
+/* Conta na barra de título: usuário e Sair, separados por um fio */
+.title-bar__account {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 12px;
+  padding-left: 12px;
+  border-left: 1px solid var(--color-border);
+}
+
+.title-bar__user {
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+  padding: 0 6px;
+}
