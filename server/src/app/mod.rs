@@ -1,5 +1,6 @@
 //! Monta o `Router` da API: o estado compartilhado, os módulos e o log de cada requisição.
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use axum::Router;
@@ -8,40 +9,116 @@ use axum::middleware::{self, Next};
 use axum::response::Response;
 use sqlx::PgPool;
 
+use crate::auth::LoginRateLimiter;
+use crate::infrastructure::{
+    Argon2PasswordHasher, RandomSessionTokens, SystemClock, UuidV7Generator,
+};
 use crate::modules;
+use crate::modules::sessions::{PgSessionRepository, SessionsPorts, SessionsService};
+use crate::modules::users::PgUserRepository;
+use crate::ports::{Clock, IdGenerator, PasswordHashError, PasswordHasher, SessionTokens};
+
+/// As portas que não são banco, escolhidas por quem monta o [`AppState`].
+#[derive(Clone)]
+pub struct AppPorts {
+    /// O "agora" das sessões e do limite de tentativas.
+    pub clock: Arc<dyn Clock>,
+    /// Hash e conferência de senha.
+    pub hasher: Arc<dyn PasswordHasher>,
+    /// Sorteio e digest do token de sessão.
+    pub tokens: Arc<dyn SessionTokens>,
+    /// Ids novos.
+    pub ids: Arc<dyn IdGenerator>,
+}
+
+impl AppPorts {
+    /// Os adaptadores reais: relógio do sistema, argon2, `OsRng` + SHA-256 e UUID v7.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_server::app::AppPorts;
+    ///
+    /// assert!(AppPorts::production().clock.now().year() >= 2026);
+    /// ```
+    #[must_use]
+    pub fn production() -> Self {
+        Self {
+            clock: Arc::new(SystemClock),
+            hasher: Arc::new(Argon2PasswordHasher),
+            tokens: Arc::new(RandomSessionTokens),
+            ids: Arc::new(UuidV7Generator),
+        }
+    }
+}
 
 /// O que todo handler recebe por `State`.
 ///
 /// # Examples
 ///
 /// ```no_run
-/// # async fn boot(pool: sqlx::PgPool) {
-/// use daidalos_server::app::{AppState, build_router};
+/// # async fn boot(pool: sqlx::PgPool) -> Result<(), daidalos_server::ports::PasswordHashError> {
+/// use daidalos_server::app::{AppPorts, AppState, build_router};
 ///
-/// let router = build_router(AppState { pool });
+/// let router = build_router(AppState::new(pool, AppPorts::production())?);
+/// # Ok(())
 /// # }
 /// ```
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct AppState {
     /// Pool do Postgres aberto no boot.
     pub pool: PgPool,
+    /// Login, logout e a sessão de cada token (o extrator `AuthUser` usa).
+    pub sessions: Arc<SessionsService>,
+    /// Tentativas de login do último minuto.
+    pub login_limiter: Arc<LoginRateLimiter>,
+}
+
+impl AppState {
+    /// O estado sobre o pool e as portas dadas, com os repositórios do Postgres
+    /// e o hash falso do login gerado agora.
+    ///
+    /// # Errors
+    ///
+    /// [`PasswordHashError::Hashing`] quando o hash falso não pôde ser gerado.
+    pub fn new(pool: PgPool, ports: AppPorts) -> Result<Self, PasswordHashError> {
+        let sessions = SessionsService::with_fresh_decoy(SessionsPorts {
+            sessions: Arc::new(PgSessionRepository::new(pool.clone())),
+            users: Arc::new(PgUserRepository::new(pool.clone())),
+            hasher: ports.hasher,
+            tokens: ports.tokens,
+            ids: ports.ids,
+            clock: ports.clock,
+        })?;
+        Ok(Self {
+            pool,
+            sessions: Arc::new(sessions),
+            login_limiter: Arc::new(LoginRateLimiter::default()),
+        })
+    }
 }
 
 /// O `Router` completo: um `router()` por módulo de `crate::modules`, com o log por requisição.
+/// Servir com `into_make_service_with_connect_info::<SocketAddr>()`: o login lê o IP do
+/// `ConnectInfo` para o limite de tentativas.
 ///
 /// # Examples
 ///
 /// ```no_run
-/// # async fn serve(pool: sqlx::PgPool) -> std::io::Result<()> {
-/// use daidalos_server::app::{AppState, build_router};
+/// # async fn serve(pool: sqlx::PgPool) -> Result<(), Box<dyn std::error::Error>> {
+/// use std::net::SocketAddr;
+/// use daidalos_server::app::{AppPorts, AppState, build_router};
 ///
 /// let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
-/// axum::serve(listener, build_router(AppState { pool })).await
+/// let router = build_router(AppState::new(pool, AppPorts::production())?);
+/// axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await?;
+/// # Ok(())
 /// # }
 /// ```
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .merge(modules::health::router())
+        .merge(modules::sessions::router())
         .layer(middleware::from_fn(log_request))
         .with_state(state)
 }
