@@ -8,8 +8,9 @@ mod map_art;
 use daidalos_api::auth::LoginRequest;
 use dioxus::prelude::*;
 
+use crate::components::{WindowControls, WindowDragRegion, use_window_control_labels};
 use crate::i18n::use_translator;
-use crate::services::AuthFailure;
+use crate::services::{AuthFailure, WindowChromeHandle};
 use crate::state::SignedOutNotice;
 use login_form::LoginForm;
 pub use map_art::MapArt;
@@ -18,25 +19,13 @@ pub use map_art::MapArt;
 /// da marca, fora de `app/src/`.
 const BRAND_ICON_SVG: &str = include_str!("../../../assets/brand/daidalos-icon.svg");
 
-/// A assinatura: a asa + DAIDALOS em Cinzel, lida como uma imagem só.
-#[component]
-fn BrandLockup() -> Element {
-    let name = use_translator().tr("auth-brand-name");
-    rsx! {
-        div { class: "brand-lockup", role: "img", "aria-label": "{name}",
-            span { "aria-hidden": "true", dangerous_inner_html: BRAND_ICON_SVG }
-            span { class: "brand-lockup__name", "aria-hidden": "true", "{name}" }
-        }
-    }
-}
-
-/// A coluna da esquerda: assinatura, o mapa sangrando nas laterais e a frase.
+/// A coluna da esquerda: o mapa sangrando nas laterais e a frase. A marca fica
+/// só na barra da janela (a faixa com a assinatura em cima do mapa foi tirada).
 #[component]
 fn AuthArt() -> Element {
     let translator = use_translator();
     rsx! {
         aside { class: "auth-art",
-            div { class: "auth-art__head", BrandLockup {} }
             MapArt {}
             div { class: "auth-art__foot",
                 p { class: "auth-art__motto", {translator.tr("auth-motto")} }
@@ -45,8 +34,34 @@ fn AuthArt() -> Element {
     }
 }
 
+/// A barra da janela sem moldura (38 px): a asa, "Daidalos / <lugar>", a área
+/// que arrasta e os controles. Só com a janela no contexto.
+#[component]
+fn WindowBar(place: Option<String>) -> Element {
+    let window = try_use_context::<WindowChromeHandle>();
+    let labels = use_window_control_labels();
+    let app_name = use_translator().tr("app-name");
+    if window.is_none() {
+        return rsx! {};
+    }
+    rsx! {
+        header { class: "window-bar",
+            span { class: "window-bar__brand", "aria-hidden": "true", dangerous_inner_html: BRAND_ICON_SVG }
+            p { class: "window-bar__title",
+                "{app_name}"
+                if let Some(place) = place {
+                    span { class: "window-bar__place", "{place}" }
+                }
+            }
+            WindowDragRegion {}
+            WindowControls { labels }
+        }
+    }
+}
+
 /// A tela inteira antes do app (`div.auth-screen`): o mapa à esquerda e
-/// `children` na coluna da direita.
+/// `children` na coluna da direita; com a janela sem moldura, a barra da
+/// janela em cima, com `place` ("Entrar") depois do nome do app.
 ///
 /// # Examples
 ///
@@ -64,12 +79,15 @@ fn AuthArt() -> Element {
 /// # assert!(dioxus_ssr::render(&dom).contains("auth-column__body"));
 /// ```
 #[component]
-pub fn AuthFrame(children: Element) -> Element {
+pub fn AuthFrame(#[props(default)] place: Option<String>, children: Element) -> Element {
     rsx! {
-        div { class: "auth-screen",
-            AuthArt {}
-            main { class: "auth-column",
-                div { class: "auth-column__body", {children} }
+        div { class: "auth-window",
+            WindowBar { place }
+            div { class: "auth-screen",
+                AuthArt {}
+                main { class: "auth-column",
+                    div { class: "auth-column__body", {children} }
+                }
             }
         }
     }
@@ -103,7 +121,7 @@ pub fn LoginScreen(
 ) -> Element {
     let translator = use_translator();
     rsx! {
-        AuthFrame {
+        AuthFrame { place: translator.tr("auth-login-title"),
             header {
                 h1 { class: "auth-column__title", {translator.tr("auth-login-title")} }
                 p { class: "auth-column__lead", {translator.tr("auth-login-lead")} }
@@ -216,8 +234,8 @@ pub(crate) mod tests {
     fn default_login_shows_the_approved_form() {
         let html = render_login(login_props());
         assert!(
-            html.contains("role=\"img\" aria-label=\"DAIDALOS\""),
-            "{html}"
+            !html.contains("brand-lockup"),
+            "the brand strip above the map was removed: {html}"
         );
         assert!(html.contains(">Entrar</h1>"), "{html}");
         assert!(html.contains(">Usuário</label>"), "{html}");
@@ -233,6 +251,43 @@ pub(crate) mod tests {
             !html.contains("form-message"),
             "no notice by default: {html}"
         );
+    }
+
+    struct StillWindow;
+
+    impl crate::services::WindowChrome for StillWindow {
+        fn minimize(&self) {}
+        fn toggle_maximize(&self) {}
+        fn is_maximized(&self) -> bool {
+            false
+        }
+        fn close(&self) {}
+        fn start_drag(&self) {}
+    }
+
+    #[component]
+    fn LoginInWindow() -> Element {
+        use_context_provider(|| {
+            WindowChromeHandle::new(std::rc::Rc::new(StillWindow), Signal::new(false))
+        });
+        rsx! { LoginScreen { on_submit: |_| {} } }
+    }
+
+    #[test]
+    fn in_the_frameless_window_the_bar_names_the_place_and_holds_the_controls() {
+        let html = render_auth_screen(|| VirtualDom::new(LoginInWindow));
+        assert!(
+            html.contains("Daidalos<span class=\"window-bar__place\">Entrar</span>"),
+            "{html}"
+        );
+        assert!(html.contains("aria-label=\"Fechar\""), "{html}");
+        assert!(html.contains("class=\"window-drag\""), "{html}");
+    }
+
+    #[test]
+    fn without_the_window_there_is_no_window_bar() {
+        let html = render_login(login_props());
+        assert!(!html.contains("window-bar"), "{html}");
     }
 
     #[test]

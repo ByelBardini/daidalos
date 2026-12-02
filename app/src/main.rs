@@ -6,7 +6,9 @@ use std::sync::Arc;
 use daidalos_app::i18n::Translator;
 use daidalos_app::launch_options::{LaunchOptions, SceneMode};
 use daidalos_app::routes::{EditorScreen, Route, SessionPorts, use_session_root};
-use daidalos_app::services::{CredentialStore, HttpAuthApi, KeyringCredentialStore, ServerUrl};
+use daidalos_app::services::{
+    CredentialStore, HttpAuthApi, KeyringCredentialStore, ServerUrl, use_desktop_window_chrome,
+};
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder, icon_from_memory};
 use dioxus::prelude::*;
 
@@ -79,8 +81,15 @@ fn window_config() -> Config {
     let window = WindowBuilder::new()
         .with_title(WINDOW_TITLE)
         .with_inner_size(LogicalSize::new(1280.0, 800.0))
-        .with_min_inner_size(LogicalSize::new(1024.0, 640.0));
-    let config = Config::new().with_window(window).with_menu(None);
+        .with_min_inner_size(LogicalSize::new(1024.0, 640.0))
+        // Sem a moldura do Windows: a barra é do app (services::window_chrome).
+        .with_decorations(false);
+    // O menu de contexto do navegador (Voltar, Recarregar, Inspecionar) só no
+    // debug, para inspecionar; no release o app não pode parecer uma página.
+    let config = Config::new()
+        .with_window(window)
+        .with_menu(None)
+        .with_disable_context_menu(!cfg!(debug_assertions));
     // Sem o ícone a janela ainda abre, com o ícone padrão do Dioxus.
     match icon_from_memory(WINDOW_ICON) {
         Ok(icon) => config.with_icon(icon),
@@ -99,6 +108,7 @@ fn pt_br_translator() -> Translator {
 /// O app de verdade: a sessão no contexto e as rotas sob a guarda.
 #[component]
 fn App() -> Element {
+    let _ = use_desktop_window_chrome();
     use_session_root(use_context::<SessionPorts>());
     rsx! {
         ThemeHead {}
@@ -109,6 +119,7 @@ fn App() -> Element {
 /// A cena de carga (`--stress-scene`): o editor direto, sem sessão.
 #[component]
 fn StressApp() -> Element {
+    let _ = use_desktop_window_chrome();
     rsx! {
         ThemeHead {}
         EditorScreen {}

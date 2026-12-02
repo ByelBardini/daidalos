@@ -9,6 +9,7 @@ mod panel_section;
 mod password_field;
 mod primary_button;
 mod text_field;
+mod window_controls;
 
 pub use checkbox_field::{CheckboxField, CheckboxFieldProps};
 pub use form_message::{FormMessage, FormMessageProps, FormMessageTone};
@@ -18,6 +19,10 @@ pub use panel_section::{PanelSection, PanelSectionProps};
 pub use password_field::{PasswordField, PasswordFieldProps};
 pub use primary_button::{PrimaryButton, PrimaryButtonKind, PrimaryButtonProps};
 pub use text_field::{TextField, TextFieldProps};
+pub use window_controls::{
+    WindowControlLabels, WindowControls, WindowControlsProps, WindowDragRegion,
+    use_window_control_labels,
+};
 
 #[cfg(test)]
 mod tests {
@@ -76,7 +81,6 @@ mod tests {
             ".auth-screen",
             ".auth-art__map",
             ".map-wall",
-            ".brand-lockup",
             ".auth-column__body",
             ".login-form",
             ".form-field__error",
@@ -89,6 +93,10 @@ mod tests {
             ".boot-status__detail",
             ".title-bar__account",
             ".title-bar__user",
+            ".window-bar",
+            ".window-drag",
+            ".window-controls",
+            ".window-control--close:hover",
         ];
         let missing: Vec<&str> = expected
             .into_iter()

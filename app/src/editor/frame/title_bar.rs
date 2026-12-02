@@ -3,7 +3,9 @@
 
 use dioxus::prelude::*;
 
-use crate::components::{IconButton, IconName};
+use crate::components::{
+    IconButton, IconName, WindowControls, WindowDragRegion, use_window_control_labels,
+};
 use crate::i18n::{MessageArg, use_translator};
 
 const BRAND_ICON: Asset = asset!("/assets/brand/daidalos-icon.svg");
@@ -40,6 +42,7 @@ pub struct TitleBarAccount {
 #[component]
 pub fn TitleBar(#[props(default)] account: Option<TitleBarAccount>) -> Element {
     let translator = use_translator();
+    let window_labels = use_window_control_labels();
     rsx! {
         header { class: "title-bar",
             img {
@@ -51,6 +54,7 @@ pub fn TitleBar(#[props(default)] account: Option<TitleBarAccount>) -> Element {
                 span { class: "title-bar__library", {translator.tr("editor-breadcrumb-library")} }
                 span { class: "title-bar__map", {translator.tr("editor-untitled-map")} }
             }
+            WindowDragRegion {}
             div { class: "title-bar__actions",
                 IconButton {
                     icon: IconName::Undo,
@@ -66,6 +70,7 @@ pub fn TitleBar(#[props(default)] account: Option<TitleBarAccount>) -> Element {
             if let Some(account) = account {
                 AccountBadge { account }
             }
+            WindowControls { labels: window_labels }
         }
     }
 }
@@ -195,6 +200,44 @@ mod tests {
         let redo = html.find("Refazer (Ctrl+Y)").expect("redo");
         assert!(redo < user && user < sign_out, "{html}");
         assert!(html.contains("class=\"title-bar__account\""), "{html}");
+    }
+
+    struct StillWindow;
+
+    impl crate::services::WindowChrome for StillWindow {
+        fn minimize(&self) {}
+        fn toggle_maximize(&self) {}
+        fn is_maximized(&self) -> bool {
+            false
+        }
+        fn close(&self) {}
+        fn start_drag(&self) {}
+    }
+
+    #[component]
+    fn TitleInWindow() -> Element {
+        use_context_provider(|| {
+            crate::services::WindowChromeHandle::new(Rc::new(StillWindow), Signal::new(false))
+        });
+        let account = TitleBarAccount {
+            username: "mestre".to_owned(),
+            on_sign_out: EventHandler::new(|()| {}),
+        };
+        rsx! { TitleBar { account } }
+    }
+
+    #[test]
+    fn in_the_frameless_window_the_controls_close_the_bar_after_sign_out() {
+        let mut dom = VirtualDom::new(TitleInWindow);
+        dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        let sign_out = html.find("Sair da conta mestre").expect("sign out");
+        let close = html.find("aria-label=\"Fechar\"").expect("close");
+        let drag = html.find("class=\"window-drag\"").expect("drag region");
+        let undo = html.find("Desfazer (Ctrl+Z)").expect("undo");
+        assert!(drag < undo && sign_out < close, "{html}");
+        assert!(html.contains("aria-label=\"Minimizar\""), "{html}");
     }
 
     #[test]

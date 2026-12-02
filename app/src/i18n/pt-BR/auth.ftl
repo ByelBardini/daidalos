@@ -1,7 +1,6 @@
 # Telas antes do app: login e abertura. Nenhuma mensagem cita o endereço do
 # servidor nem um tempo de espera (decisão do plano de login).
 
-auth-brand-name = DAIDALOS
 auth-motto = Pinte o chão, erga as paredes, leve o mapa à mesa.
 
 auth-login-title = Entrar
