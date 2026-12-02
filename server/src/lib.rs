@@ -2,6 +2,12 @@
 //! usuários, os mapas e os assets de cada um.
 
 pub mod app;
+pub mod auth;
+pub mod cli;
 pub mod config;
 pub mod database;
-mod modules;
+pub mod infrastructure;
+pub mod modules;
+pub mod ports;
+#[cfg(test)]
+mod test_support;

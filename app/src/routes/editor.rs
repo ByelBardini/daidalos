@@ -11,7 +11,7 @@ use dioxus::prelude::*;
 
 use crate::editor::camera::{Camera, ScreenPoint, ViewportSize};
 use crate::editor::fps_meter::{FrameMeter, FrameRateReadout, collect_frame_times};
-use crate::editor::frame::{SidePanels, StatusBar, TitleBar, ToolBar};
+use crate::editor::frame::{SidePanels, StatusBar, TitleBar, TitleBarAccount, ToolBar};
 use crate::editor::pan_gesture::{PanGesture, is_pan_key, wheel_zoom_factor};
 use crate::editor::stress_scene::{STRESS_SCENE_SEED, StressScene};
 use crate::editor::tool::EditorTool;
@@ -20,6 +20,7 @@ use crate::editor::viewport::{
 };
 use crate::i18n::use_translator;
 use crate::launch_options::SceneMode;
+use crate::state::{SessionDriver, SessionPhase};
 
 /// O estado da vista do viewport. Os sinais são `Copy`: os handlers levam a
 /// struct inteira.
@@ -132,6 +133,24 @@ fn use_scene_mode() -> SceneMode {
     use_hook(|| try_consume_context::<SceneMode>().unwrap_or_default())
 }
 
+/// A conta da barra de título, quando a guarda da sessão está no contexto e a
+/// sessão está aberta; sem ela (a cena de carga, o mockup), nenhuma.
+fn use_title_bar_account() -> Option<TitleBarAccount> {
+    let phase = try_use_context::<Signal<SessionPhase>>();
+    let driver = try_use_context::<SessionDriver>();
+    let on_sign_out = use_callback(move |()| {
+        let Some(driver) = driver.clone() else { return };
+        spawn(async move { driver.sign_out().await });
+    });
+    let SessionPhase::SignedIn { user, .. } = phase?() else {
+        return None;
+    };
+    Some(TitleBarAccount {
+        username: user.username,
+        on_sign_out,
+    })
+}
+
 fn empty_viewport() -> ViewportSize {
     #[expect(clippy::expect_used, reason = "0 x 0 é um viewport válido")]
     let size = ViewportSize::new(0.0, 0.0).expect("0x0 is a valid viewport");
@@ -179,6 +198,7 @@ pub fn EditorScreen() -> Element {
     let mode = use_scene_mode();
     let view = ViewState::use_new(mode);
     let stress = StressState::use_new(mode);
+    let account = use_title_bar_account();
     rsx! {
         div {
             class: "editor-frame",
@@ -211,7 +231,7 @@ pub fn EditorScreen() -> Element {
                     pan.write().release_space();
                 }
             },
-            TitleBar {}
+            TitleBar { account }
             ToolBar {
                 active: active(),
                 show_tip: tip_shown(),

@@ -1,14 +1,21 @@
 //! `cargo xtask <tarefa>`: as ferramentas do repositório do Daidalos.
 
+mod dev;
 mod mockup;
 
 use std::process::ExitCode;
 
 /// Cada tarefa do xtask: o nome digitado e o que ela faz.
-const TASKS: &[(&str, &str)] = &[(
-    "mockup",
-    "<pasta das telas> [saída]: renderiza os *.mockup.rs com os componentes reais num index.html",
-)];
+const TASKS: &[(&str, &str)] = &[
+    (
+        "dev",
+        "sobe Postgres e Garage (compose), a API (log em target/dev/server.log) e o app (dx serve)",
+    ),
+    (
+        "mockup",
+        "<pasta das telas> [saída]: renderiza os *.mockup.rs com os componentes reais num index.html",
+    ),
+];
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -21,6 +28,7 @@ fn main() -> ExitCode {
             print_usage();
             ExitCode::SUCCESS
         }
+        "dev" => report_done(dev::run(task_args)),
         "mockup" => report_outcome(mockup::run(task_args)),
         unknown => {
             report_unknown_task(unknown);
@@ -45,6 +53,18 @@ fn report_outcome(outcome: anyhow::Result<std::path::PathBuf>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+#[expect(
+    clippy::print_stderr,
+    reason = "o xtask é uma CLI: o erro vai para o terminal"
+)]
+fn report_done(outcome: anyhow::Result<()>) -> ExitCode {
+    let Err(error) = outcome else {
+        return ExitCode::SUCCESS;
+    };
+    eprintln!("erro: {error:#}");
+    ExitCode::FAILURE
 }
 
 #[expect(

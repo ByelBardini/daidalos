@@ -12,7 +12,15 @@ Ferramentas do repositório, escritas em Rust e rodadas pelo Cargo: `cargo xtask
 
 | Tarefa | O que faz | Estado |
 | ------ | --------- | ------ |
+| `dev` | `cargo xtask dev`: o ambiente de desenvolvimento num comando (detalhe abaixo) | Pronta |
 | `mockup` | `cargo xtask mockup <pasta das telas> [saída]`: renderiza cada `*.mockup.rs` com os componentes reais do `daidalos-app` num `index.html` autocontido (detalhe abaixo) | Pronta; usada pela skill `planejar` (`.claude/skills/planejar/telas.md`) |
+
+## dev
+
+- Ordem: cria o `.env` a partir do `.env.example` se não existe (avisa para trocar `DAIDALOS_ADMIN_PASSWORD`) → `docker compose -f infra/compose/compose.yaml up -d --wait` (Postgres na 5433, Garage) → `cargo build -p daidalos-server` → liga `target/debug/daidalos-server` com stdout e stderr em `target/dev/server.log` → `dx serve -p daidalos-app` interativo no terminal.
+- Ao fim do `dx` (ou Ctrl+C) a API é derrubada; os containers ficam de pé (`docker compose -f infra/compose/compose.yaml down` para parar). API que caiu antes do app vira erro citando o log.
+- A API roda pelo executável, não por `cargo run`: matar o `cargo` no Windows deixaria o server órfão segurando a 8790. Com `CARGO_TARGET_DIR` fora de `target/` o caminho do executável não bate.
+- Módulo `xtask/src/dev/mod.rs`; a raiz vem do `mockup::workspace_root`.
 
 ## mockup
 

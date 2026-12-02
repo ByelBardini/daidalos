@@ -4,4 +4,5 @@
 //! Cada tipo recusa campo desconhecido e valida na construção, então um valor
 //! inválido não chega ao serviço.
 
+pub mod auth;
 pub mod health;

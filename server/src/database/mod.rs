@@ -112,12 +112,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn migrator_embeds_the_users_and_sessions_migration() {
+    fn migrator_embeds_the_migrations_in_order() {
         let descriptions: Vec<_> = MIGRATOR
             .iter()
             .map(|migration| &*migration.description)
             .collect();
-        assert_eq!(descriptions, ["create users and sessions"]);
+        assert_eq!(
+            descriptions,
+            ["create users and sessions", "add sessions persistent"]
+        );
     }
 
     #[tokio::test]

@@ -21,13 +21,15 @@ Hub: [`../design-system.md`](../design-system.md). Cores em [`cores.md`](cores.m
 | Liga/desliga (grid visível, snap) | chave 42 × 24, ligada em `primary`; a pílula é a forma que diz "liga/desliga" (exceção) |
 | Lista (mapas, camadas, assets) | linhas de largura total separadas por fio `divider`, sem caixa; hover: nome em `primary`, sem pintar fundo |
 | Diálogo | `card`, borda `border`, fundo de trás `rgba(0,0,0,.7)`, sem sombra nem desfoque |
-| Aviso de erro | fundo `destructive` a 10 %, borda `destructive` a 60 %, texto `destructive-text` |
+| Aviso em linha (erro ou neutro) | ícone de 16 px + texto 14, sem caixa nem fundo: filete de 2 px à esquerda. Erro: filete `destructive`, texto `destructive-text`, `role="alert"`. Neutro: filete `input`, texto `label`, `role="status"` |
+| Caixa de seleção | 16 × 16, raio 2 px, **sem preenchimento**: vazia com borda `input`; marcada, borda e ✓ em `primary`. Rótulo à direita, 14 `muted-foreground`; o `input` real fica fora da vista e o foco se desenha na caixa |
 
 Ícones de interface: conjunto **Lucide** em SVG inline, 16 px em painel e 20 px na barra de ferramentas, traço 1,5–2, `currentColor`. Ícone que não existe no Lucide (ferramenta de parede, porta/janela, dispersão) é desenhado no traço da marca: retas e facetas, junção redonda, viewBox 24.
 
 ## Moldura do editor (próprio)
 
-- **Barra de título**: `panel`, 48 px; ícone de 24 px, caminho (Biblioteca / pasta / mapa) em `muted-foreground` com o mapa em `foreground`; à direita, desfazer/refazer e o estado de salvamento.
+- **Barra de título**: `panel`, 48 px; ícone de 24 px, caminho (Biblioteca / pasta / mapa) em `muted-foreground` com o mapa em `foreground`; à direita, desfazer/refazer e o estado de salvamento, a conta com o Sair e, colados à borda, os controles da janela.
+- **Janela sem moldura** (como no Lorkarium): nada da barra do Windows. A barra do app é a barra da janela: o vazio arrasta (duplo clique maximiza), e minimizar, maximizar/restaurar e fechar são botões de 46 px na altura da barra, glifo de 10 px traço 1, hover `muted` e o fechar em `destructive`. Nas telas de entrada, uma barra de 38 px em `panel` com a asa e "Daidalos / <lugar>"; a marca não se repete em cima do mapa. Sem o menu de botão direito do navegador no release.
 - **Barra de ferramentas** (vertical, à esquerda): `panel`, botões de 44 × 44. Ferramenta ativa: ícone em `primary` + **traço de 2 px em `primary` na borda esquerda**, sem caixa em volta. Tooltip mostra nome e atalho (`Parede · W`, spec §5).
 - **Painéis** (direita: camadas, propriedades, exportar): `panel`, títulos em caixa alta espaçada. Camada ativa: nome em `primary` + o mesmo traço de 2 px; camada `Notes` com a etiqueta "não exporta" em `note`.
 - **Rodapé**: 32 px, mono 12 `muted-foreground`: coordenada do cursor em células, snap, zoom; à direita, a dica da ferramenta ativa ("duplo clique encerra a parede").
@@ -46,6 +48,8 @@ Valem as do Lorkarium, adaptadas:
 - Tela usa a largura toda; limite de largura só em parágrafo (`max-width: 65ch`).
 - Ponto de status só quando mapeia um estado definido, e dito também em texto.
 - Erro nunca só por cor: texto ligado ao campo (`aria-describedby`) e `aria-invalid`.
+- Aviso nunca em caixa: a caixa com fundo e borda parece campo (reprovado no login); o aviso é ícone + texto com filete à esquerda.
+- Caixa de seleção nunca cheia de cor: só a borda e o ✓ mudam.
 
 ## Voz e textos
 

@@ -8,3 +8,8 @@ pub mod editor;
 pub mod i18n;
 pub mod launch_options;
 pub mod routes;
+pub mod services;
+pub mod state;
+
+#[cfg(test)]
+mod test_support;

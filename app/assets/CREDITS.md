@@ -16,7 +16,7 @@ Todas do repositório [`google/fonts`](https://github.com/google/fonts), commit 
 
 ## Ícones (`app/src/components/icon.rs`)
 
-Paths inline derivados de [Lucide](https://lucide.dev) (simplificados no mockup aprovado do plano da base): `mouse-pointer-2` (Selecionar), `paint-bucket` (Preenchimento), `eraser` (Borracha), `box` (Objeto), `sticky-note` (Nota do mestre), `undo-2` (Desfazer), `redo-2` (Refazer) e `plus`. Parede, porta/janela, dispersão, pintar célula e pincel de textura são desenho próprio do Daidalos, no traço da marca.
+Paths inline derivados de [Lucide](https://lucide.dev) (simplificados no mockup aprovado do plano da base): `mouse-pointer-2` (Selecionar), `paint-bucket` (Preenchimento), `eraser` (Borracha), `box` (Objeto), `sticky-note` (Nota do mestre), `undo-2` (Desfazer), `redo-2` (Refazer) e `plus`; do login, sem mudança de traço (os `circle` viram `path` de dois arcos): `eye` (Mostrar senha), `eye-off` (Ocultar senha), `log-out` (Sair), `circle-alert` (aviso de erro), `info` (aviso neutro) e `check` (✓ da caixa de seleção, em `checkbox_field.rs`). Parede, porta/janela, dispersão, pintar célula e pincel de textura são desenho próprio do Daidalos, no traço da marca.
 
 Licença do Lucide (ISC):
 

@@ -13,7 +13,8 @@ services:
       POSTGRES_PASSWORD: daidalos
       POSTGRES_DB: daidalos
     ports:
-      - "5432:5432"
+      # 5433 no host: a 5432 costuma ser do Postgres de outro projeto da família.
+      - "5433:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -54,13 +55,16 @@ services:
     environment:
       DATABASE_URL: postgres://daidalos:daidalos@postgres:5432/daidalos
       RUST_LOG: info
+      # Conta admin inicial: vazias (o padrão) o server só aceita contas da CLI.
+      DAIDALOS_ADMIN_USERNAME: ${DAIDALOS_ADMIN_USERNAME:-}
+      DAIDALOS_ADMIN_PASSWORD: ${DAIDALOS_ADMIN_PASSWORD:-}
     ports:
-      - "8080:8080"
+      - "8790:8790"
     depends_on:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8790/health"]
       interval: 10s
       timeout: 5s
       retries: 5

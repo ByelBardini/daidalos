@@ -58,11 +58,21 @@ pub enum IconName {
     Redo,
     /// Acrescentar (Lucide `plus`, herdado do Feather).
     Plus,
+    /// Mostrar senha (Lucide `eye`).
+    Eye,
+    /// Ocultar senha (Lucide `eye-off`).
+    EyeOff,
+    /// Sair da sessão (Lucide `log-out`).
+    LogOut,
+    /// Aviso de erro (Lucide `circle-alert`).
+    CircleAlert,
+    /// Aviso neutro (Lucide `info`).
+    Info,
 }
 
 impl IconName {
     /// Todos os ícones, na ordem da barra de ferramentas e depois os de ação.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 18] = [
         Self::Select,
         Self::PaintCell,
         Self::TextureBrush,
@@ -76,6 +86,11 @@ impl IconName {
         Self::Undo,
         Self::Redo,
         Self::Plus,
+        Self::Eye,
+        Self::EyeOff,
+        Self::LogOut,
+        Self::CircleAlert,
+        Self::Info,
     ];
 
     fn strokes(self) -> &'static [IconStroke] {
@@ -93,6 +108,11 @@ impl IconName {
             Self::Undo => UNDO,
             Self::Redo => REDO,
             Self::Plus => PLUS,
+            Self::Eye => EYE,
+            Self::EyeOff => EYE_OFF,
+            Self::LogOut => LOG_OUT,
+            Self::CircleAlert => CIRCLE_ALERT,
+            Self::Info => INFO,
         }
     }
 }
@@ -151,6 +171,36 @@ const REDO: &[IconStroke] = &[
     outline("M20 9H9.5a5.5 5.5 0 0 0 0 11H13"),
 ];
 const PLUS: &[IconStroke] = &[outline("M5 12h14M12 5v14")];
+// Os círculos do Lucide viram `path` (dois arcos): o `Icon` só desenha `path`.
+const EYE: &[IconStroke] = &[
+    outline(
+        "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",
+    ),
+    outline("M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0Z"),
+];
+const EYE_OFF: &[IconStroke] = &[
+    outline(
+        "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49",
+    ),
+    outline("M14.084 14.158a3 3 0 0 1-4.242-4.242"),
+    outline(
+        "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143",
+    ),
+    outline("m2 2 20 20"),
+];
+const LOG_OUT: &[IconStroke] = &[
+    outline("m16 17 5-5-5-5"),
+    outline("M21 12H9"),
+    outline("M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"),
+];
+const CIRCLE_ALERT: &[IconStroke] = &[
+    outline("M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0Z"),
+    outline("M12 8v4M12 16h.01"),
+];
+const INFO: &[IconStroke] = &[
+    outline("M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0Z"),
+    outline("M12 16v-4M12 8h.01"),
+];
 
 /// Ícone de interface: traço em `currentColor`, escondido do leitor de tela
 /// (quem dá o nome é o botão em volta). O tamanho vem do CSS de quem o usa
@@ -218,6 +268,23 @@ mod tests {
             let html = render_icon(name);
             let paths = html.matches("<path").count();
             assert_eq!(paths, name.strokes().len(), "{name:?}: {html}");
+        }
+    }
+
+    #[test]
+    fn auth_icons_are_listed_and_hidden_from_screen_readers() {
+        let auth_icons = [
+            IconName::Eye,
+            IconName::EyeOff,
+            IconName::LogOut,
+            IconName::CircleAlert,
+            IconName::Info,
+        ];
+        for name in auth_icons {
+            assert!(IconName::ALL.contains(&name), "{name:?} missing from ALL");
+            let html = render_icon(name);
+            assert!(html.starts_with("<svg"), "{name:?}: {html}");
+            assert!(html.contains("aria-hidden=\"true\""), "{name:?}: {html}");
         }
     }
 

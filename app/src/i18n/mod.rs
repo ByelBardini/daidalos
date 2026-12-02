@@ -20,10 +20,20 @@ struct FtlSource {
     text: &'static str,
 }
 
-const PT_BR_SOURCES: &[FtlSource] = &[FtlSource {
-    path: "app/src/i18n/pt-BR/editor.ftl",
-    text: include_str!("pt-BR/editor.ftl"),
-}];
+const PT_BR_SOURCES: &[FtlSource] = &[
+    FtlSource {
+        path: "app/src/i18n/pt-BR/editor.ftl",
+        text: include_str!("pt-BR/editor.ftl"),
+    },
+    FtlSource {
+        path: "app/src/i18n/pt-BR/auth.ftl",
+        text: include_str!("pt-BR/auth.ftl"),
+    },
+    FtlSource {
+        path: "app/src/i18n/pt-BR/window.ftl",
+        text: include_str!("pt-BR/window.ftl"),
+    },
+];
 
 /// Valor que uma mensagem interpola (`{ $value }`). Número passa pelo
 /// formatador pt-BR de [`number`].
@@ -275,26 +285,35 @@ fn fraction_limit(option: Option<usize>, absent: u8) -> u8 {
     })
 }
 
+/// Captura do log para os testes de qualquer tela conferirem que nenhuma chave
+/// do Fluent faltou.
 #[cfg(test)]
-mod tests {
-    use std::fmt::Write as _;
+pub(crate) mod recording {
+    use std::fmt::{self, Write as _};
     use std::sync::{Arc, Mutex};
 
-    use dioxus::prelude::*;
     use tracing::field::{Field, Visit};
     use tracing::span::{Attributes, Id, Record};
-    use tracing::{Event, Level, Metadata, Subscriber};
-
-    use super::*;
-
-    fn translator() -> Translator {
-        Translator::pt_br().expect("the embedded pt-BR files load")
-    }
+    use tracing::{Event, Metadata, Subscriber};
 
     /// Guarda cada evento como `"LEVEL campo=valor ..."` para o teste conferir o log.
     #[derive(Clone, Default)]
-    struct RecordingSubscriber {
-        events: Arc<Mutex<Vec<String>>>,
+    pub(crate) struct RecordingSubscriber {
+        pub(crate) events: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl RecordingSubscriber {
+        /// Roda `work` com este subscriber e devolve o resultado e os eventos.
+        pub(crate) fn capture<T>(work: impl FnOnce() -> T) -> (T, Vec<String>) {
+            let subscriber = Self::default();
+            let output = tracing::subscriber::with_default(subscriber.clone(), work);
+            let events = subscriber
+                .events
+                .lock()
+                .expect("the closure has returned")
+                .clone();
+            (output, events)
+        }
     }
 
     struct FieldWriter<'a>(&'a mut String);
@@ -326,6 +345,19 @@ mod tests {
         fn enter(&self, _span: &Id) {}
         fn exit(&self, _span: &Id) {}
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use dioxus::prelude::*;
+    use tracing::Level;
+
+    use super::recording::RecordingSubscriber;
+    use super::*;
+
+    fn translator() -> Translator {
+        Translator::pt_br().expect("the embedded pt-BR files load")
+    }
 
     #[test]
     fn known_key_returns_the_pt_br_text() {
@@ -333,13 +365,15 @@ mod tests {
     }
 
     #[test]
+    fn auth_screens_texts_are_loaded() {
+        assert_eq!(translator().tr("auth-submit-busy"), "Entrando…");
+    }
+
+    #[test]
     fn missing_key_returns_the_key_and_warns_citing_it() {
-        let subscriber = RecordingSubscriber::default();
-        let text = tracing::subscriber::with_default(subscriber.clone(), || {
-            translator().tr("editor-does-not-exist")
-        });
+        let (text, events) =
+            RecordingSubscriber::capture(|| translator().tr("editor-does-not-exist"));
         assert_eq!(text, "editor-does-not-exist");
-        let events = subscriber.events.lock().expect("the closure has returned");
         assert!(
             events
                 .iter()

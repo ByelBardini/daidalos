@@ -9,5 +9,5 @@ mod tool_bar;
 
 pub use side_panels::{SidePanels, SidePanelsProps};
 pub use status_bar::{StatusBar, StatusBarProps};
-pub use title_bar::TitleBar;
+pub use title_bar::{TitleBar, TitleBarAccount};
 pub use tool_bar::{ToolBar, ToolBarProps};

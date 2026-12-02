@@ -20,13 +20,13 @@ fluent-bundle.workspace = true
 unic-langid.workspace = true
 tracing.workspace = true
 thiserror.workspace = true
+reqwest.workspace = true
+keyring.workspace = true
+tokio = { workspace = true, features = ["sync", "time"] }
 
 [dev-dependencies]
 dioxus-ssr.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "net", "io-util", "test-util"] }
 
 [lints]
 workspace = true
-
-# As arestas app → core/api são a arquitetura (AGENTS.md); cada uma sai daqui quando o código a usar.
-[package.metadata.cargo-machete]
-ignored = ["daidalos-api"]
