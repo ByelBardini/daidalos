@@ -119,7 +119,11 @@ mod tests {
             .collect();
         assert_eq!(
             descriptions,
-            ["create users and sessions", "add sessions persistent"]
+            [
+                "create users and sessions",
+                "add sessions persistent",
+                "create library"
+            ]
         );
     }
 
