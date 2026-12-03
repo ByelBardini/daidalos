@@ -48,7 +48,7 @@
 | `on_me_result(_, Err(Offline \| Unexpected \| …))` | `Reconnecting { attempt + 1 }` (de `Checking`, 1) | — (o token fica) |
 | `on_signed_in(response, remember)` | `SignedIn { remember }` | `StoreToken` só com `remember` |
 | `on_signed_out()` | `SignedOut { None }` | `ClearStoredToken` |
-| `on_unauthorized()` (401 das rotas futuras) | `SignedOut { SessionEnded }` | `ClearStoredToken` |
+| `on_unauthorized()` (401 depois do login, pelo `expire()`) | `SignedOut { SessionEnded }` | `ClearStoredToken` |
 
 - `retry_delay(attempt)`: 1, 2, 4, 8 e depois 10 s para sempre (o 0 também dá 1 s).
 - `SessionDriver::new(Arc<dyn AuthApi>, Arc<dyn CredentialStore>, Signal<SessionPhase>)`, `Clone` (os clones dividem o mesmo `Notify` e o mesmo `Signal`):
@@ -56,6 +56,8 @@
   - `retry_now()`: `notify_waiters` — encerra a espera em curso; apertado fora da espera não fica guardado.
   - `sign_in(&LoginRequest) -> Result<(), AuthFailure>`: a falha volta para o formulário e a fase não muda.
   - `sign_out()`: chama o logout com o token do `SignedIn` e vai a `SignedOut` mesmo com `Offline` (a falha vira `warn!`).
+  - `expire()`: aplica `on_unauthorized()` (cofre limpo, `SignedOut { SessionEnded }`). É o 401 das rotas depois do login: o `LibraryDriver` chama em qualquer `Unauthenticated` (ver [`biblioteca.md`](biblioteca.md)), e a rota do editor no `get_map`.
+  - `current_token()` (`pub(crate)`): o token do `SignedIn`, para os drivers das outras áreas; fora da sessão, `None`.
   - Os efeitos rodam antes de publicar a fase; o cofre que recusa gravar ou apagar vira `tracing::warn!` e a sessão segue só na memória.
 
 ## Telas antes do app (`app/src/routes/login/`, `app/src/routes/boot.rs`)
@@ -87,10 +89,10 @@ Com `failure`, o aviso de `notice` some: só um aviso por vez.
 
 ## Roteamento e guarda (`app/src/routes/mod.rs`, `session_gate.rs`)
 
-- `Route` (`dioxus` com a feature `router`): `Editor {}` em `/` (componente `EditorScreen`) sob o layout `SessionGate`, e `Login {}` em `/login` (componente `LoginRoute`) fora dele. Tela nova (biblioteca, configurações) entra no mesmo enum, sob a guarda.
-- `SessionPorts { api: Arc<dyn AuthApi>, store: Arc<dyn CredentialStore>, stored: Option<SessionToken> }`: o que o `main.rs` monta antes da janela. `use_session_root(ports)` (no `App` da raiz) põe no contexto o `Signal<SessionPhase>` (nasce em `SessionPhase::at_launch(stored)`, então a primeira tela já sai certa) e o `SessionDriver`, e dispara `driver.launch()` uma vez pelo `spawn` do Dioxus.
-- `SessionGate` lê a fase: `Checking` → `BootScreen { Checking }`; `Reconnecting` → `BootScreen { Offline }` com `on_retry` → `driver.retry_now()`; `SignedOut` → não pinta nada e um `use_effect` faz `navigator().replace(Route::Login {})`; `SignedIn` → `Outlet::<Route>`. O editor nunca aparece antes do `GET /me` responder.
-- `LoginRoute` liga o `LoginScreen` ao `driver.sign_in`: `busy` vira `true` no envio; no fim, o `failure` (a `AuthFailure` ou `None`) e só depois `busy = false` (assim um segundo "credenciais erradas" seguido limpa a senha de novo). O `notice` vem de `SignedOut { notice }`. Com `SignedIn`, um `use_effect` troca a rota pelo editor. Cada chegada ao login monta a rota de novo: o `failure` começa vazio e o "Sua sessão terminou" aparece.
+- `Route` (`dioxus` com a feature `router`): sob o layout `SessionGate`, `Library {}` em `/` (componente `LibraryRoute`, ver [`biblioteca.md`](biblioteca.md)) e `Editor { id: String }` em `/maps/:id` (componente `EditorRoute`, ver [`../editor.md`](../editor.md)); `Login {}` em `/login` (componente `LoginRoute`) fora dele. Tela nova (configurações) entra no mesmo enum, sob a guarda.
+- `SessionPorts { api: Arc<dyn AuthApi>, store: Arc<dyn CredentialStore>, stored: Option<SessionToken>, library: Arc<dyn LibraryRepository>, clock: Arc<dyn WallClock> }`: o que o `main.rs` monta antes da janela. `use_session_root(ports)` (no `App` da raiz) põe no contexto o `Signal<SessionPhase>` (nasce em `SessionPhase::at_launch(stored)`, então a primeira tela já sai certa) e o `SessionDriver`; e, para a biblioteca e o editor, o `Signal<LibraryView>` (nasce no `LibraryView::default()`), o `LibraryDriver`, o `Arc<dyn LibraryRepository>` e o `Arc<dyn WallClock>`. Dispara `driver.launch()` uma vez pelo `spawn` do Dioxus.
+- `SessionGate` lê a fase: `Checking` → `BootScreen { Checking }`; `Reconnecting` → `BootScreen { Offline }` com `on_retry` → `driver.retry_now()`; `SignedOut` → não pinta nada e um `use_effect` faz `navigator().replace(Route::Login {})`; `SignedIn` → `Outlet::<Route>`. A biblioteca e o editor nunca aparecem antes do `GET /me` responder.
+- `LoginRoute` liga o `LoginScreen` ao `driver.sign_in`: `busy` vira `true` no envio; no fim, o `failure` (a `AuthFailure` ou `None`) e só depois `busy = false` (assim um segundo "credenciais erradas" seguido limpa a senha de novo). O `notice` vem de `SignedOut { notice }`. Com `SignedIn`, um `use_effect` troca a rota pela biblioteca (`Route::Library {}`). Cada chegada ao login monta a rota de novo: o `failure` começa vazio e o "Sua sessão terminou" aparece.
 - Sair: a `EditorScreen` lê a fase e o driver do contexto (`try_use_context`, então sem a guarda nada muda) e, com `SignedIn`, passa à `TitleBar` a conta (`TitleBarAccount { username, on_sign_out }`); o clique roda `driver.sign_out()` (logout no server, apaga o cofre, `SignedOut`) e a guarda leva ao login, mesmo se o server não responder.
 - `--stress-scene`: o `main.rs` abre o `StressApp` (o editor direto, sem `Router`, sem as portas da sessão): a cena de carga não fala com o server.
 
@@ -110,7 +112,7 @@ Com `failure`, o aviso de `notice` some: só um aviso por vez.
   - `CannedHttpServer::answering("401 Unauthorized", body)`: server TCP em `127.0.0.1:0` que atende uma conexão com a resposta fixa; `url()` e `received_request()` (o texto da requisição). `closed_server_url()` dá uma porta recusada (`Offline`).
 - O `HttpAuthApi` é testado contra o `CannedHttpServer` (`#[tokio::test]`); a porta recusada leva cerca de 2 s no Windows.
 - O cofre real só em teste `#[ignore]`, na conta `session-test` (não apaga a sessão de verdade): `cargo test -p daidalos-app keyring -- --ignored`.
-- A guarda e as rotas por `dioxus-ssr` com o `Router::<Route>` de verdade (`routes::session_gate::tests`): o `Signal<SessionPhase>` e o driver (com os fakes) postos na raiz, a rota inicial por `MemoryHistory::with_initial_path` no contexto (`Rc<dyn History>`); os `use_effect` da troca de rota rodam com `wait_for_work` + `render_immediate(&mut NoOpMutations)` num `#[tokio::test]`.
+- A guarda e as rotas por `dioxus-ssr` com o `Router::<Route>` de verdade: `routes::routed_test_app::RoutedApp::at(rota, fase, Arc<ScriptedLibraryRepository>)` (só `#[cfg(test)]`) põe na raiz o que o `use_session_root` poria, pelos fakes (`ScriptedAuthApi`, `InMemoryCredentialStore`, `FixedWallClock`) e sem disparar a abertura, com a rota inicial por `MemoryHistory::with_initial_path` (`Rc<dyn History>`). `mount()` pinta a primeira vez; `settle().await` roda tarefas e `use_effect` (`wait_for_work` + `render_immediate(&mut NoOpMutations)`); `route()` lê a rota do histórico; `hold_view`, `place` e `session_phase` mexem e leem os sinais dentro do runtime. Usado por `session_gate`, `library_route` e `open_map`.
 - O clique no Sair é despachado no `VirtualDom` (`rebuild_to_vec` → os `NewEventListener` de `click`; `set_event_converter(SerializedHtmlEventConverter)`; `runtime().handle_event("click", …)` com `SerializedMouseData`) e conta as chamadas num `on_sign_out` gravador.
 - O estado é testado sem UI: a máquina em unit puro; o driver com `ScriptedAuthApi` + `InMemoryCredentialStore` em `#[tokio::test(start_paused = true)]`, conferindo o tempo da espera por `tokio::time::Instant`.
 

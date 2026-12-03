@@ -8,10 +8,10 @@ Leia este arquivo **antes** de explorar ou alterar o código. O produto está de
 
 | Crate                          | Tecnologias                                                                                                                                                                  |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `crates/core` (`daidalos-core`) | Rust puro: modelo do documento (`MapDocument`, camadas, paredes, aberturas, objetos), geometria, comandos de undo/redo, migração do esquema, renderizador `tiny-skia`, exportação (`image`, `webp`), pacote `.daidalos` (zip); `serde` |
+| `crates/core` (`daidalos-core`) | Rust puro: modelo do documento (`MapDocument`, camadas, paredes, aberturas, objetos), regras da biblioteca (nomes, limites, árvore de pastas), geometria, comandos de undo/redo, migração do esquema, renderizador `tiny-skia`, exportação (`image`, `webp`), pacote `.daidalos` (zip); `serde` |
 | `crates/api` (`daidalos-api`)   | Tipos da API (request/response) com `serde`, `#[serde(deny_unknown_fields)]` e construtor que valida; depende só de `serde` e `daidalos-core`                                |
-| `app/` (`daidalos-app`)         | Dioxus 0.7 (desktop, webview), CSS com variáveis de tema (só escuro), viewport do editor em SVG, router do Dioxus (guarda da sessão), cliente HTTP `reqwest` (rustls), `keyring` (token no cofre do sistema), Fluent (i18n, pt-BR padrão) |
-| `server/` (`daidalos-server`)   | Axum 0.8, Tokio, SQLx 0.9 + PostgreSQL 17, `aws-sdk-s3` (Garage no dev), `argon2`, `sha2` + `rand` (token da sessão), `tracing` (JSON), migrações em `server/migrations/`, CLI de admin (`user create`, senha por `rpassword`)                       |
+| `app/` (`daidalos-app`)         | Dioxus 0.7 (desktop, webview), CSS com variáveis de tema (só escuro), viewport do editor em SVG, router do Dioxus (guarda da sessão), cliente HTTP `reqwest` (rustls), `keyring` (token no cofre do sistema), `time` com `local-offset` (fuso local do relógio de parede, só em `services/wall_clock.rs`), Fluent (i18n, pt-BR padrão) |
+| `server/` (`daidalos-server`)   | Axum 0.8, Tokio, SQLx 0.9 + PostgreSQL 17, `aws-sdk-s3` (Garage no dev), `argon2`, `sha2` + `rand` (token da sessão), `serde_json` (documento jsonb como texto), `tracing` (JSON), migrações em `server/migrations/`, CLI de admin (`user create`, senha por `rpassword`)                       |
 | `xtask/`                        | `cargo xtask`: ferramentas do repositório (mockup das telas por `dioxus-ssr`; depois, os drivers das skills)                                                                 |
 | Ferramentas                     | Rust 1.99+ (edition 2024), Cargo workspace (resolver 3), `rustfmt`, Clippy (limites em `clippy.toml` e `[workspace.lints]`), `cargo-machete`, Docker Compose (Postgres + Garage), GitHub Actions                      |
 
@@ -20,18 +20,20 @@ Leia este arquivo **antes** de explorar ou alterar o código. O produto está de
 ```
 crates/core/src/document/     # MapDocument, Layer, conteúdo por tipo de camada, schema_version e migrações
 crates/core/src/geometry/     # Pontos, retângulos, polígonos, snap no grid (unidade do mundo = 1 célula)
+crates/core/src/library/      # Regras da biblioteca: MapName/FolderName/TagName, limites, FolderTree, copy_name
 crates/core/src/commands/     # Comandos de edição e a pilha de undo/redo
 crates/core/src/render/       # Rasterização tiny-skia (o único lugar que importa tiny-skia)
 crates/core/src/export/       # PNG/JPG/WebP (o único lugar que importa image/webp)
 crates/core/src/package/      # Pacote .daidalos (zip com manifest, map.json, thumbnail, assets)
 crates/core/tests/golden/     # Imagens de referência da exportação
-crates/api/src/<área>.rs      # Tipos da API por área (auth, maps, folders, assets, tags)
+crates/api/src/<área>.rs      # Tipos da API por área (auth, library, maps + maps/query.rs, folders, tags, trash; depois assets)
 app/src/main.rs               # Raiz de composição: monta serviços e o contexto
 app/src/routes/               # Telas: login, biblioteca, editor, configurações
+app/src/routes/library/       # Biblioteca (rota /): barra, painel, grade, ações e diálogos, arrastar, lixeira
 app/src/editor/               # Viewport SVG, câmera (mundo ↔ tela), ferramentas, seleção, painéis do editor
 app/src/components/           # Componentes de interface compartilhados por 2+ telas
-app/src/state/                # Estado da aplicação (signals/contexto)
-app/src/services/             # Repository (trait) com LocalRepository e RemoteRepository, cliente HTTP, credenciais, a janela sem moldura
+app/src/state/                # Estado da aplicação (signals/contexto): sessão e biblioteca, cada uma com seu driver
+app/src/services/             # Portas de I/O: transporte HTTP, AuthApi, LibraryRepository (RemoteLibraryRepository), WallClock, credenciais, a janela sem moldura
 app/src/i18n/                 # Fluent e os arquivos .ftl
 app/assets/                   # CSS (tokens do tema escuro), fontes, ícones, pacote inicial de assets (CC0)
 app/assets/brand/             # Marca: daidalos-icon.svg (fonte), variação de ouro, daidalos.ico, png/ (ícones e assinatura)
@@ -43,7 +45,7 @@ server/src/auth/              # Extrator AuthUser (sessão por token), rate limi
 server/src/cli/               # Subcomandos do binário (user create) e a porta da senha sem eco
 server/src/ports/             # Traits de I/O que não é banco (Clock, IdGenerator, PasswordHasher, SessionTokens; depois ObjectStorage)
 server/src/infrastructure/    # Um adaptador por porta (relógio do sistema, UUID v7, argon2, token da sessão; depois storage S3)
-server/src/modules/<m>/       # Um módulo por área (users, sessions, maps, folders, tags, assets)
+server/src/modules/<m>/       # Um módulo por área (health, users, sessions, folders, maps, tags, trash; depois assets)
 server/migrations/            # SQL das migrações (sqlx migrate)
 server/tests/                 # Integração: Router real + Postgres descartável (#[sqlx::test]); fakes públicos em support/
 server/Dockerfile             # Imagem do server (multi-stage); contexto do build na raiz, filtrado pelo .dockerignore
@@ -108,12 +110,12 @@ Uma linha por **hub**; o detalhe mora no arquivo, não nesta tabela. O hub de um
 | Área | O que cobre | Arquivo |
 | ---- | ----------- | ------- |
 | Design system | Marca (asa de Dédalo, família Lorkarium), tokens de cor e fonte, componentes, moldura do editor, regras anti-template e voz; arquivos da marca em `app/assets/brand/` | [`docs/context/design-system.md`](docs/context/design-system.md) |
-| api | `daidalos-api`: um arquivo por área de tipos de request/response, serde e validação; `health` é o primeiro | [`docs/context/api.md`](docs/context/api.md) |
-| app | `daidalos-app`: composição em `main.rs`, tema e fontes embutidas, i18n (Fluent pt-BR e formatador de número), componentes compartilhados, roteamento e guarda da sessão; detalhe em `app/interface.md` e `app/sessao.md` (serviços, estado, telas e rotas da sessão) | [`docs/context/app.md`](docs/context/app.md) |
-| editor | `app/src/editor/` e `app/src/routes/editor.rs`: a câmera (a única conta mundo ↔ tela), ferramentas e atalhos, a moldura, o viewport SVG com grid, pan e zoom, e a cena de carga `--stress-scene`; o spike do SVG (o SVG fica) em `editor/spike-svg.md` | [`docs/context/editor.md`](docs/context/editor.md) |
-| core | `daidalos-core`: regras do crate (sem relógio nem I/O), módulos `document` e `geometry`, valores do grid e do mundo com faixas, padrão do grid e do fundo | [`docs/context/core.md`](docs/context/core.md) |
+| api | `daidalos-api`: um arquivo por área de tipos de request/response, serde e validação (`health`, `auth` e os da biblioteca: `library`, `maps`, `folders`, `tags`, `trash`) | [`docs/context/api.md`](docs/context/api.md) |
+| app | `daidalos-app`: composição em `main.rs`, tema e fontes embutidas, i18n (Fluent pt-BR e formatador de número), componentes compartilhados, roteamento e guarda da sessão; detalhe em `app/interface.md`, `app/sessao.md` (serviços, estado, telas e rotas da sessão) e `app/biblioteca.md` (repositório, relógio, estado, driver e telas da biblioteca e da lixeira) | [`docs/context/app.md`](docs/context/app.md) |
+| editor | `app/src/editor/`, `app/src/routes/editor.rs` e a rota `/maps/:id`: a câmera (a única conta mundo ↔ tela), ferramentas e atalhos, a moldura, o viewport SVG com grid, pan e zoom, e a cena de carga `--stress-scene`; o spike do SVG (o SVG fica) em `editor/spike-svg.md` | [`docs/context/editor.md`](docs/context/editor.md) |
+| core | `daidalos-core`: regras do crate (sem relógio nem I/O), módulos `document` (`MapDocument` schema 1 e migração), `geometry` e `library` (nomes, limites, `FolderTree`), valores do grid e do mundo com faixas, padrão do grid e do fundo | [`docs/context/core.md`](docs/context/core.md) |
 | infra | Compose (Postgres 17, Garage e o bucket, `server` no profile `prod`), Dockerfile do server, portas, credenciais e o `.env.example` | [`docs/context/infra.md`](docs/context/infra.md) |
-| server | `daidalos-server`: config e env vars, pool e `ping`, migrações no boot, router com log por requisição, `GET /health`; esquema do Postgres em `server/esquema.md`, auth (login, sessões, `AuthUser`, rate limit, CLI, admin inicial do `.env`) em `server/auth.md` | [`docs/context/server.md`](docs/context/server.md) |
+| server | `daidalos-server`: config e env vars, pool e `ping`, migrações no boot, router com log por requisição, `GET /health`; esquema do Postgres em `server/esquema.md`, auth (login, sessões, `AuthUser`, rate limit, CLI, admin inicial do `.env`) em `server/auth.md`, `/folders`, `/maps`, `/tags`, `/trash` e o expurgo da lixeira em `server/biblioteca.md` | [`docs/context/server.md`](docs/context/server.md) |
 | xtask | `cargo xtask <tarefa>`: o alias, as tarefas existentes e como acrescentar uma | [`docs/context/xtask.md`](docs/context/xtask.md) |
 
 Área sem linha aqui ainda não tem doc: o `/atualizar-contexto` cria o hub junto com o primeiro código da área. Até lá, a referência é o `docs/spec.md`.
