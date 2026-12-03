@@ -35,6 +35,23 @@ cargo install cargo-machete --locked
 
 São o `dx` (CLI do Dioxus), o `sqlx` (migrações) e o `cargo machete` (dependência sem uso).
 
+### Rodando em desenvolvimento
+
+```sh
+cargo xtask dev
+```
+
+Sobe tudo de uma vez:
+
+1. Cria o `.env` a partir do `.env.example`, se ele ainda não existe. Troque o `DAIDALOS_ADMIN_PASSWORD`.
+2. Liga o Postgres (porta 5433) e o Garage pelo Compose.
+3. Compila e liga a API na porta 8790, com o log em `target/dev/server.log`.
+4. Abre o app com `dx serve`.
+
+Ao fechar o app (ou Ctrl+C), a API também para, mas os containers continuam de pé. Para derrubá-los: `docker compose -f infra/compose/compose.yaml down`.
+
+Para rodar cada parte num terminal separado: `docker compose -f infra/compose/compose.yaml up -d`, depois `cargo run -p daidalos-server` e `dx serve -p daidalos-app`.
+
 ### Comandos
 
 | Comando | O que faz |
@@ -49,7 +66,8 @@ São o `dx` (CLI do Dioxus), o `sqlx` (migrações) e o `cargo machete` (depend�
 | `docker compose -f infra/compose/compose.yaml up -d` | Postgres e Garage (S3) de desenvolvimento |
 | `cargo run -p daidalos-server` | A API |
 | `sqlx migrate run --source server/migrations` | Aplica as migrações no `DATABASE_URL` |
-| `cargo run -p daidalos-server -- user create <usuário>` | Cria uma conta (ainda não existe: chega com o login) |
+| `cargo xtask dev` | Postgres, Garage, a API e o app de uma vez |
+| `cargo run -p daidalos-server -- user create <usuário> [--admin]` | Cria uma conta (pede a senha duas vezes, sem eco) |
 | `cargo xtask` | Lista as ferramentas do repositório (`cargo xtask <tarefa>`) |
 
 Antes de abrir um PR, rode o portão do CI:
