@@ -275,8 +275,7 @@ fn area_title(translator: &Translator, view: &LibraryView) -> String {
             .tags
             .iter()
             .find(|summary| summary.id == *id)
-            .map(|summary| summary.name.as_str().to_owned())
-            .unwrap_or_default(),
+            .map_or_default(|summary| summary.name.as_str().to_owned()),
         LibraryPlace::Search(text) => translator.tr_with(
             "library-title-search",
             &[("text", MessageArg::from(text.as_str()))],

@@ -351,9 +351,7 @@ impl InMemoryFolderRepository {
             return false;
         }
         let links = live.iter().map(|folder| (folder.id, folder.parent_id));
-        let below = FolderTree::new(links)
-            .map(|tree| tree.descendants(root))
-            .unwrap_or_default();
+        let below = FolderTree::new(links).map_or_default(|tree| tree.descendants(root));
         let mut rows = self.rows.lock().unwrap_or_else(PoisonError::into_inner);
         for row in rows.iter_mut() {
             let id = row.folder.id;

@@ -248,7 +248,7 @@ pub(crate) mod dom_events {
                 .iter()
                 .find(|(attr, text, _)| attr == name && text == value);
             assert!(found.is_some(), "no element with {name}=\"{value}\"");
-            found.map(|(_, _, id)| *id).unwrap_or_default()
+            found.map_or_default(|(_, _, id)| *id)
         }
     }
 

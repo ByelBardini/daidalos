@@ -136,7 +136,7 @@ fn pending<'a>(
     parent: Option<&FolderId>,
     depth: u32,
 ) -> Vec<(&'a FolderSummary, u32)> {
-    let kids = children.get(&parent).map(Vec::as_slice).unwrap_or_default();
+    let kids = children.get(&parent).map_or_default(Vec::as_slice);
     kids.iter().rev().map(|kid| (*kid, depth)).collect()
 }
 

@@ -44,8 +44,7 @@ impl WallClock for SystemWallClock {
     fn now(&self) -> UnixMillis {
         let since_epoch = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_millis())
-            .unwrap_or_default();
+            .map_or_default(|elapsed| elapsed.as_millis());
         UnixMillis::new(i64::try_from(since_epoch).unwrap_or(i64::MAX))
     }
 

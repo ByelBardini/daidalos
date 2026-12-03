@@ -93,25 +93,19 @@ impl Library {
 }
 
 fn tag_names(summary: &Value) -> Vec<String> {
-    summary["tags"]
-        .as_array()
-        .map(|tags| {
-            tags.iter()
-                .filter_map(|tag| tag["name"].as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default()
+    summary["tags"].as_array().map_or_default(|tags| {
+        tags.iter()
+            .filter_map(|tag| tag["name"].as_str().map(str::to_owned))
+            .collect()
+    })
 }
 
 fn names_in(reply: &Reply) -> Vec<String> {
-    reply.body["maps"]
-        .as_array()
-        .map(|maps| {
-            maps.iter()
-                .filter_map(|map| map["name"].as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default()
+    reply.body["maps"].as_array().map_or_default(|maps| {
+        maps.iter()
+            .filter_map(|map| map["name"].as_str().map(str::to_owned))
+            .collect()
+    })
 }
 
 async fn links_of(pool: &PgPool, map: &str) -> Result<i64, SupportError> {
