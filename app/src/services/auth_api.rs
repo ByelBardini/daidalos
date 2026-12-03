@@ -4,14 +4,15 @@
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
-use std::time::Duration;
 
 use daidalos_api::auth::{LoginRequest, LoginResponse, MeResponse, SessionUser};
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
 
 use super::ServerUrl;
-
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+use super::http_transport::{
+    HttpClientBuildError, TransportFailure, body_failure, build_http_client, send_request,
+    unexpected,
+};
 
 /// Token da sessão do app; o `Debug` nunca mostra o valor.
 ///
@@ -107,14 +108,6 @@ pub trait AuthApi: Send + Sync {
     fn logout<'a>(&'a self, token: &'a SessionToken) -> AuthFuture<'a, ()>;
 }
 
-/// O cliente HTTP não subiu (TLS ou configuração).
-#[derive(Debug, thiserror::Error)]
-#[error("http client must build with rustls and a {timeout_secs} s timeout: {source}")]
-pub struct HttpClientBuildError {
-    timeout_secs: u64,
-    source: reqwest::Error,
-}
-
 /// [`AuthApi`] por HTTP (`reqwest`), com tempo de 10 s por requisição.
 ///
 /// # Examples
@@ -147,13 +140,7 @@ impl HttpAuthApi {
     /// assert!(api.is_ok());
     /// ```
     pub fn new(server: ServerUrl) -> Result<Self, HttpClientBuildError> {
-        let client = Client::builder()
-            .timeout(REQUEST_TIMEOUT)
-            .build()
-            .map_err(|source| HttpClientBuildError {
-                timeout_secs: REQUEST_TIMEOUT.as_secs(),
-                source,
-            })?;
+        let client = build_http_client()?;
         Ok(Self { client, server })
     }
 
@@ -162,10 +149,7 @@ impl HttpAuthApi {
         request: RequestBuilder,
         on_unauthorized: AuthFailure,
     ) -> Result<Response, AuthFailure> {
-        let response = request
-            .send()
-            .await
-            .map_err(|error| transport_failure(&error))?;
+        let response = send_request(request).await?;
         let status = response.status();
         if status.is_success() {
             return Ok(response);
@@ -198,7 +182,7 @@ impl AuthApi for HttpAuthApi {
             response
                 .json::<LoginResponse>()
                 .await
-                .map_err(|error| body_failure(&error))
+                .map_err(|error| AuthFailure::from(body_failure(&error)))
         })
     }
 
@@ -207,7 +191,8 @@ impl AuthApi for HttpAuthApi {
             let builder = self.authorized_get("/me", token);
             let response = self.send(builder, AuthFailure::Unauthenticated).await?;
             let body = response.json::<MeResponse>().await;
-            body.map(|me| me.user).map_err(|error| body_failure(&error))
+            body.map(|me| me.user)
+                .map_err(|error| AuthFailure::from(body_failure(&error)))
         })
     }
 
@@ -220,38 +205,21 @@ impl AuthApi for HttpAuthApi {
     }
 }
 
-fn transport_failure(error: &reqwest::Error) -> AuthFailure {
-    if error.is_connect() || error.is_timeout() {
-        log_unreachable(error);
-        return AuthFailure::Offline;
+impl From<TransportFailure> for AuthFailure {
+    fn from(failure: TransportFailure) -> Self {
+        match failure {
+            TransportFailure::Offline => Self::Offline,
+            TransportFailure::Unexpected => Self::Unexpected,
+        }
     }
-    unexpected("auth request failed before an answer", error)
-}
-
-fn body_failure(error: &reqwest::Error) -> AuthFailure {
-    if error.is_timeout() {
-        return AuthFailure::Offline;
-    }
-    unexpected("auth answer outside the contract", error)
 }
 
 fn status_failure(status: StatusCode, on_unauthorized: AuthFailure) -> AuthFailure {
     match status {
         StatusCode::UNAUTHORIZED => on_unauthorized,
         StatusCode::TOO_MANY_REQUESTS => AuthFailure::RateLimited,
-        _ => unexpected("auth answered an unexpected status", &status),
+        _ => unexpected("auth answered an unexpected status", &status).into(),
     }
-}
-
-// Cada macro do `tracing` expande em vários ramos; uma macro por função mantém quem
-// chama abaixo do limite de complexidade cognitiva no Clippy do workspace.
-fn log_unreachable(error: &reqwest::Error) {
-    tracing::debug!(%error, "auth server unreachable");
-}
-
-fn unexpected(context: &'static str, detail: &dyn fmt::Display) -> AuthFailure {
-    tracing::warn!(%detail, context, "auth call failed");
-    AuthFailure::Unexpected
 }
 
 #[cfg(test)]

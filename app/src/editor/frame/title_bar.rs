@@ -6,7 +6,7 @@ use dioxus::prelude::*;
 use crate::components::{
     IconButton, IconName, WindowControls, WindowDragRegion, use_window_control_labels,
 };
-use crate::i18n::{MessageArg, use_translator};
+use crate::i18n::{MessageArg, Translator, use_translator};
 
 const BRAND_ICON: Asset = asset!("/assets/brand/daidalos-icon.svg");
 
@@ -19,10 +19,30 @@ pub struct TitleBarAccount {
     pub on_sign_out: EventHandler<()>,
 }
 
-/// Barra de título sem documento: "Biblioteca / Mapa sem nome", desfazer e
-/// refazer desabilitados (a pilha de comandos chega com o documento do mapa).
-/// Com `account`, o nome do usuário e o "Sair" vêm depois de desfazer/refazer;
-/// sem ela (o mockup e a cena de carga), a barra não mostra conta.
+/// Um nível do caminho até o mapa. Com `on_select`, é um link que volta à
+/// biblioteca; sem ele, o texto do mapa aberto.
+///
+/// # Examples
+///
+/// ```
+/// use daidalos_app::editor::frame::TitleCrumb;
+///
+/// let map = TitleCrumb { label: "Cripta".to_owned(), on_select: None };
+/// assert!(map.on_select.is_none());
+/// ```
+#[derive(Clone, PartialEq)]
+pub struct TitleCrumb {
+    /// O texto do nível.
+    pub label: String,
+    /// O clique no nível; `None` no mapa aberto.
+    pub on_select: Option<EventHandler<()>>,
+}
+
+/// Barra de título: a marca, o caminho, desfazer e refazer desabilitados (a
+/// pilha de comandos chega com a edição do mapa). Com `path`, o caminho
+/// "Biblioteca / pasta / mapa" com os níveis clicáveis; sem ele (a cena de
+/// carga, o mockup), "Biblioteca / Mapa sem nome". Com `account`, o nome do
+/// usuário e o "Sair" vêm depois de desfazer/refazer.
 ///
 /// # Examples
 ///
@@ -40,9 +60,18 @@ pub struct TitleBarAccount {
 /// # assert!(dioxus_ssr::render(&dom).contains("Mapa sem nome"));
 /// ```
 #[component]
-pub fn TitleBar(#[props(default)] account: Option<TitleBarAccount>) -> Element {
+pub fn TitleBar(
+    #[props(default)] account: Option<TitleBarAccount>,
+    #[props(default)] path: Vec<TitleCrumb>,
+) -> Element {
     let translator = use_translator();
     let window_labels = use_window_control_labels();
+    let path = if path.is_empty() {
+        untitled_path(&translator)
+    } else {
+        path
+    };
+    let last = path.len().saturating_sub(1);
     rsx! {
         header { class: "title-bar",
             img {
@@ -51,8 +80,9 @@ pub fn TitleBar(#[props(default)] account: Option<TitleBarAccount>) -> Element {
                 alt: translator.tr("app-name"),
             }
             p { class: "title-bar__path",
-                span { class: "title-bar__library", {translator.tr("editor-breadcrumb-library")} }
-                span { class: "title-bar__map", {translator.tr("editor-untitled-map")} }
+                for (index, crumb) in path.into_iter().enumerate() {
+                    TitlePathLevel { key: "{index}", crumb, last: index == last }
+                }
             }
             WindowDragRegion {}
             div { class: "title-bar__actions",
@@ -71,6 +101,49 @@ pub fn TitleBar(#[props(default)] account: Option<TitleBarAccount>) -> Element {
                 AccountBadge { account }
             }
             WindowControls { labels: window_labels }
+        }
+    }
+}
+
+/// O caminho sem documento: "Biblioteca / Mapa sem nome", nenhum clicável.
+fn untitled_path(translator: &Translator) -> Vec<TitleCrumb> {
+    let library = TitleCrumb {
+        label: translator.tr("editor-breadcrumb-library"),
+        on_select: None,
+    };
+    let map = TitleCrumb {
+        label: translator.tr("editor-untitled-map"),
+        on_select: None,
+    };
+    vec![library, map]
+}
+
+/// Um nível: o último é o mapa (`span.title-bar__map`); os outros, a
+/// biblioteca e as pastas (`span.title-bar__library`), com link quando voltam
+/// a algum lugar.
+#[component]
+fn TitlePathLevel(crumb: TitleCrumb, last: bool) -> Element {
+    let TitleCrumb { label, on_select } = crumb;
+    if last {
+        return rsx! {
+            span { class: "title-bar__map", {label} }
+        };
+    }
+    let Some(on_select) = on_select else {
+        return rsx! {
+            span { class: "title-bar__library", {label} }
+        };
+    };
+    rsx! {
+        span { class: "title-bar__library",
+            a {
+                href: "#",
+                onclick: move |event: MouseEvent| {
+                    event.prevent_default();
+                    on_select.call(());
+                },
+                {label}
+            }
         }
     }
 }
@@ -127,6 +200,73 @@ mod tests {
             html.contains("<span class=\"title-bar__map\">Mapa sem nome</span>"),
             "{html}"
         );
+    }
+
+    /// "Biblioteca" e "Campanha" clicáveis, "Cripta" o mapa; o clique conta.
+    #[component]
+    fn TitleWithPath(recorder: SignOutRecorder) -> Element {
+        let calls = recorder.calls;
+        let link = |label: &str| {
+            let calls = Rc::clone(&calls);
+            TitleCrumb {
+                label: label.to_owned(),
+                on_select: Some(EventHandler::new(move |()| calls.set(calls.get() + 1))),
+            }
+        };
+        let map = TitleCrumb {
+            label: "Cripta".to_owned(),
+            on_select: None,
+        };
+        rsx! { TitleBar { path: vec![link("Biblioteca"), link("Campanha"), map] } }
+    }
+
+    fn path_dom(recorder: &SignOutRecorder) -> VirtualDom {
+        let props = TitleWithPathProps {
+            recorder: recorder.clone(),
+        };
+        let dom = VirtualDom::new_with_props(TitleWithPath, props);
+        dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
+        dom
+    }
+
+    #[test]
+    fn the_path_links_every_level_and_ends_on_the_map() {
+        let mut dom = path_dom(&SignOutRecorder::default());
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        let library = html
+            .find("<span class=\"title-bar__library\"><a href=\"#\">Biblioteca</a></span>")
+            .expect("the library links back");
+        let folder = html
+            .find("<span class=\"title-bar__library\"><a href=\"#\">Campanha</a></span>")
+            .expect("the folder links back");
+        let map = html
+            .find("<span class=\"title-bar__map\">Cripta</span>")
+            .expect("the map closes the path");
+        assert!(library < folder && folder < map, "{html}");
+        assert!(!html.contains("Mapa sem nome"), "{html}");
+    }
+
+    #[test]
+    fn clicking_a_level_calls_its_handler() {
+        let recorder = SignOutRecorder::default();
+        let mut dom = path_dom(&recorder);
+        let edits = dom.rebuild_to_vec().edits;
+        let links: Vec<ElementId> = edits
+            .iter()
+            .filter_map(|edit| match edit {
+                Mutation::NewEventListener { name, id } if name == "click" => Some(*id),
+                _ => None,
+            })
+            .collect();
+        set_event_converter(Box::new(SerializedHtmlEventConverter));
+        // Desfazer e refazer estão desabilitados: os dois cliques são os links.
+        for link in links {
+            let click = PlatformEventData::new(Box::new(SerializedMouseData::default()));
+            dom.runtime()
+                .handle_event("click", Event::new(Rc::new(click), true), link);
+        }
+        assert_eq!(recorder.calls.get(), 2);
     }
 
     #[test]

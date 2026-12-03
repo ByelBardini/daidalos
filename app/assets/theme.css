@@ -78,6 +78,9 @@
   --color-note: #a9d1b4;             /* notas do mestre */
   --color-selection: var(--color-primary);
 
+  /* Fundo de trás do diálogo (design-system/interface.md): escurece sem desfocar */
+  --color-backdrop: rgba(0, 0, 0, 0.7);
+
   --radius: 4px;
 
   --font-brand: 'Cinzel', Georgia, serif;
@@ -275,6 +278,18 @@ kbd {
 
 .editor-viewport--panning {
   cursor: grabbing;
+}
+
+/* Abrindo, não encontrado ou erro no lugar do mapa (routes/editor/open_map.rs). */
+.editor-state {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.editor-state .library-state {
+  padding: 0;
 }
 
 /* Viewport SVG (editor/viewport.rs). Sem ponteiro: os eventos ficam no
@@ -968,4 +983,703 @@ kbd {
   content: '/';
   margin: 0 8px;
   color: var(--color-muted-foreground);
+}
+
+/* Botão secundário (components/secondary_button.rs): contorno, ouro no hover */
+.secondary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  background: transparent;
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  color: var(--color-label);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.secondary-button:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.secondary-button--small {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+/* Botão de texto (components/secondary_button.rs): a ação discreta de uma linha */
+.text-button {
+  height: 32px;
+  padding: 0 6px;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+}
+
+.text-button:hover {
+  color: var(--color-foreground);
+}
+
+.text-button--destructive {
+  color: var(--color-destructive-text);
+}
+
+/* Diálogo (components/dialog.rs): card com borda, sem sombra nem desfoque */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: var(--color-backdrop);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 440px;
+  padding: 24px;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+/* O formulário dentro do diálogo segue a coluna dele */
+.dialog > form {
+  display: contents;
+}
+
+.dialog__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--color-foreground);
+}
+
+.dialog__text {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-muted-foreground);
+}
+
+.dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.dialog .text-input {
+  background: var(--color-background);
+}
+
+/* Menu de ações (components/action_menu.rs); a posição vem de quem o abre */
+.menu {
+  position: absolute;
+  z-index: 5;
+  min-width: 220px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 14px;
+  font-size: 14px;
+  color: var(--color-label);
+  cursor: pointer;
+}
+
+.menu__item:hover,
+.menu__item--focused {
+  background: var(--color-muted);
+  color: var(--color-foreground);
+}
+
+.menu__item kbd {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.menu__item--destructive {
+  color: var(--color-destructive-text);
+}
+
+.menu__separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--color-divider);
+}
+
+/* Campo de busca (components/search_field.rs): lupa dentro, limpar à direita */
+.search-input {
+  position: relative;
+  flex: 0 1 380px;
+}
+
+/* Só a lupa: o ícone do botão de limpar fica no lugar dele */
+.search-input > .icon {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  color: var(--color-placeholder);
+}
+
+.search-input .text-input {
+  height: 40px;
+  padding-left: 36px;
+  padding-right: 36px;
+}
+
+/* O "x" nativo do input de busca duplicaria o nosso botão de limpar */
+.search-input .text-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.search-input .icon-button {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 28px;
+  height: 28px;
+}
+
+/* Carregando: a forma do que vem, em card, sem brilho que corre */
+.skeleton {
+  background: var(--color-card);
+}
+
+/* Biblioteca (routes/library): barra, painel de 248 px e a área */
+.library-frame {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-rows: 48px minmax(0, 1fr);
+  height: 100vh;
+  min-height: 640px;
+  background: var(--color-background);
+}
+
+.library-frame > .title-bar {
+  background: var(--color-panel);
+}
+
+.title-bar__path a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.title-bar__path a:hover {
+  color: var(--color-primary);
+}
+
+/* Painel da biblioteca (routes/library/side_panel.rs) */
+.library-side {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--color-panel);
+  border-right: 1px solid var(--color-border);
+}
+
+.library-side .panel-section {
+  padding: 14px 0 12px;
+}
+
+.library-side .panel-section__title {
+  margin: 0;
+  padding: 0 16px 8px;
+}
+
+.library-side .panel-empty {
+  margin: 0;
+  padding: 0 16px;
+}
+
+.side-tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A árvore mostra o foco no item ativo (aria-activedescendant), não na lista */
+.side-tree[role='tree']:focus-visible {
+  outline: none;
+}
+
+.side-tree[role='tree']:focus-visible .side-item[data-active='true'] {
+  outline: var(--focus-ring-width) solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.side-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px 0 calc(14px + var(--depth, 0) * 16px);
+  color: var(--color-muted-foreground);
+  font-size: 14px;
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.side-item .icon {
+  flex: none;
+}
+
+/* Nome numa linha só, cortado com "…"; o nome inteiro fica no title */
+.side-item__name {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.side-item__count {
+  flex: none;
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-placeholder);
+}
+
+.side-item:hover {
+  color: var(--color-foreground);
+}
+
+.side-item[aria-current='page'] {
+  color: var(--color-primary);
+}
+
+.side-item[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--color-primary);
+}
+
+.side-item__twisty {
+  flex: none;
+  width: 12px;
+  color: var(--color-placeholder);
+}
+
+.side-trash {
+  margin-top: auto;
+  padding: 8px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+/* Área da biblioteca (routes/library/mod.rs) */
+.library-main {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  overflow-y: auto;
+  padding: 28px 36px 40px;
+}
+
+.library-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.library-head__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.05;
+  color: var(--color-foreground);
+}
+
+.library-head__meta {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+}
+
+.library-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.library-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.sort-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+}
+
+.sort-select select {
+  height: 40px;
+  padding: 0 10px;
+  background: var(--color-card);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  color: var(--color-foreground);
+  font: inherit;
+  font-size: 14px;
+}
+
+/* Pastas e mapas numa grade só (routes/library/map_grid.rs): a pasta é um
+   cartão do tamanho do mapa, com a capa no lugar da miniatura */
+.folder-tile__cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  color: var(--color-muted-foreground);
+}
+
+.folder-tile__cover .icon {
+  width: 56px;
+  height: 56px;
+  stroke-width: 1.25;
+}
+
+.folder-tile:hover .folder-tile__cover {
+  border-color: var(--color-input);
+  color: var(--color-primary);
+}
+
+.map-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(208px, 1fr));
+  gap: 28px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+}
+
+/* Miniatura reta (routes/library/map_thumbnail.rs): as cores são do documento */
+.map-tile__thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--color-border);
+}
+
+.map-tile:hover .map-tile__thumb {
+  border-color: var(--color-input);
+}
+
+.map-tile:hover .map-tile__name {
+  color: var(--color-primary);
+}
+
+.map-tile__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.map-tile__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.map-tile__name {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--color-foreground);
+}
+
+.map-tile__meta {
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+}
+
+.map-tile__path {
+  font-size: 12px;
+  color: var(--color-placeholder);
+}
+
+.map-tile__tags {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-placeholder);
+}
+
+.map-tile .icon-button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -4px;
+}
+
+/* Estados da área (routes/library/library_states.rs) */
+.library-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  max-width: 65ch;
+  padding: 48px 0;
+}
+
+.library-state__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--color-foreground);
+}
+
+.library-state__text {
+  margin: 0;
+  color: var(--color-muted-foreground);
+}
+
+.library-state__actions {
+  display: flex;
+  gap: 10px;
+}
+
+.skeleton-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skeleton-tile__thumb {
+  aspect-ratio: 4 / 3;
+}
+
+.skeleton-tile__line {
+  width: 70%;
+  height: 12px;
+}
+
+.skeleton-tile__line--short {
+  width: 40%;
+}
+
+/* Ações da biblioteca (routes/library: menu, renomear, arrastar, diálogos) */
+.map-tile .menu {
+  top: calc(100% - 52px);
+  right: -8px;
+}
+
+/* Menu aberto pelo botão direito: colado ao cursor (routes/library/item_menu.rs) */
+.menu-at-cursor {
+  position: fixed;
+  z-index: 5;
+}
+
+.menu-at-cursor .menu {
+  position: static;
+}
+
+/* O clique fora do menu fecha (routes/library/item_menu.rs) */
+.menu-dismiss {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  cursor: default;
+}
+
+.map-tile--renaming .text-input {
+  height: 32px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+
+.map-tile--dragging,
+.folder-tile--dragging {
+  opacity: var(--opacity-disabled);
+}
+
+.folder-tile--drop .folder-tile__cover {
+  outline: 1px dashed var(--color-primary);
+  outline-offset: -1px;
+  color: var(--color-primary);
+}
+
+.side-item--drop {
+  outline: 1px dashed var(--color-primary);
+  outline-offset: -3px;
+  color: var(--color-foreground);
+}
+
+/* Árvore do "Mover para…" (routes/library/move_dialog.rs) */
+.folder-picker {
+  max-height: 260px;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--color-background);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+}
+
+.folder-picker .side-item {
+  height: 32px;
+}
+
+.folder-picker .side-item[aria-disabled='true'] {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+
+/* Tags de um mapa (routes/library/tags_dialog.rs) */
+.tag-picker {
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.tag-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  border-bottom: 1px solid var(--color-divider);
+  font-size: 14px;
+  color: var(--color-label);
+}
+
+.tag-option .checkbox-field__input:disabled + .checkbox-box {
+  opacity: var(--opacity-disabled);
+}
+
+.tag-option__count {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-placeholder);
+}
+
+.tag-create {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+}
+
+.tag-create strong {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+/* Confirmação que não tem volta (components/primary_button.rs, `destructive`):
+   a única exceção ao "um principal por tela", porque o diálogo é a tela */
+.primary-button--destructive {
+  background: var(--color-destructive);
+  color: var(--color-foreground);
+}
+
+.primary-button--destructive:hover:not(:disabled) {
+  background: var(--color-destructive-text);
+}
+
+/* Lixeira (routes/library/trash_view.rs): miniatura ou pasta, nome, prazo, ações */
+.trash-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.trash-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.trash-row__thumb {
+  width: 72px;
+  height: 54px;
+  border: 1px solid var(--color-border);
+  display: grid;
+  place-items: center;
+  color: var(--color-muted-foreground);
+  overflow: hidden;
+}
+
+/* A borda é a da caixa: a da miniatura da grade dobraria o fio */
+.trash-row__thumb svg.thumb {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border: none;
+  display: block;
+}
+
+.trash-row__name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-foreground);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.trash-row__meta {
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+}
+
+.trash-row__actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
 }

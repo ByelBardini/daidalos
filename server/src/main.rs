@@ -5,18 +5,22 @@ use std::io::Write;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use anyhow::{Context, anyhow};
 use daidalos_server::app::{AppPorts, AppState, build_router, seed_initial_admin};
 use daidalos_server::cli::{CliCommand, NewAccount, TerminalPasswordPrompt, run_create_user};
 use daidalos_server::config::{LayeredEnv, LogFilter, ProcessEnv, ServerConfig};
 use daidalos_server::database;
+use daidalos_server::modules::trash::spawn_trash_purge;
 use daidalos_server::modules::users::InitialAdminOutcome;
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
 const USAGE_EXIT_CODE: u8 = 2;
 const DOTENV_PATH: &str = ".env";
+/// Constante, sem env var: vira configuração só se o uso pedir.
+const TRASH_PURGE_INTERVAL: Duration = Duration::from_secs(3600);
 
 #[tokio::main]
 async fn main() -> anyhow::Result<ExitCode> {
@@ -57,6 +61,7 @@ async fn serve(config: ServerConfig) -> anyhow::Result<()> {
     let pool = database::connect(&config.database_url).await?;
     database::migrate(&pool).await?;
     let ports = AppPorts::production();
+    let clock = ports.clock.clone();
     if let Some(admin) = &config.initial_admin {
         let outcome = seed_initial_admin(&pool, &ports, admin)
             .await
@@ -65,7 +70,10 @@ async fn serve(config: ServerConfig) -> anyhow::Result<()> {
     }
     let state =
         AppState::new(pool, ports).context("could not build the login decoy password hash")?;
-    listen(config.bind_addr, state).await
+    let purge = spawn_trash_purge(state.trash.clone(), clock, TRASH_PURGE_INTERVAL);
+    let served = listen(config.bind_addr, state).await;
+    purge.abort();
+    served
 }
 
 async fn listen(addr: SocketAddr, state: AppState) -> anyhow::Result<()> {

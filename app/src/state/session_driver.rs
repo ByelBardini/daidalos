@@ -103,6 +103,21 @@ impl SessionDriver {
         self.apply(phase, effects);
     }
 
+    /// O server recusou o token numa rota da biblioteca ou do editor (401):
+    /// apaga o cofre e vai ao login com "Sua sessão terminou".
+    pub fn expire(&self) {
+        let (phase, effects) = SessionPhase::on_unauthorized();
+        self.apply(phase, effects);
+    }
+
+    /// O token da sessão aberta; fora dela, nenhum.
+    pub(crate) fn current_token(&self) -> Option<SessionToken> {
+        match &*self.phase.peek() {
+            SessionPhase::SignedIn { token, .. } => Some(token.clone()),
+            _ => None,
+        }
+    }
+
     async fn wait_before_retry(&self, attempt: u32) {
         let delay = retry_delay(attempt);
         // Timeout esgotado ou "Tentar agora": os dois levam à próxima conferência.
@@ -114,13 +129,6 @@ impl SessionDriver {
             tracing::warn!(%error, "stored session unreadable, opening the login");
             None
         })
-    }
-
-    fn current_token(&self) -> Option<SessionToken> {
-        match &*self.phase.peek() {
-            SessionPhase::SignedIn { token, .. } => Some(token.clone()),
-            _ => None,
-        }
     }
 
     fn apply(&self, phase: SessionPhase, effects: Vec<SessionEffect>) {
@@ -352,5 +360,17 @@ mod tests {
         assert_eq!(fixture.stored(), None);
         let logout = AuthCall::Logout(SessionToken::new("novo"));
         assert_eq!(fixture.api.calls().last(), Some(&logout));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn expire_clears_vault_and_ends_the_session() {
+        let api = ScriptedAuthApi::default().with_login(Ok(login_ok()));
+        let fixture = DriverFixture::new(api, InMemoryCredentialStore::default());
+        fixture.driver.sign_in(&request(true)).await.unwrap();
+        fixture.driver.expire();
+        let notice = Some(SignedOutNotice::SessionEnded);
+        assert_eq!(fixture.phase(), SessionPhase::SignedOut { notice });
+        assert_eq!(fixture.stored(), None);
+        assert_eq!(fixture.driver.current_token(), None);
     }
 }

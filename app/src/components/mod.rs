@@ -1,28 +1,80 @@
 //! Componentes de interface compartilhados por 2+ telas. Cada um desenha só
 //! com as classes do `app/assets/theme.css`; o texto chega pronto do i18n.
 
+mod action_menu;
 mod checkbox_field;
+mod dialog;
 mod form_message;
 mod icon;
 mod icon_button;
 mod panel_section;
 mod password_field;
 mod primary_button;
+mod search_field;
+mod secondary_button;
 mod text_field;
 mod window_controls;
 
+pub use action_menu::{ActionMenu, ActionMenuItem, ActionMenuProps};
 pub use checkbox_field::{CheckboxField, CheckboxFieldProps};
+pub use dialog::{Dialog, DialogProps};
 pub use form_message::{FormMessage, FormMessageProps, FormMessageTone};
 pub use icon::{Icon, IconName, IconProps};
 pub use icon_button::{IconButton, IconButtonProps, IconButtonSize};
 pub use panel_section::{PanelSection, PanelSectionProps};
 pub use password_field::{PasswordField, PasswordFieldProps};
 pub use primary_button::{PrimaryButton, PrimaryButtonKind, PrimaryButtonProps};
+pub use search_field::{SearchField, SearchFieldProps};
+pub use secondary_button::{
+    SecondaryButton, SecondaryButtonProps, SecondaryButtonSize, TextButton, TextButtonProps,
+};
 pub use text_field::{TextField, TextFieldProps};
 pub use window_controls::{
     WindowControlLabels, WindowControls, WindowControlsProps, WindowDragRegion,
     use_window_control_labels,
 };
+
+/// Despacha teclas e acha os ouvintes no `VirtualDom` dos testes dos
+/// componentes, como o clique do Sair em `editor/frame/title_bar.rs`.
+#[cfg(test)]
+pub(crate) mod key_events {
+    use std::rc::Rc;
+
+    use dioxus::core::{ElementId, Mutation};
+    use dioxus::html::{
+        Code, Location, Modifiers, PlatformEventData, SerializedHtmlEventConverter,
+        SerializedKeyboardData, set_event_converter,
+    };
+    use dioxus::prelude::*;
+
+    /// Monta o DOM e devolve os elementos que ouvem `event_name`.
+    pub(crate) fn listeners_of(dom: &mut VirtualDom, event_name: &str) -> Vec<ElementId> {
+        dom.rebuild_to_vec()
+            .edits
+            .into_iter()
+            .filter_map(|edit| match edit {
+                Mutation::NewEventListener { name, id } if name == event_name => Some(id),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Um `keydown` de `key` no elemento `target`, subindo pelos pais.
+    pub(crate) fn press_key(dom: &VirtualDom, target: ElementId, key: Key) {
+        set_event_converter(Box::new(SerializedHtmlEventConverter));
+        let data = SerializedKeyboardData::new(
+            key,
+            Code::Unidentified,
+            Location::Standard,
+            false,
+            Modifiers::empty(),
+            false,
+        );
+        let event = PlatformEventData::new(Box::new(data));
+        dom.runtime()
+            .handle_event("keydown", Event::new(Rc::new(event), true), target);
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -97,6 +149,30 @@ mod tests {
             ".window-drag",
             ".window-controls",
             ".window-control--close:hover",
+        ];
+        let missing: Vec<&str> = expected
+            .into_iter()
+            .filter(|class| !classes.contains(class))
+            .collect();
+        assert!(missing.is_empty(), "theme.css misses {missing:?}");
+    }
+
+    #[test]
+    fn theme_has_the_library_component_classes() {
+        let classes = css_after_root_tokens();
+        let expected = [
+            ".secondary-button",
+            ".secondary-button--small",
+            ".text-button",
+            ".text-button--destructive",
+            ".dialog-backdrop",
+            ".dialog__title",
+            ".dialog__actions",
+            ".menu__item--focused",
+            ".menu__item--destructive",
+            ".menu__separator",
+            ".search-input",
+            ".skeleton",
         ];
         let missing: Vec<&str> = expected
             .into_iter()

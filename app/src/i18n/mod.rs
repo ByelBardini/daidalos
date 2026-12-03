@@ -2,6 +2,7 @@
 //! importa `fluent-bundle`: as telas pedem o texto ao [`Translator`] pela chave.
 
 pub mod number;
+pub mod relative_time;
 
 use std::fmt;
 use std::rc::Rc;
@@ -32,6 +33,10 @@ const PT_BR_SOURCES: &[FtlSource] = &[
     FtlSource {
         path: "app/src/i18n/pt-BR/window.ftl",
         text: include_str!("pt-BR/window.ftl"),
+    },
+    FtlSource {
+        path: "app/src/i18n/pt-BR/library.ftl",
+        text: include_str!("pt-BR/library.ftl"),
     },
 ];
 

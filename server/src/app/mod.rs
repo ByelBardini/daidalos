@@ -15,7 +15,11 @@ use crate::infrastructure::{
     Argon2PasswordHasher, RandomSessionTokens, SystemClock, UuidV7Generator,
 };
 use crate::modules;
+use crate::modules::folders::{FoldersService, PgFolderRepository};
+use crate::modules::maps::{MapsService, PgMapRepository};
 use crate::modules::sessions::{PgSessionRepository, SessionsPorts, SessionsService};
+use crate::modules::tags::{PgTagRepository, TagsService};
+use crate::modules::trash::{PgTrashRepository, TrashService};
 use crate::modules::users::{InitialAdminOutcome, PgUserRepository, UsersError, UsersService};
 use crate::ports::{Clock, IdGenerator, PasswordHashError, PasswordHasher, SessionTokens};
 
@@ -73,6 +77,14 @@ pub struct AppState {
     pub sessions: Arc<SessionsService>,
     /// Tentativas de login do último minuto.
     pub login_limiter: Arc<LoginRateLimiter>,
+    /// As pastas da biblioteca de cada dono.
+    pub folders: Arc<FoldersService>,
+    /// Os mapas da biblioteca de cada dono.
+    pub maps: Arc<MapsService>,
+    /// As tags da biblioteca de cada dono e as tags de cada mapa.
+    pub tags: Arc<TagsService>,
+    /// A lixeira de cada dono: listar, restaurar, apagar de vez e esvaziar.
+    pub trash: Arc<TrashService>,
 }
 
 impl AppState {
@@ -83,6 +95,7 @@ impl AppState {
     ///
     /// [`PasswordHashError::Hashing`] quando o hash falso não pôde ser gerado.
     pub fn new(pool: PgPool, ports: AppPorts) -> Result<Self, PasswordHashError> {
+        let library = LibraryServices::new(&pool, &ports);
         let sessions = SessionsService::with_fresh_decoy(SessionsPorts {
             sessions: Arc::new(PgSessionRepository::new(pool.clone())),
             users: Arc::new(PgUserRepository::new(pool.clone())),
@@ -95,8 +108,51 @@ impl AppState {
             pool,
             sessions: Arc::new(sessions),
             login_limiter: Arc::new(LoginRateLimiter::default()),
+            folders: library.folders,
+            maps: library.maps,
+            tags: library.tags,
+            trash: library.trash,
         })
     }
+}
+
+struct LibraryServices {
+    folders: Arc<FoldersService>,
+    maps: Arc<MapsService>,
+    tags: Arc<TagsService>,
+    trash: Arc<TrashService>,
+}
+
+impl LibraryServices {
+    fn new(pool: &PgPool, ports: &AppPorts) -> Self {
+        let maps = Arc::new(MapsService::new(
+            Arc::new(PgMapRepository::new(pool.clone())),
+            Arc::clone(&ports.ids),
+            Arc::clone(&ports.clock),
+        ));
+        let tags = TagsService::new(
+            Arc::new(PgTagRepository::new(pool.clone())),
+            Arc::clone(&maps),
+            Arc::clone(&ports.ids),
+            Arc::clone(&ports.clock),
+        );
+        Self {
+            folders: Arc::new(folders_service(pool, ports)),
+            maps,
+            tags: Arc::new(tags),
+            trash: Arc::new(TrashService::new(Arc::new(PgTrashRepository::new(
+                pool.clone(),
+            )))),
+        }
+    }
+}
+
+fn folders_service(pool: &PgPool, ports: &AppPorts) -> FoldersService {
+    FoldersService::new(
+        Arc::new(PgFolderRepository::new(pool.clone())),
+        Arc::clone(&ports.ids),
+        Arc::clone(&ports.clock),
+    )
 }
 
 /// Cria no boot a conta admin do `.env` se ninguém tem esse nome; se já existe, não mexe.
@@ -154,6 +210,10 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .merge(modules::health::router())
         .merge(modules::sessions::router())
+        .merge(modules::folders::router())
+        .merge(modules::maps::router())
+        .merge(modules::tags::router())
+        .merge(modules::trash::router())
         .layer(middleware::from_fn(log_request))
         .with_state(state)
 }

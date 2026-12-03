@@ -3,15 +3,17 @@
 //! do viewport (câmera, pan e zoom) e, com `--stress-scene`, a cena de carga
 //! com o medidor de fps.
 
+mod open_map;
+
 use std::rc::Rc;
 
-use daidalos_core::document::GridSettings;
+use daidalos_core::document::{Color, GridSettings, MAP_BACKGROUND_DEFAULT, MapDocument};
 use daidalos_core::geometry::{CellCoord, PixelsPerCell, WorldPoint};
 use dioxus::prelude::*;
 
 use crate::editor::camera::{Camera, ScreenPoint, ViewportSize};
 use crate::editor::fps_meter::{FrameMeter, FrameRateReadout, collect_frame_times};
-use crate::editor::frame::{SidePanels, StatusBar, TitleBar, TitleBarAccount, ToolBar};
+use crate::editor::frame::{SidePanels, StatusBar, TitleBar, TitleBarAccount, TitleCrumb, ToolBar};
 use crate::editor::pan_gesture::{PanGesture, is_pan_key, wheel_zoom_factor};
 use crate::editor::stress_scene::{STRESS_SCENE_SEED, StressScene};
 use crate::editor::tool::EditorTool;
@@ -21,6 +23,31 @@ use crate::editor::viewport::{
 use crate::i18n::use_translator;
 use crate::launch_options::SceneMode;
 use crate::state::{SessionDriver, SessionPhase};
+
+pub use self::open_map::EditorRoute;
+
+/// O que o viewport e o painel Grid desenham: o fundo e o grid do documento;
+/// sem documento (a cena de carga), os padrões do core.
+#[derive(Clone, Copy, PartialEq)]
+struct MapLook {
+    grid: GridSettings,
+    background: Color,
+}
+
+impl MapLook {
+    fn of(document: Option<&MapDocument>) -> Self {
+        match document {
+            Some(document) => Self {
+                grid: document.grid(),
+                background: document.background(),
+            },
+            None => Self {
+                grid: GridSettings::default(),
+                background: MAP_BACKGROUND_DEFAULT,
+            },
+        }
+    }
+}
 
 /// O estado da vista do viewport. Os sinais são `Copy`: os handlers levam a
 /// struct inteira.
@@ -172,7 +199,10 @@ fn pointer_at(event: &impl InteractionElementOffset) -> Option<ScreenPoint> {
         .ok()
 }
 
-/// A moldura inteira sem documento. Clique escolhe a ferramenta; a tecla do
+/// A moldura do editor. Com `document`, o viewport e o painel Grid usam o fundo
+/// e o grid dele; `path` vai para a barra de título; `overlay` toma o lugar do
+/// mapa no viewport (abrindo, não encontrado, erro). Sem nada disso, a moldura
+/// sem documento da cena de carga. Clique escolhe a ferramenta; a tecla do
 /// atalho também, e deixa o tooltip dela aberto até o próximo clique ou tecla.
 /// O viewport arrasta com o botão do meio ou espaço + esquerdo e aproxima na
 /// roda, mantendo o ponto sob o cursor. Com [`SceneMode::Stress`] no contexto
@@ -186,13 +216,18 @@ fn pointer_at(event: &impl InteractionElementOffset) -> Option<ScreenPoint> {
 /// use daidalos_app::routes::EditorScreen;
 /// use dioxus::prelude::*;
 ///
-/// let mut dom = VirtualDom::new(EditorScreen);
+/// let mut dom = VirtualDom::new(|| rsx! { EditorScreen {} });
 /// dom.provide_root_context(Translator::pt_br().expect("pt-BR loads"));
 /// dom.rebuild_in_place();
 /// assert!(dioxus_ssr::render(&dom).contains("class=\"editor-frame\""));
 /// ```
 #[component]
-pub fn EditorScreen() -> Element {
+pub fn EditorScreen(
+    #[props(default)] path: Vec<TitleCrumb>,
+    #[props(default)] document: Option<MapDocument>,
+    #[props(default)] overlay: Option<Element>,
+) -> Element {
+    let look = MapLook::of(document.as_ref());
     let mut active = use_signal(EditorTool::default);
     let mut tip_shown = use_signal(|| false);
     let mode = use_scene_mode();
@@ -231,7 +266,7 @@ pub fn EditorScreen() -> Element {
                     pan.write().release_space();
                 }
             },
-            TitleBar { account }
+            TitleBar { account, path }
             ToolBar {
                 active: active(),
                 show_tip: tip_shown(),
@@ -240,8 +275,8 @@ pub fn EditorScreen() -> Element {
                     tip_shown.set(false);
                 },
             }
-            ViewportPane { view, scene: stress.scene.clone() }
-            SidePanels { grid: GridSettings::default() }
+            ViewportPane { view, scene: stress.scene.clone(), look, overlay }
+            SidePanels { grid: look.grid }
             StatusBar {
                 tool: active(),
                 cursor: (view.cursor)(),
@@ -252,9 +287,15 @@ pub fn EditorScreen() -> Element {
     }
 }
 
-/// O `main` do viewport com os eventos de pan, zoom e cursor.
+/// O `main` do viewport com os eventos de pan, zoom e cursor; com `overlay`,
+/// o estado da leitura no lugar do mapa.
 #[component]
-fn ViewportPane(view: ViewState, scene: Option<Rc<StressScene>>) -> Element {
+fn ViewportPane(
+    view: ViewState,
+    scene: Option<Rc<StressScene>>,
+    look: MapLook,
+    overlay: Option<Element>,
+) -> Element {
     let translator = use_translator();
     let mut pan = view.pan;
     let mut cursor = view.cursor;
@@ -295,11 +336,16 @@ fn ViewportPane(view: ViewState, scene: Option<Rc<StressScene>>) -> Element {
                     view.zoom_wheel(at, wheel_pixels(event.delta()));
                 }
             },
-            Viewport {
-                camera: (view.camera)(),
-                size: (view.size)(),
-                grid: GridSettings::default(),
-                scene,
+            if let Some(overlay) = overlay {
+                div { class: "editor-state", {overlay} }
+            } else {
+                Viewport {
+                    camera: (view.camera)(),
+                    size: (view.size)(),
+                    grid: look.grid,
+                    background: look.background,
+                    scene,
+                }
             }
         }
     }
@@ -315,7 +361,7 @@ mod tests {
     }
 
     fn render_screen_in(mode: Option<SceneMode>) -> String {
-        let mut dom = VirtualDom::new(EditorScreen);
+        let mut dom = VirtualDom::new(|| rsx! { EditorScreen {} });
         dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
         if let Some(mode) = mode {
             dom.provide_root_context(mode);

@@ -8,7 +8,7 @@ use dioxus::prelude::*;
 const CHECK_MARK_PATH: &str = "M20 6 9 17l-5-5";
 
 /// Caixa de seleção com o rótulo à direita (`label.checkbox-field`).
-/// `onchange` recebe o novo estado.
+/// `onchange` recebe o novo estado; `disabled` trava a caixa (a 21ª tag).
 ///
 /// # Examples
 ///
@@ -27,6 +27,7 @@ const CHECK_MARK_PATH: &str = "M20 6 9 17l-5-5";
 pub fn CheckboxField(
     checked: bool,
     #[props(into)] label: String,
+    #[props(default)] disabled: bool,
     onchange: EventHandler<bool>,
 ) -> Element {
     rsx! {
@@ -35,6 +36,7 @@ pub fn CheckboxField(
                 class: "checkbox-field__input",
                 r#type: "checkbox",
                 checked,
+                disabled,
                 onchange: move |event: FormEvent| onchange.call(event.checked()),
             }
             span { class: "checkbox-box", "data-checked": "{checked}",
@@ -92,6 +94,16 @@ mod tests {
         assert!(!html.contains(" checked"), "{html}");
         assert!(html.contains("data-checked=\"false\""), "{html}");
         assert!(!html.contains("checkbox-box__mark"), "{html}");
+    }
+
+    fn locked_box() -> Element {
+        rsx! { CheckboxField { checked: false, disabled: true, label: "sessão 15", onchange: |_| {} } }
+    }
+
+    #[test]
+    fn a_locked_box_is_disabled_and_a_free_one_is_not() {
+        assert!(render(locked_box).contains(" disabled"), "locked");
+        assert!(!render(unchecked_box).contains("disabled"), "free");
     }
 
     #[test]

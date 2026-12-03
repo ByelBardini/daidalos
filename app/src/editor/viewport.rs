@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use std::iter::successors;
 use std::rc::Rc;
 
-use daidalos_core::document::{GridLineStyle, GridSettings, MAP_BACKGROUND_DEFAULT};
+use daidalos_core::document::{Color, GridLineStyle, GridSettings, MAP_BACKGROUND_DEFAULT};
 use daidalos_core::geometry::{CellCoord, WorldPoint};
 use dioxus::html::geometry::WheelDelta;
 use dioxus::prelude::*;
@@ -246,17 +246,29 @@ fn narrow_to_f32(value: f64) -> f32 {
     narrowed
 }
 
-/// O traçado pontilhado: ponto do tamanho da linha, vão de duas linhas.
-fn dash_array(style: GridLineStyle, stroke_width: f32) -> Option<String> {
+/// O traçado pontilhado: ponto do tamanho da linha, vão de duas linhas. O
+/// viewport e a miniatura da biblioteca desenham o grid com a mesma conta.
+///
+/// # Examples
+///
+/// ```
+/// use daidalos_app::editor::viewport::grid_dash_array;
+/// use daidalos_core::document::GridLineStyle;
+///
+/// assert_eq!(grid_dash_array(GridLineStyle::Dotted, 1.5), Some("1.5 3".to_owned()));
+/// assert_eq!(grid_dash_array(GridLineStyle::Line, 1.5), None);
+/// ```
+#[must_use]
+pub fn grid_dash_array(style: GridLineStyle, stroke_width: f32) -> Option<String> {
     match style {
         GridLineStyle::Line => None,
         GridLineStyle::Dotted => Some(format!("{stroke_width} {}", stroke_width * 2.0)),
     }
 }
 
-/// O mapa no viewport: fundo, cena de carga (só com `scene`), grid das
-/// células visíveis e cruz de origem. Erro da câmera (coordenada fora do
-/// mundo) desenha só o fundo.
+/// O mapa no viewport: fundo (o do documento; sem ele, o pergaminho), cena de
+/// carga (só com `scene`), grid das células visíveis e cruz de origem. Erro da
+/// câmera (coordenada fora do mundo) desenha só o fundo.
 ///
 /// # Examples
 ///
@@ -281,6 +293,7 @@ pub fn Viewport(
     camera: Camera,
     size: ViewportSize,
     grid: GridSettings,
+    #[props(default = MAP_BACKGROUND_DEFAULT)] background: Color,
     #[props(default)] scene: Option<Rc<StressScene>>,
 ) -> Element {
     let lines = grid_path(camera, size, grid).unwrap_or_else(|error| {
@@ -295,7 +308,7 @@ pub fn Viewport(
             width: "100%",
             height: "100%",
             "aria-hidden": "true",
-            rect { width: "100%", height: "100%", fill: MAP_BACKGROUND_DEFAULT.to_hex() }
+            rect { width: "100%", height: "100%", fill: background.to_hex() }
             if let Some(scene) = scene {
                 StressLayer { camera, size, scene }
             }
@@ -306,7 +319,7 @@ pub fn Viewport(
                 stroke: grid.color.to_hex(),
                 stroke_opacity: "{grid.opacity.get()}",
                 stroke_width: "{stroke_width}",
-                stroke_dasharray: dash_array(grid.style, stroke_width),
+                stroke_dasharray: grid_dash_array(grid.style, stroke_width),
             }
             path { class: "origin-cross", d: cross }
         }

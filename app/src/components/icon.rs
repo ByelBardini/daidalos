@@ -68,11 +68,33 @@ pub enum IconName {
     CircleAlert,
     /// Aviso neutro (Lucide `info`).
     Info,
+    /// Pasta da biblioteca (Lucide `folder`).
+    Folder,
+    /// A biblioteca inteira (Lucide `map`).
+    Library,
+    /// Buscar (Lucide `search`).
+    Search,
+    /// Menu de ações de um item (Lucide `ellipsis`).
+    MoreHorizontal,
+    /// Lixeira (Lucide `trash`).
+    Trash,
+    /// Tag (Lucide `tag`).
+    Tag,
+    /// Pasta fechada na árvore (Lucide `chevron-right`).
+    ChevronRight,
+    /// Pasta aberta na árvore (Lucide `chevron-down`).
+    ChevronDown,
+    /// Restaurar da lixeira (Lucide `rotate-ccw`).
+    Restore,
+    /// Marcado (Lucide `check`).
+    Check,
+    /// Fechar ou limpar (Lucide `x`).
+    Close,
 }
 
 impl IconName {
     /// Todos os ícones, na ordem da barra de ferramentas e depois os de ação.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 29] = [
         Self::Select,
         Self::PaintCell,
         Self::TextureBrush,
@@ -91,6 +113,17 @@ impl IconName {
         Self::LogOut,
         Self::CircleAlert,
         Self::Info,
+        Self::Folder,
+        Self::Library,
+        Self::Search,
+        Self::MoreHorizontal,
+        Self::Trash,
+        Self::Tag,
+        Self::ChevronRight,
+        Self::ChevronDown,
+        Self::Restore,
+        Self::Check,
+        Self::Close,
     ];
 
     fn strokes(self) -> &'static [IconStroke] {
@@ -113,6 +146,17 @@ impl IconName {
             Self::LogOut => LOG_OUT,
             Self::CircleAlert => CIRCLE_ALERT,
             Self::Info => INFO,
+            Self::Folder => FOLDER,
+            Self::Library => LIBRARY,
+            Self::Search => SEARCH,
+            Self::MoreHorizontal => MORE_HORIZONTAL,
+            Self::Trash => TRASH,
+            Self::Tag => TAG,
+            Self::ChevronRight => CHEVRON_RIGHT,
+            Self::ChevronDown => CHEVRON_DOWN,
+            Self::Restore => RESTORE,
+            Self::Check => CHECK,
+            Self::Close => CLOSE,
         }
     }
 }
@@ -201,6 +245,44 @@ const INFO: &[IconStroke] = &[
     outline("M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0Z"),
     outline("M12 16v-4M12 8h.01"),
 ];
+const FOLDER: &[IconStroke] = &[outline(
+    "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+)];
+const LIBRARY: &[IconStroke] = &[
+    outline(
+        "M14.1 5.55a2 2 0 0 0 1.8 0l3.66-1.83A1 1 0 0 1 21 4.62v12.76a1 1 0 0 1-.55.9l-4.56 2.27a2 2 0 0 1-1.78 0l-4.22-2.1a2 2 0 0 0-1.78 0l-3.66 1.82A1 1 0 0 1 3 19.38V6.62a1 1 0 0 1 .55-.9l4.56-2.27a2 2 0 0 1 1.78 0z",
+    ),
+    outline("M15 5.76v15"),
+    outline("M9 3.24v15"),
+];
+const SEARCH: &[IconStroke] = &[
+    outline("M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16"),
+    outline("m21 21-4.3-4.3"),
+];
+const MORE_HORIZONTAL: &[IconStroke] = &[
+    outline("M5 11.2a.8.8 0 1 0 0 1.6a.8.8 0 1 0 0-1.6"),
+    outline("M12 11.2a.8.8 0 1 0 0 1.6a.8.8 0 1 0 0-1.6"),
+    outline("M19 11.2a.8.8 0 1 0 0 1.6a.8.8 0 1 0 0-1.6"),
+];
+const TRASH: &[IconStroke] = &[
+    outline("M3 6h18"),
+    outline("M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"),
+    outline("M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"),
+];
+const TAG: &[IconStroke] = &[
+    outline(
+        "M12.59 2.59A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.42l8.7 8.7a2.43 2.43 0 0 0 3.42 0l6.58-6.58a2.43 2.43 0 0 0 0-3.42z",
+    ),
+    outline("M7.5 7a.5.5 0 1 0 0 1a.5.5 0 1 0 0-1"),
+];
+const CHEVRON_RIGHT: &[IconStroke] = &[outline("m9 18 6-6-6-6")];
+const CHEVRON_DOWN: &[IconStroke] = &[outline("m6 9 6 6 6-6")];
+const RESTORE: &[IconStroke] = &[
+    outline("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"),
+    outline("M3 3v5h5"),
+];
+const CHECK: &[IconStroke] = &[outline("M20 6 9 17l-5-5")];
+const CLOSE: &[IconStroke] = &[outline("M18 6 6 18"), outline("m6 6 12 12")];
 
 /// Ícone de interface: traço em `currentColor`, escondido do leitor de tela
 /// (quem dá o nome é o botão em volta). O tamanho vem do CSS de quem o usa
@@ -285,6 +367,31 @@ mod tests {
             let html = render_icon(name);
             assert!(html.starts_with("<svg"), "{name:?}: {html}");
             assert!(html.contains("aria-hidden=\"true\""), "{name:?}: {html}");
+        }
+    }
+
+    #[test]
+    fn library_icons_are_listed_and_draw_a_path() {
+        let library_icons = [
+            IconName::Folder,
+            IconName::Library,
+            IconName::Search,
+            IconName::MoreHorizontal,
+            IconName::Trash,
+            IconName::Tag,
+            IconName::ChevronRight,
+            IconName::ChevronDown,
+            IconName::Restore,
+            IconName::Check,
+            IconName::Close,
+        ];
+        for name in library_icons {
+            assert!(IconName::ALL.contains(&name), "{name:?} missing from ALL");
+            let html = render_icon(name);
+            assert!(
+                html.contains("<path d=\"M") || html.contains("<path d=\"m"),
+                "{name:?}: {html}"
+            );
         }
     }
 

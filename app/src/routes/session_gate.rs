@@ -1,6 +1,6 @@
 //! A guarda da sessão: as rotas sob ela só aparecem com sessão conferida. Sem
 //! sessão, qualquer rota cai no login; enquanto o `GET /me` não responde, a
-//! abertura. A rota do login leva ao editor assim que a sessão entra.
+//! abertura. A rota do login leva à biblioteca assim que a sessão entra.
 
 use std::sync::Arc;
 
@@ -10,8 +10,10 @@ use dioxus::prelude::*;
 use crate::routes::Route;
 use crate::routes::boot::{BootPhase, BootScreen};
 use crate::routes::login::LoginScreen;
-use crate::services::{AuthApi, AuthFailure, CredentialStore, SessionToken};
-use crate::state::{SessionDriver, SessionPhase, SignedOutNotice};
+use crate::services::{
+    AuthApi, AuthFailure, CredentialStore, LibraryRepository, SessionToken, WallClock,
+};
+use crate::state::{LibraryDriver, LibraryView, SessionDriver, SessionPhase, SignedOutNotice};
 
 /// As portas da sessão que a raiz de composição monta antes da janela, com o
 /// token já lido do cofre: a primeira tela sai certa (abertura ou login).
@@ -23,18 +25,43 @@ pub struct SessionPorts {
     pub store: Arc<dyn CredentialStore>,
     /// O token guardado ao abrir o app.
     pub stored: Option<SessionToken>,
+    /// Mapas, pastas, tags e lixeira no server.
+    pub library: Arc<dyn LibraryRepository>,
+    /// O "agora" e o fuso da data relativa.
+    pub clock: Arc<dyn WallClock>,
 }
 
 /// Põe no contexto o `Signal<SessionPhase>` e o [`SessionDriver`] que a guarda,
-/// o login e a barra de título leem, e dispara a abertura uma vez.
+/// o login e a barra de título leem; o `Signal<LibraryView>`, o
+/// [`LibraryDriver`], o repositório e o relógio das telas da biblioteca e do
+/// editor; e dispara a abertura uma vez.
 pub fn use_session_root(ports: SessionPorts) {
-    let SessionPorts { api, store, stored } = ports;
+    let SessionPorts {
+        api,
+        store,
+        stored,
+        library,
+        clock,
+    } = ports;
     let phase = use_context_provider(|| Signal::new(SessionPhase::at_launch(stored)));
     let driver = use_context_provider(|| SessionDriver::new(api, store, phase));
+    provide_library(library, clock, driver.clone());
     use_hook(move || {
         // O driver não é `Send`: roda no executor do Dioxus, nunca no tokio.
         spawn(async move { driver.launch().await });
     });
+}
+
+fn provide_library(
+    library: Arc<dyn LibraryRepository>,
+    clock: Arc<dyn WallClock>,
+    session: SessionDriver,
+) {
+    let view = use_context_provider(|| Signal::new(LibraryView::default()));
+    let repository = Arc::clone(&library);
+    use_context_provider(move || LibraryDriver::new(repository, session, view));
+    use_context_provider(move || library);
+    use_context_provider(move || clock);
 }
 
 /// O layout das rotas que pedem sessão. `Checking` → "Abrindo sua sessão";
@@ -47,7 +74,7 @@ pub fn use_session_root(ports: SessionPorts) {
 /// use daidalos_app::routes::{Route, SessionGate};
 /// use dioxus::prelude::*;
 ///
-/// // A guarda é o layout de `Route::Editor`; ela lê a sessão do contexto.
+/// // A guarda é o layout da biblioteca e do editor; ela lê a sessão do contexto.
 /// fn app() -> Element {
 ///     rsx! { Router::<Route> {} }
 /// }
@@ -84,7 +111,7 @@ fn notice_of(phase: &SessionPhase) -> Option<SignedOutNotice> {
 
 /// A rota do login: liga o formulário ao [`SessionDriver::sign_in`]. Enquanto
 /// o pedido corre, `busy`; a falha volta para a tela depois. Com a sessão
-/// aberta, troca a rota pelo editor.
+/// aberta, troca a rota pela biblioteca.
 ///
 /// # Examples
 ///
@@ -104,7 +131,7 @@ pub fn LoginRoute() -> Element {
     let mut failure = use_signal(|| None::<AuthFailure>);
     use_effect(move || {
         if matches!(*phase.read(), SessionPhase::SignedIn { .. }) {
-            navigator().replace(Route::Editor {});
+            navigator().replace(Route::Library {});
         }
     });
     rsx! {
@@ -129,96 +156,46 @@ pub fn LoginRoute() -> Element {
 
 #[cfg(test)]
 mod tests {
-    use std::rc::Rc;
-    use std::time::Duration;
-
-    use daidalos_api::auth::{SessionUser, UserRole};
-    use dioxus::core::{NoOpMutations, ScopeId};
-    use dioxus::history::{History, MemoryHistory};
-
     use super::*;
-    use crate::i18n::Translator;
-    use crate::test_support::{InMemoryCredentialStore, ScriptedAuthApi};
+    use crate::routes::routed_test_app::{RoutedApp, signed_in_as};
+    use crate::test_support::ScriptedLibraryRepository;
 
-    fn app_router() -> Element {
-        rsx! { Router::<Route> {} }
-    }
-
-    /// O app roteado com a fase fixa no contexto; o `Signal` volta para o teste
-    /// mudar a fase de fora.
-    fn routed_dom(start: SessionPhase) -> (VirtualDom, Signal<SessionPhase>) {
-        routed_dom_at(Route::Editor {}, start)
-    }
-
-    fn routed_dom_at(path: Route, start: SessionPhase) -> (VirtualDom, Signal<SessionPhase>) {
-        let mut dom = VirtualDom::new(app_router);
-        dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
-        let history: Rc<dyn History> = Rc::new(MemoryHistory::with_initial_path(path));
-        dom.provide_root_context(history);
-        let phase = dom.in_scope(ScopeId::ROOT, || Signal::new(start));
-        let api = Arc::new(ScriptedAuthApi::default());
-        let store = Arc::new(InMemoryCredentialStore::default());
-        dom.provide_root_context(phase);
-        dom.provide_root_context(SessionDriver::new(api, store, phase));
-        dom.rebuild_in_place();
-        (dom, phase)
-    }
-
-    /// Roda os efeitos (a troca de rota) até a árvore parar de mudar.
-    async fn settle(dom: &mut VirtualDom) {
-        for _ in 0..4 {
-            let _ = tokio::time::timeout(Duration::from_millis(20), dom.wait_for_work()).await;
-            dom.render_immediate(&mut NoOpMutations);
-        }
-    }
-
-    fn signed_in_as(username: &str) -> SessionPhase {
-        SessionPhase::SignedIn {
-            user: SessionUser {
-                id: "0190f5c2-0000-7000-8000-000000000001".to_owned(),
-                username: username.to_owned(),
-                role: UserRole::User,
-            },
-            token: SessionToken::new("a".repeat(64)),
-            remember: true,
-        }
+    /// O app em `path`; a biblioteca do fake não tem resposta (lê como falha).
+    fn app_at(path: Route, start: SessionPhase) -> RoutedApp {
+        RoutedApp::at(path, start, Arc::new(ScriptedLibraryRepository::default()))
     }
 
     fn render_at_launch(start: SessionPhase) -> String {
-        dioxus_ssr::render(&routed_dom(start).0)
+        app_at(Route::Library {}, start).mount()
     }
 
     #[test]
-    fn checking_shows_the_opening_and_never_the_editor() {
+    fn checking_shows_the_opening_and_never_the_library() {
         let html = render_at_launch(SessionPhase::Checking);
         assert!(html.contains(">Abrindo sua sessão</h1>"), "{html}");
-        assert!(!html.contains("editor-frame"), "{html}");
+        assert!(!html.contains("library-frame"), "{html}");
     }
 
     #[test]
-    fn reconnecting_shows_offline_and_never_the_editor() {
+    fn reconnecting_shows_offline_and_never_the_library() {
         let html = render_at_launch(SessionPhase::Reconnecting { attempt: 3 });
         assert!(html.contains(">Sem conexão com o servidor</h1>"), "{html}");
         assert!(html.contains(">Tentar agora</button>"), "{html}");
-        assert!(!html.contains("editor-frame"), "{html}");
+        assert!(!html.contains("library-frame"), "{html}");
     }
 
     #[test]
-    fn signed_out_paints_nothing_of_the_editor() {
+    fn signed_out_paints_nothing_of_the_library() {
         let html = render_at_launch(SessionPhase::SignedOut { notice: None });
-        assert!(!html.contains("editor-frame"), "{html}");
+        assert!(!html.contains("library-frame"), "{html}");
     }
 
     #[test]
-    fn signed_in_shows_the_editor_with_the_account() {
+    fn signed_in_shows_the_library_with_the_account() {
         let html = render_at_launch(signed_in_as("mestre"));
-        assert!(html.contains("class=\"editor-frame\""), "{html}");
+        assert!(html.contains("class=\"library-frame\""), "{html}");
         assert!(
             html.contains("<span class=\"title-bar__user\">mestre</span>"),
-            "{html}"
-        );
-        assert!(
-            html.contains("aria-label=\"Sair da conta mestre\""),
             "{html}"
         );
     }
@@ -226,43 +203,48 @@ mod tests {
     #[tokio::test]
     async fn signed_out_lands_on_the_login_with_the_ended_session_notice() {
         let notice = Some(SignedOutNotice::SessionEnded);
-        let (mut dom, _phase) = routed_dom(SessionPhase::SignedOut { notice });
-        settle(&mut dom).await;
-        let html = dioxus_ssr::render(&dom);
+        let mut app = app_at(Route::Library {}, SessionPhase::SignedOut { notice });
+        app.mount();
+        let html = app.settle().await;
         assert!(html.contains("id=\"login-username\""), "{html}");
         assert!(html.contains("Sua sessão terminou."), "{html}");
-        assert!(!html.contains("editor-frame"), "{html}");
+        assert_eq!(app.route(), "/login");
     }
 
     #[tokio::test]
-    async fn signing_in_on_the_login_opens_the_editor() {
+    async fn signing_in_on_the_login_opens_the_library() {
         let signed_out = SessionPhase::SignedOut { notice: None };
-        let (mut dom, mut phase) = routed_dom_at(Route::Login {}, signed_out);
-        settle(&mut dom).await;
-        dom.in_runtime(|| phase.set(signed_in_as("mestre")));
-        settle(&mut dom).await;
-        let html = dioxus_ssr::render(&dom);
-        assert!(html.contains("class=\"editor-frame\""), "{html}");
+        let mut app = app_at(Route::Login {}, signed_out);
+        app.mount();
+        app.settle().await;
+        let mut phase = app.phase;
+        app.dom.in_runtime(|| phase.set(signed_in_as("mestre")));
+        let html = app.settle().await;
+        assert_eq!(app.route(), "/");
+        assert!(html.contains("class=\"library-frame\""), "{html}");
         assert!(!html.contains("id=\"login-username\""), "{html}");
     }
 
     #[tokio::test]
-    async fn signing_out_in_the_editor_goes_back_to_the_login() {
-        let (mut dom, mut phase) = routed_dom(signed_in_as("mestre"));
-        settle(&mut dom).await;
-        dom.in_runtime(|| phase.set(SessionPhase::SignedOut { notice: None }));
-        settle(&mut dom).await;
-        let html = dioxus_ssr::render(&dom);
+    async fn signing_out_in_the_library_goes_back_to_the_login() {
+        let mut app = app_at(Route::Library {}, signed_in_as("mestre"));
+        app.mount();
+        app.settle().await;
+        let mut phase = app.phase;
+        app.dom
+            .in_runtime(|| phase.set(SessionPhase::SignedOut { notice: None }));
+        let html = app.settle().await;
         assert!(html.contains("id=\"login-username\""), "{html}");
-        assert!(!html.contains("editor-frame"), "{html}");
+        assert!(!html.contains("library-frame"), "{html}");
     }
 
     #[tokio::test]
-    async fn the_login_with_an_open_session_goes_to_the_editor() {
-        let (mut dom, _phase) = routed_dom_at(Route::Login {}, signed_in_as("mestre"));
-        settle(&mut dom).await;
-        let html = dioxus_ssr::render(&dom);
-        assert!(html.contains("class=\"editor-frame\""), "{html}");
+    async fn the_login_with_an_open_session_goes_to_the_library() {
+        let mut app = app_at(Route::Login {}, signed_in_as("mestre"));
+        app.mount();
+        let html = app.settle().await;
+        assert_eq!(app.route(), "/");
+        assert!(html.contains("class=\"library-frame\""), "{html}");
     }
 
     #[test]

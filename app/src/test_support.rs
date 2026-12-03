@@ -1,18 +1,24 @@
 //! Fakes nomeados das portas do app (`services`) e um server HTTP de resposta fixa.
 
+mod scripted_library;
+
 use std::collections::VecDeque;
 use std::io;
 use std::sync::{Mutex, PoisonError};
 
 use daidalos_api::auth::{LoginRequest, LoginResponse, SessionUser};
+use daidalos_api::library::UnixMillis;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 
+use crate::i18n::relative_time::UtcOffset;
 use crate::services::{
     AuthApi, AuthFailure, AuthFuture, CredentialError, CredentialOperation, CredentialStore,
-    ServerUrl, SessionToken,
+    ServerUrl, SessionToken, WallClock,
 };
+
+pub(crate) use scripted_library::{LibraryCall, ScriptedLibraryRepository};
 
 /// Cofre em memória; `failing()` recusa toda operação como um cofre fora do ar.
 #[derive(Debug, Default)]
@@ -130,6 +136,42 @@ impl AuthApi for ScriptedAuthApi {
     fn logout<'a>(&'a self, token: &'a SessionToken) -> AuthFuture<'a, ()> {
         let answer = self.answer(AuthCall::Logout(token.clone()), &self.logouts);
         Box::pin(async move { answer })
+    }
+}
+
+/// Relógio parado num instante, em UTC salvo `in_offset`; `advance` anda
+/// para frente sem dormir.
+#[derive(Debug)]
+pub(crate) struct FixedWallClock {
+    now: Mutex<UnixMillis>,
+    offset: UtcOffset,
+}
+
+impl FixedWallClock {
+    pub(crate) fn at(now: UnixMillis) -> Self {
+        Self {
+            now: Mutex::new(now),
+            offset: UtcOffset::UTC,
+        }
+    }
+
+    pub(crate) fn in_offset(self, offset: UtcOffset) -> Self {
+        Self { offset, ..self }
+    }
+
+    pub(crate) fn advance(&self, millis: i64) {
+        let mut now = lock(&self.now);
+        *now = UnixMillis::new(now.get() + millis);
+    }
+}
+
+impl WallClock for FixedWallClock {
+    fn now(&self) -> UnixMillis {
+        *lock(&self.now)
+    }
+
+    fn offset(&self) -> UtcOffset {
+        self.offset
     }
 }
 
@@ -257,6 +299,25 @@ mod tests {
             api.calls(),
             vec![login, AuthCall::Logout(SessionToken::new("t"))]
         );
+    }
+
+    #[test]
+    fn fixed_clock_stays_until_advanced() {
+        let clock = FixedWallClock::at(UnixMillis::new(1_000));
+        assert_eq!(clock.now(), UnixMillis::new(1_000));
+        clock.advance(86_400_000);
+        assert_eq!(clock.now(), UnixMillis::new(86_401_000));
+    }
+
+    #[test]
+    fn fixed_clock_is_utc_until_given_an_offset() {
+        let brasilia = UtcOffset::from_minutes(-180).unwrap();
+        assert_eq!(
+            FixedWallClock::at(UnixMillis::new(0)).offset(),
+            UtcOffset::UTC
+        );
+        let clock = FixedWallClock::at(UnixMillis::new(0)).in_offset(brasilia);
+        assert_eq!(clock.offset(), brasilia);
     }
 
     #[test]

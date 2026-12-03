@@ -7,7 +7,8 @@ use daidalos_app::i18n::Translator;
 use daidalos_app::launch_options::{LaunchOptions, SceneMode};
 use daidalos_app::routes::{EditorScreen, Route, SessionPorts, use_session_root};
 use daidalos_app::services::{
-    CredentialStore, HttpAuthApi, KeyringCredentialStore, ServerUrl, use_desktop_window_chrome,
+    CredentialStore, HttpAuthApi, KeyringCredentialStore, RemoteLibraryRepository, ServerUrl,
+    SystemWallClock, use_desktop_window_chrome,
 };
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder, icon_from_memory};
 use dioxus::prelude::*;
@@ -32,7 +33,8 @@ fn main() {
     }
 }
 
-/// O cliente do server, o cofre e o token guardado, antes da janela. Sem eles o
+/// O cliente do server (auth e biblioteca), o cofre, o token guardado e o
+/// relógio, antes da janela. Sem eles o
 /// app não tem como abrir sessão: sai citando o erro (o endereço do server vai
 /// só para o terminal, nunca para a interface).
 #[expect(
@@ -50,7 +52,9 @@ fn session_ports() -> SessionPorts {
 }
 
 fn build_session_ports() -> Result<SessionPorts, Box<dyn std::error::Error>> {
-    let api = HttpAuthApi::new(ServerUrl::from_build()?)?;
+    let server_url = ServerUrl::from_build()?;
+    let api = HttpAuthApi::new(server_url.clone())?;
+    let library = RemoteLibraryRepository::new(server_url)?;
     let store = KeyringCredentialStore::open()?;
     // Cofre ilegível abre o login; o `launch()` do driver lê de novo e registra o erro.
     let stored = store.load().unwrap_or_default();
@@ -58,6 +62,8 @@ fn build_session_ports() -> Result<SessionPorts, Box<dyn std::error::Error>> {
         api: Arc::new(api),
         store: Arc::new(store),
         stored,
+        library: Arc::new(library),
+        clock: Arc::new(SystemWallClock),
     })
 }
 
@@ -86,10 +92,13 @@ fn window_config() -> Config {
         .with_decorations(false);
     // O menu de contexto do navegador (Voltar, Recarregar, Inspecionar) só no
     // debug, para inspecionar; no release o app não pode parecer uma página.
+    // No Windows o WebView2 engole o `drop` do HTML (o arrastar da biblioteca)
+    // enquanto o tratador de arquivos soltos do Dioxus estiver ligado.
     let config = Config::new()
         .with_window(window)
         .with_menu(None)
-        .with_disable_context_menu(!cfg!(debug_assertions));
+        .with_disable_context_menu(!cfg!(debug_assertions))
+        .with_disable_drag_drop_handler(true);
     // Sem o ícone a janela ainda abre, com o ícone padrão do Dioxus.
     match icon_from_memory(WINDOW_ICON) {
         Ok(icon) => config.with_icon(icon),
