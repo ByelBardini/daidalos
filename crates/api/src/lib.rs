@@ -5,4 +5,9 @@
 //! inválido não chega ao serviço.
 
 pub mod auth;
+pub mod folders;
 pub mod health;
+pub mod library;
+pub mod maps;
+pub mod tags;
+pub mod trash;

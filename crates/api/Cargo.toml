@@ -17,7 +17,3 @@ serde_json.workspace = true
 
 [lints]
 workspace = true
-
-# A aresta api → core é a arquitetura (AGENTS.md); sai daqui quando o primeiro tipo usar o core.
-[package.metadata.cargo-machete]
-ignored = ["daidalos-core"]
