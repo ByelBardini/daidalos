@@ -44,6 +44,7 @@ library-meta-tag =
         [one] { $count } mapa com esta tag
        *[other] { $count } mapas com esta tag
     }
+library-area-menu = Criar na biblioteca
 library-new-map = Novo mapa
 library-new-folder = Nova pasta
 library-rename-tag = Renomear tag
@@ -59,16 +60,8 @@ library-sort-edited = Última edição
 library-sort-name = Nome
 library-sort-created = Criação
 
-## Subpastas e grade
+## Grade
 
-library-section-folders = Pastas
-library-section-maps = Mapas
-library-folder-maps =
-    { $count ->
-        [0] { $count } mapas
-        [one] { $count } mapa
-       *[other] { $count } mapas
-    }
 library-map-actions = Ações de { $name }
 
 ## Data de edição (app/src/i18n/relative_time.rs)

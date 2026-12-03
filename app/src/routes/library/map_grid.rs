@@ -56,114 +56,32 @@ fn map_location(view: &LibraryView, folder: Option<&FolderId>, translator: &Tran
     names.join(PATH_SEPARATOR)
 }
 
-/// As subpastas da pasta aberta (`ul.folder-list`); o clique e o Enter abrem.
-/// Cada linha aceita o item arrastado quando o `can_drop` deixa.
+/// Uma grade só (`ul.map-grid`): as subpastas primeiro, em cartões do tamanho
+/// dos mapas, depois os mapas na ordem da vista. Cada pasta aceita o item
+/// arrastado quando o `can_drop` deixa.
 #[component]
-pub(super) fn FolderRows(
+pub(super) fn LibraryGrid(
     folders: Vec<FolderSummary>,
+    tiles: Vec<MapTileModel>,
     view: LibraryView,
+    now: LocalNow,
     actions: LibraryActions,
 ) -> Element {
-    let translator = use_translator();
-    let drag = actions.drag.read();
-    rsx! {
-        section {
-            h2 { class: "library-section-title", {translator.tr("library-section-folders")} }
-            ul { class: "folder-list",
-                for folder in folders {
-                    FolderRow {
-                        key: "{folder.id.as_str()}",
-                        zone: DropZone::of(&drag, &view, Some(&folder.id)),
-                        dragging: drag.is_dragging(&LibraryItem::Folder(folder.id.clone())),
-                        folder,
-                        actions,
-                    }
-                }
-            }
-        }
-    }
-}
-
-#[component]
-fn FolderRow(
-    folder: FolderSummary,
-    zone: DropZone,
-    dragging: bool,
-    actions: LibraryActions,
-) -> Element {
-    let translator = use_translator();
-    let count = translator.tr_with(
-        "library-folder-maps",
-        &[("count", MessageArg::from(folder.map_count))],
-    );
-    let item = LibraryItem::Folder(folder.id.clone());
-    let renaming = actions.is_open(&LibraryOverlay::Rename(item.clone()));
-    let menu_open = actions.is_open(&LibraryOverlay::Menu(item.clone()));
-    let name = folder.name.as_str().to_owned();
-    let (key_item, menu_item, drag_item) = (item.clone(), item.clone(), item.clone());
-    let (renamed_item, kept_item) = (item.clone(), item.clone());
-    let target = Some(folder.id.clone());
-    let (over_target, leave_target, drop_target) = (target.clone(), target.clone(), target);
-    rsx! {
-        li {
-            id: item_dom_id(&item),
-            class: drop_class("folder-row", zone, dragging),
-            role: "link",
-            tabindex: "0",
-            draggable: (!renaming && !menu_open).to_string(),
-            onclick: move |_| {
-                if !renaming {
-                    actions.run(ItemCommand::Open, &item);
-                }
-            },
-            onkeydown: move |event: KeyboardEvent| actions.on_item_key(&key_item, &event),
-            oncontextmenu: move |event: MouseEvent| actions.on_context_menu(&menu_item, &event),
-            ondragstart: move |_| actions.drag_start(drag_item.clone()),
-            ondragend: move |_| actions.drag_end(),
-            ondragover: move |event: DragEvent| {
-                if zone.accepts {
-                    event.prevent_default();
-                    actions.drag_over(over_target.clone());
-                }
-            },
-            ondragleave: move |_| actions.drag_leave(leave_target.as_ref()),
-            ondrop: move |event: DragEvent| {
-                if zone.accepts {
-                    event.prevent_default();
-                    actions.drop_on(drop_target.clone());
-                }
-            },
-            Icon { name: IconName::Folder }
-            if renaming {
-                RenameField {
-                    subject: RenameSubject::Folder(folder.id.clone()),
-                    initial: name.clone(),
-                    on_rename: move |request| {
-                        actions.close_to(&renamed_item);
-                        actions.on.rename.call(request);
-                    },
-                    on_cancel: move |()| actions.close_to(&kept_item),
-                }
-            } else {
-                span { class: "folder-row__name", {name.clone()} }
-                span { class: "folder-row__count", {count} }
-            }
-            if menu_open {
-                ItemMenu { item: LibraryItem::Folder(folder.id.clone()), name, actions }
-            }
-        }
-    }
-}
-
-/// Os mapas em grade (`ul.map-grid`), na ordem da vista.
-#[component]
-pub(super) fn MapGrid(tiles: Vec<MapTileModel>, now: LocalNow, actions: LibraryActions) -> Element {
     let drag = actions.drag.read();
     rsx! {
         ul { class: "map-grid",
+            for folder in folders {
+                FolderTile {
+                    key: "folder-{folder.id.as_str()}",
+                    zone: DropZone::of(&drag, &view, Some(&folder.id)),
+                    dragging: drag.is_dragging(&LibraryItem::Folder(folder.id.clone())),
+                    folder,
+                    actions,
+                }
+            }
             for tile in tiles {
                 MapTile {
-                    key: "{tile.summary.id.as_str()}",
+                    key: "map-{tile.summary.id.as_str()}",
                     dragging: drag.is_dragging(&LibraryItem::Map(tile.summary.id.clone())),
                     tile,
                     now,
@@ -274,6 +192,111 @@ fn MapTileText(
     }
 }
 
+/// Um cartão de pasta: capa com o ícone grande, nome, "3 mapas · 1 pasta" e
+/// o "…". Duplo clique e Enter abrem a pasta, como o mapa ao lado; o item
+/// arrastado pode ser solto sobre ela.
+#[component]
+fn FolderTile(
+    folder: FolderSummary,
+    zone: DropZone,
+    dragging: bool,
+    actions: LibraryActions,
+) -> Element {
+    let item = LibraryItem::Folder(folder.id.clone());
+    let renaming = actions.is_open(&LibraryOverlay::Rename(item.clone()));
+    let menu_open = actions.is_open(&LibraryOverlay::Menu(item.clone()));
+    let name = folder.name.as_str().to_owned();
+    let (key_item, menu_item, drag_item) = (item.clone(), item.clone(), item.clone());
+    let (renamed_item, kept_item) = (item.clone(), item.clone());
+    let target = Some(folder.id.clone());
+    let (over_target, leave_target, drop_target) = (target.clone(), target.clone(), target);
+    rsx! {
+        li {
+            id: item_dom_id(&item),
+            class: format!("map-tile {}", drop_class("folder-tile", zone, dragging)),
+            tabindex: "0",
+            draggable: (!renaming && !menu_open).to_string(),
+            ondoubleclick: move |_| {
+                if !renaming {
+                    actions.run(ItemCommand::Open, &item);
+                }
+            },
+            onkeydown: move |event: KeyboardEvent| actions.on_item_key(&key_item, &event),
+            oncontextmenu: move |event: MouseEvent| actions.on_context_menu(&menu_item, &event),
+            ondragstart: move |_| actions.drag_start(drag_item.clone()),
+            ondragend: move |_| actions.drag_end(),
+            ondragover: move |event: DragEvent| {
+                if zone.accepts {
+                    event.prevent_default();
+                    actions.drag_over(over_target.clone());
+                }
+            },
+            ondragleave: move |_| actions.drag_leave(leave_target.as_ref()),
+            ondrop: move |event: DragEvent| {
+                if zone.accepts {
+                    event.prevent_default();
+                    actions.drop_on(drop_target.clone());
+                }
+            },
+            div { class: "folder-tile__cover", "aria-hidden": "true",
+                Icon { name: IconName::Folder }
+            }
+            if renaming {
+                RenameField {
+                    subject: RenameSubject::Folder(folder.id.clone()),
+                    initial: name.clone(),
+                    on_rename: move |request| {
+                        actions.close_to(&renamed_item);
+                        actions.on.rename.call(request);
+                    },
+                    on_cancel: move |()| actions.close_to(&kept_item),
+                }
+            } else {
+                FolderTileText { folder: folder.clone(), actions }
+            }
+            if menu_open {
+                ItemMenu { item: LibraryItem::Folder(folder.id.clone()), name, actions }
+            }
+        }
+    }
+}
+
+/// O texto do cartão de pasta e o "…" que abre o menu.
+#[component]
+fn FolderTileText(folder: FolderSummary, actions: LibraryActions) -> Element {
+    let translator = use_translator();
+    let name = folder.name.as_str().to_owned();
+    let contents = translator.tr_with(
+        "library-meta-folder",
+        &[
+            ("maps", MessageArg::from(folder.map_count)),
+            ("folders", MessageArg::from(folder.folder_count)),
+        ],
+    );
+    let actions_label = translator.tr_with(
+        "library-map-actions",
+        &[("name", MessageArg::from(name.as_str()))],
+    );
+    let menu = LibraryOverlay::Menu(LibraryItem::Folder(folder.id.clone()));
+    rsx! {
+        div { class: "map-tile__row",
+            div { class: "map-tile__text",
+                span { class: "map-tile__name", {name} }
+                span { class: "map-tile__meta", {contents} }
+            }
+            // O Enter no "…" é do menu: não sobe para abrir a pasta.
+            span { onkeydown: move |event: KeyboardEvent| event.stop_propagation(),
+                IconButton {
+                    icon: IconName::MoreHorizontal,
+                    aria_label: actions_label,
+                    size: IconButtonSize::Small,
+                    onclick: move |_| actions.open(menu.clone()),
+                }
+            }
+        }
+    }
+}
+
 /// As tags do mapa separadas por " · "; sem tag, nada.
 fn tag_line(summary: &MapSummary) -> Option<String> {
     let names: Vec<&str> = summary.tags.iter().map(|tag| tag.name.as_str()).collect();
@@ -317,16 +340,29 @@ mod tests {
     }
 
     #[test]
-    fn subfolders_show_in_rows_with_their_map_count() {
+    fn subfolders_are_tiles_with_their_contents() {
         let html = render_screen(ravenloft_view());
+        let castle = html
+            .split("class=\"map-tile folder-tile\"")
+            .skip(1)
+            .find(|tile| tile.contains("Castelo Ravenloft"))
+            .expect("the castle is a folder tile");
+        assert!(castle.contains("folder-tile__cover"), "{castle}");
+        assert!(castle.contains(">7 mapas<"), "{castle}");
         assert!(
-            html.contains("<span class=\"folder-row__name\">Castelo Ravenloft</span>"),
-            "{html}"
+            castle.contains("aria-label=\"Ações de Castelo Ravenloft\""),
+            "{castle}"
         );
-        assert!(
-            html.contains("<span class=\"folder-row__count\">7 mapas</span>"),
-            "{html}"
-        );
+    }
+
+    #[test]
+    fn folders_come_before_maps_in_one_grid() {
+        let html = render_screen(ravenloft_view());
+        assert_eq!(html.matches("class=\"map-grid\"").count(), 1, "{html}");
+        let last_folder = html.rfind("folder-tile__cover").expect("a folder tile");
+        let first_map = html.find("map-tile__thumb").expect("a map tile");
+        assert!(last_folder < first_map, "{html}");
+        assert!(!html.contains("library-section-title"), "{html}");
     }
 
     #[test]
@@ -349,7 +385,7 @@ mod tests {
             let span = format!("<span class=\"map-tile__path\">{path}</span>");
             assert!(html.contains(&span), "{path}: {html}");
         }
-        assert!(!html.contains("folder-list"), "{html}");
+        assert!(!html.contains("folder-tile"), "{html}");
     }
 
     #[test]

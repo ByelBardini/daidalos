@@ -1359,48 +1359,26 @@ kbd {
   font-size: 14px;
 }
 
-.library-section-title {
-  margin: 0 0 4px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--color-muted-foreground);
-}
-
-/* Subpastas e grade (routes/library/map_grid.rs) */
-.folder-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  column-gap: 24px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.folder-row {
+/* Pastas e mapas numa grade só (routes/library/map_grid.rs): a pasta é um
+   cartão do tamanho do mapa, com a capa no lugar da miniatura */
+.folder-tile__cover {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 44px;
-  border-bottom: 1px solid var(--color-divider);
-  color: var(--color-foreground);
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.folder-row .icon {
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
   color: var(--color-muted-foreground);
 }
 
-.folder-row__count {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--color-placeholder);
+.folder-tile__cover .icon {
+  width: 56px;
+  height: 56px;
+  stroke-width: 1.25;
 }
 
-.folder-row:hover .folder-row__name {
+.folder-tile:hover .folder-tile__cover {
+  border-color: var(--color-input);
   color: var(--color-primary);
 }
 
@@ -1535,13 +1513,14 @@ kbd {
   right: -8px;
 }
 
-.folder-row {
-  position: relative;
+/* Menu aberto pelo botão direito: colado ao cursor (routes/library/item_menu.rs) */
+.menu-at-cursor {
+  position: fixed;
+  z-index: 5;
 }
 
-.folder-row .menu {
-  top: calc(100% - 4px);
-  left: 26px;
+.menu-at-cursor .menu {
+  position: static;
 }
 
 /* O clique fora do menu fecha (routes/library/item_menu.rs) */
@@ -1552,31 +1531,21 @@ kbd {
   cursor: default;
 }
 
-.map-tile--renaming .text-input,
-.folder-row .form-field .text-input {
+.map-tile--renaming .text-input {
   height: 32px;
   padding: 0 8px;
   font-size: 14px;
 }
 
-.folder-row .form-field {
-  flex: 1;
-  gap: 2px;
-}
-
-.folder-row:has(.form-field) {
-  height: auto;
-  padding: 6px 0;
-}
-
 .map-tile--dragging,
-.folder-row--dragging {
+.folder-tile--dragging {
   opacity: var(--opacity-disabled);
 }
 
-.folder-row--drop {
+.folder-tile--drop .folder-tile__cover {
   outline: 1px dashed var(--color-primary);
   outline-offset: -1px;
+  color: var(--color-primary);
 }
 
 .side-item--drop {

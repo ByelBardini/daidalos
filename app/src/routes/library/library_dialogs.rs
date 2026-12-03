@@ -55,7 +55,10 @@ pub(super) fn LibraryDialogs(view: LibraryView, actions: LibraryActions) -> Elem
         LibraryOverlay::RenameTag(tag) | LibraryOverlay::DeleteTag(tag) => {
             tag_dialog(&view, &tag, &actions)
         }
-        LibraryOverlay::Closed | LibraryOverlay::Menu(_) | LibraryOverlay::Rename(_) => rsx! {},
+        LibraryOverlay::Closed
+        | LibraryOverlay::Menu(_)
+        | LibraryOverlay::AreaMenu
+        | LibraryOverlay::Rename(_) => rsx! {},
     }
 }
 

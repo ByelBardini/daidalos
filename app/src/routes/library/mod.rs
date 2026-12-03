@@ -4,6 +4,7 @@
 //! só pela [`LibraryView`]: os eventos sobem para quem monta a tela. O menu,
 //! o renomear no lugar, os diálogos e o arraste são estado local da tela.
 
+mod area_menu;
 mod drag_drop;
 mod item_menu;
 mod library_bar;
@@ -25,12 +26,13 @@ use daidalos_api::maps::MapSort;
 use daidalos_api::trash::TrashItem;
 use dioxus::prelude::*;
 
+use self::area_menu::{AreaMenu, area_creates, open_area_menu};
 use self::item_menu::{LibraryActions, LibraryOverlay, use_library_actions};
 use self::library_bar::LibraryBar;
 use self::library_dialogs::LibraryDialogs;
 pub use self::library_route::LibraryRoute;
 use self::library_states::{EmptyLibrary, LibraryLoading, LoadFailed, NoticeMessage, SearchEmpty};
-use self::map_grid::{FolderRows, MapGrid, map_tiles};
+use self::map_grid::{LibraryGrid, map_tiles};
 pub use self::map_thumbnail::{MapThumbnail, MapThumbnailProps, thumbnail_stroke_width};
 pub use self::move_dialog::MoveRequest;
 use self::new_item_dialog::NewItemKind;
@@ -141,6 +143,7 @@ pub fn LibraryScreen(
     let busy = view.load == LoadState::Loading;
     let local_now = LocalNow { at: now, offset };
     let actions = use_library_actions(&on);
+    let creates = area_creates(&view);
     rsx! {
         div { class: "library-frame",
             LibraryBar {
@@ -150,8 +153,14 @@ pub fn LibraryScreen(
                 on_sign_out: on.sign_out,
             }
             SidePanel { view: view.clone(), actions }
-            main { class: "library-main", "aria-busy": busy.then_some("true"),
+            main {
+                class: "library-main",
+                "aria-busy": busy.then_some("true"),
+                oncontextmenu: move |event: MouseEvent| open_area_menu(&actions, creates, &event),
                 LibraryArea { view: view.clone(), now: local_now, actions }
+                if actions.is_open(&LibraryOverlay::AreaMenu) {
+                    AreaMenu { actions }
+                }
             }
             LibraryDialogs { view, actions }
         }
@@ -233,15 +242,7 @@ fn PlaceContent(
     let tiles = map_tiles(&view, &translator, with_location);
     match &view.place {
         LibraryPlace::Folder(_) => rsx! {
-            if !folders.is_empty() {
-                FolderRows { folders, view: view.clone(), actions }
-            }
-            if !tiles.is_empty() {
-                section {
-                    h2 { class: "library-section-title", {translator.tr("library-section-maps")} }
-                    MapGrid { tiles, now, actions }
-                }
-            }
+            LibraryGrid { folders, tiles, view: view.clone(), now, actions }
         },
         LibraryPlace::Search(text) if tiles.is_empty() => rsx! {
             SearchEmpty { text: text.as_str().to_owned(), on_clear: move |()| on.search.call(String::new()) }
@@ -250,7 +251,7 @@ fn PlaceContent(
             p { class: "library-state__text", {translator.tr("library-tag-empty")} }
         },
         LibraryPlace::Search(_) | LibraryPlace::Tag(_) => rsx! {
-            MapGrid { tiles, now, actions }
+            LibraryGrid { folders: Vec::new(), tiles, view: view.clone(), now, actions }
         },
         // A lixeira não passa por aqui: a `ReadyArea` mostra a `TrashView`.
         LibraryPlace::Trash => rsx! {},

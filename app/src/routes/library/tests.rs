@@ -82,7 +82,7 @@ fn theme_has_the_library_screen_classes() {
         ".library-head__title",
         ".library-tools",
         ".sort-select",
-        ".folder-row__count",
+        ".folder-tile__cover",
         ".map-grid",
         ".map-tile__thumb",
         ".map-tile__tags",

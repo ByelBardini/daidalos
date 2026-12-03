@@ -4,6 +4,7 @@
 
 use daidalos_api::library::{FolderId, MapId, TagId};
 use dioxus::html::Modifiers;
+use dioxus::html::point_interaction::InteractionLocation;
 use dioxus::prelude::*;
 
 use super::LibraryEvents;
@@ -75,6 +76,28 @@ pub(super) fn item_key(key: &Key, modifiers: Modifiers) -> Option<ItemKey> {
     }
 }
 
+/// Onde o botão direito foi dado (coordenadas da janela): o menu abre ali.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct MenuPoint {
+    x: f64,
+    y: f64,
+}
+
+impl MenuPoint {
+    pub(super) fn of(event: &MouseEvent) -> Self {
+        let point = event.client_coordinates();
+        Self {
+            x: point.x,
+            y: point.y,
+        }
+    }
+
+    /// A posição fixa do menu, colado ao cursor.
+    fn style(self) -> String {
+        format!("left: {}px; top: {}px;", self.x, self.y)
+    }
+}
+
 /// O que está aberto sobre a biblioteca: um menu, um renomear no lugar ou um
 /// diálogo. Um de cada vez.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -82,6 +105,8 @@ pub(super) enum LibraryOverlay {
     #[default]
     Closed,
     Menu(LibraryItem),
+    /// O botão direito no espaço vazio: criar mapa ou pasta.
+    AreaMenu,
     Rename(LibraryItem),
     NewItem(NewItemKind),
     Move(LibraryItem),
@@ -117,15 +142,19 @@ pub(super) fn item_dom_id(item: &LibraryItem) -> String {
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct LibraryActions {
     pub(super) overlay: Signal<LibraryOverlay>,
+    /// Onde o menu aberto pelo botão direito fica; `None` = ancorado no item.
+    pub(super) menu_at: Signal<Option<MenuPoint>>,
     pub(super) drag: Signal<DragState>,
     pub(super) on: LibraryEvents,
 }
 
 pub(super) fn use_library_actions(on: &LibraryEvents) -> LibraryActions {
     let overlay = use_signal(LibraryOverlay::default);
+    let menu_at = use_signal(|| None);
     let drag = use_signal(DragState::default);
     LibraryActions {
         overlay,
+        menu_at,
         drag,
         on: *on,
     }
@@ -133,7 +162,14 @@ pub(super) fn use_library_actions(on: &LibraryEvents) -> LibraryActions {
 
 impl LibraryActions {
     pub(super) fn open(mut self, overlay: LibraryOverlay) {
+        self.menu_at.set(None);
         self.overlay.set(overlay);
+    }
+
+    /// Abre um menu colado ao cursor.
+    pub(super) fn open_at(mut self, overlay: LibraryOverlay, point: MenuPoint) {
+        self.overlay.set(overlay);
+        self.menu_at.set(Some(point));
     }
 
     pub(super) fn close(mut self) {
@@ -191,15 +227,49 @@ impl LibraryActions {
         event.stop_propagation();
     }
 
-    /// O botão direito no item abre o menu dele.
+    /// O botão direito no item abre o menu dele onde o cursor está; não sobe
+    /// para a área (que abriria o menu de criar).
     pub(super) fn on_context_menu(self, item: &LibraryItem, event: &MouseEvent) {
         event.prevent_default();
-        self.open(LibraryOverlay::Menu(item.clone()));
+        event.stop_propagation();
+        self.open_at(LibraryOverlay::Menu(item.clone()), MenuPoint::of(event));
     }
 }
 
-/// O menu do item, ancorado nele. O clique fora fecha; nada dentro sobe para
-/// o item (o clique não abre a pasta, o Del não apaga).
+/// Um menu da biblioteca com o fundo que fecha no clique fora: colado ao
+/// cursor quando veio do botão direito, senão na posição que o CSS dá a quem
+/// o abriu. Nada dentro sobe para o item (o clique não abre a pasta, o Del
+/// não apaga).
+#[component]
+pub(super) fn MenuLayer(
+    label: String,
+    items: Vec<ActionMenuItem>,
+    actions: LibraryActions,
+    on_close: EventHandler<()>,
+) -> Element {
+    let at = *actions.menu_at.read();
+    rsx! {
+        div {
+            onclick: move |event: MouseEvent| event.stop_propagation(),
+            ondoubleclick: move |event: MouseEvent| event.stop_propagation(),
+            oncontextmenu: move |event: MouseEvent| {
+                event.prevent_default();
+                event.stop_propagation();
+            },
+            onkeydown: move |event: KeyboardEvent| event.stop_propagation(),
+            div { class: "menu-dismiss", onclick: move |_| actions.close() }
+            if let Some(point) = at {
+                div { class: "menu-at-cursor", style: point.style(),
+                    ActionMenu { label, items, on_close }
+                }
+            } else {
+                ActionMenu { label, items, on_close }
+            }
+        }
+    }
+}
+
+/// O menu do item. O clique fora fecha.
 #[component]
 pub(super) fn ItemMenu(item: LibraryItem, name: String, actions: LibraryActions) -> Element {
     let translator = use_translator();
@@ -220,17 +290,7 @@ pub(super) fn ItemMenu(item: LibraryItem, name: String, actions: LibraryActions)
         &[("name", MessageArg::from(name.as_str()))],
     );
     rsx! {
-        div {
-            onclick: move |event: MouseEvent| event.stop_propagation(),
-            ondoubleclick: move |event: MouseEvent| event.stop_propagation(),
-            oncontextmenu: move |event: MouseEvent| {
-                event.prevent_default();
-                event.stop_propagation();
-            },
-            onkeydown: move |event: KeyboardEvent| event.stop_propagation(),
-            div { class: "menu-dismiss", onclick: move |_| actions.close() }
-            ActionMenu { label, items, on_close: move |()| actions.close_to(&item) }
-        }
+        MenuLayer { label, items, actions, on_close: move |()| actions.close_to(&item) }
     }
 }
 
@@ -239,7 +299,7 @@ mod tests {
     use daidalos_api::library::MapId;
 
     use super::*;
-    use crate::routes::library::fixtures::dom_events::{mount, press_with, rerender};
+    use crate::routes::library::fixtures::dom_events::{mount, mouse, press_with, rerender};
     use crate::routes::library::fixtures::{EventLog, folder, ravenloft_view, screen_dom};
     use crate::state::LibraryView;
 
@@ -340,6 +400,21 @@ mod tests {
             menu.contains("<kbd>F2</kbd>") && menu.contains("<kbd>Del</kbd>"),
             "{menu}"
         );
+    }
+
+    #[test]
+    fn right_click_on_a_map_opens_its_menu_at_the_cursor_not_the_area_menu() {
+        let mut dom = screen_dom(castle_view(), &EventLog::default());
+        let listeners = mount(&mut dom);
+        mouse(&dom, "contextmenu", listeners.with_attr("id", CRYPT_TILE));
+        rerender(&mut dom);
+        let html = dioxus_ssr::render(&dom);
+        let menu = html
+            .split("class=\"menu-at-cursor\" style=\"left: 0px; top: 0px;\"")
+            .nth(1)
+            .expect("the item menu sits at the cursor");
+        assert!(menu.contains("Duplicar como modelo"), "{menu}");
+        assert!(!html.contains("Criar na biblioteca"), "{html}");
     }
 
     #[test]
