@@ -357,12 +357,12 @@ mod tests {
 
     #[test]
     fn viewport_draws_the_scene_under_the_grid() {
-        let props = ViewportProps {
-            camera: camera_at(0.0, 0.0, 70.0),
-            size: screen_956_by_718(),
-            grid: GridSettings::default(),
-            scene: Some(Rc::new(StressScene::generate(7))),
-        };
+        let props = ViewportProps::builder()
+            .camera(camera_at(0.0, 0.0, 70.0))
+            .size(screen_956_by_718())
+            .grid(GridSettings::default())
+            .scene(Some(Rc::new(StressScene::generate(7))))
+            .build();
         let mut dom = VirtualDom::new_with_props(Viewport, props);
         dom.rebuild_in_place();
         let html = dioxus_ssr::render(&dom);

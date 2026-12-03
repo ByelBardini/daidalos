@@ -22,16 +22,19 @@ impl PrimaryButtonKind {
     }
 }
 
-const fn primary_button_class(inline: bool) -> &'static str {
-    if inline {
-        "primary-button primary-button--inline"
-    } else {
-        "primary-button"
+const fn primary_button_class(inline: bool, destructive: bool) -> &'static str {
+    match (inline, destructive) {
+        (true, true) => "primary-button primary-button--inline primary-button--destructive",
+        (true, false) => "primary-button primary-button--inline",
+        (false, true) => "primary-button primary-button--destructive",
+        (false, false) => "primary-button",
     }
 }
 
 /// Botão principal (`button.primary-button`). Largura toda por padrão;
 /// `inline` o encolhe ao texto. Com `busy`, desabilitado e com `busy_label`.
+/// `destructive` só no diálogo que confirma o que não tem volta (o diálogo é a
+/// tela, então segue sendo o único principal).
 ///
 /// # Examples
 ///
@@ -53,6 +56,7 @@ pub fn PrimaryButton(
     #[props(default)] busy: bool,
     #[props(default)] kind: PrimaryButtonKind,
     #[props(default)] inline: bool,
+    #[props(default)] destructive: bool,
     #[props(default)] onclick: Option<EventHandler<MouseEvent>>,
 ) -> Element {
     let text = match (busy, busy_label) {
@@ -61,7 +65,7 @@ pub fn PrimaryButton(
     };
     rsx! {
         button {
-            class: primary_button_class(inline),
+            class: primary_button_class(inline, destructive),
             r#type: kind.html_type(),
             disabled: busy,
             onclick: move |event| {
@@ -92,6 +96,10 @@ mod tests {
         rsx! { PrimaryButton { label: "Entrar", busy_label: "Entrando…".to_owned(), busy: true } }
     }
 
+    fn purge_for_good() -> Element {
+        rsx! { PrimaryButton { label: "Apagar de vez", kind: PrimaryButtonKind::Button, inline: true, destructive: true } }
+    }
+
     fn retry_now() -> Element {
         rsx! { PrimaryButton { label: "Tentar agora", kind: PrimaryButtonKind::Button, inline: true } }
     }
@@ -117,6 +125,17 @@ mod tests {
         assert!(html.contains("type=\"button\""), "{html}");
         assert!(
             html.contains("class=\"primary-button primary-button--inline\""),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn destructive_button_gets_the_destructive_class() {
+        let html = render(purge_for_good);
+        assert!(
+            html.contains(
+                "class=\"primary-button primary-button--inline primary-button--destructive\""
+            ),
             "{html}"
         );
     }

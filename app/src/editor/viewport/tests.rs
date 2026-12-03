@@ -17,12 +17,12 @@ fn vertical_and_horizontal(path: &str) -> (usize, usize) {
 }
 
 fn render_viewport(camera: Camera, grid: GridSettings) -> String {
-    let props = ViewportProps {
-        camera,
-        size: screen_956_by_718(),
-        grid,
-        scene: None,
-    };
+    // Pelo builder: o `background` fica no padrão da prop.
+    let props = ViewportProps::builder()
+        .camera(camera)
+        .size(screen_956_by_718())
+        .grid(grid)
+        .build();
     let mut dom = VirtualDom::new_with_props(Viewport, props);
     dom.rebuild_in_place();
     dioxus_ssr::render(&dom)
@@ -126,6 +126,23 @@ fn renders_the_parchment_background() {
     let html = render_viewport(camera_at(0.0, 0.0, 70.0), GridSettings::default());
     assert!(
         html.contains("<rect width=\"100%\" height=\"100%\" fill=\"#d9cfb8\""),
+        "{html}"
+    );
+}
+
+#[test]
+fn renders_the_background_it_is_given() {
+    let props = ViewportProps::builder()
+        .camera(camera_at(0.0, 0.0, 70.0))
+        .size(screen_956_by_718())
+        .grid(GridSettings::default())
+        .background(daidalos_core::document::Color::rgb(0x4a, 0x55, 0x60))
+        .build();
+    let mut dom = VirtualDom::new_with_props(Viewport, props);
+    dom.rebuild_in_place();
+    let html = dioxus_ssr::render(&dom);
+    assert!(
+        html.contains("<rect width=\"100%\" height=\"100%\" fill=\"#4a5560\""),
         "{html}"
     );
 }

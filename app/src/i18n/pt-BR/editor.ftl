@@ -11,6 +11,19 @@ editor-untitled-map = Mapa sem nome
 editor-undo = Desfazer (Ctrl+Z)
 editor-redo = Refazer (Ctrl+Y)
 editor-sign-out = Sair da conta { $username }
+editor-crumb-opening = Abrindo…
+editor-crumb-not-found = Mapa não encontrado
+editor-crumb-unavailable = Mapa indisponível
+
+## Abrir o mapa (/maps/:id)
+
+editor-map-opening = Abrindo o mapa…
+editor-map-not-found-title = Este mapa não está mais aqui
+editor-map-not-found-text = Ele foi apagado ou movido para a lixeira.
+editor-back-to-library = Voltar à biblioteca
+editor-map-offline = Sem conexão com o servidor. Confira sua internet e tente de novo.
+editor-map-unexpected = Algo deu errado do nosso lado. Tente de novo em instantes.
+editor-map-retry = Tentar de novo
 
 ## Barra de ferramentas: nome, dica do rodapé e o rótulo acessível com o atalho
 
