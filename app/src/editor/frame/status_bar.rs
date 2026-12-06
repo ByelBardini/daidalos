@@ -1,18 +1,25 @@
-//! Rodapé da moldura: a célula sob o cursor, o zoom, o estado do snap e,
-//! na cena de carga, o fps à esquerda; a dica da ferramenta ativa à direita.
+//! Rodapé da moldura: a célula sob o cursor, os botões de zoom e
+//! enquadramento, o interruptor do snap e, na cena de carga, o fps à
+//! esquerda; a dica da ferramenta ativa à direita.
 
 use daidalos_core::geometry::CellCoord;
 use dioxus::prelude::*;
 
+use crate::components::{IconButton, IconName};
 use crate::editor::fps_meter::FrameRateReadout;
+use crate::editor::navigation_keys::NavigationAction;
 use crate::editor::tool::EditorTool;
 use crate::i18n::{Translator, use_translator};
 
 /// Rodapé com a célula sob o cursor (`cursor`, vazio com o cursor fora do
-/// viewport), o zoom em porcentagem e a dica de `tool` ("Clique ponto a
-/// ponto; duplo clique encerra a parede" para a Parede). Com `frame_rate`
-/// diferente de [`FrameRateReadout::Off`] (a cena de carga), mostra o fps
-/// ("58 fps · 17,2 ms") depois do snap e troca a dica pela da cena de carga.
+/// viewport); os botões Afastar, o zoom em porcentagem, Aproximar,
+/// Enquadrar tudo e Ir para a origem, que pedem a [`NavigationAction`] a
+/// `on_navigate`; o interruptor do snap (`snap_on`, que `on_toggle_snap`
+/// troca); e a dica de `tool` ("Arraste para mover a vista" para a Mão). Com
+/// `frame_rate` diferente de [`FrameRateReadout::Off`] (a cena de carga),
+/// mostra o fps ("58 fps · 17,2 ms") depois do snap e troca a dica pela da
+/// cena de carga. Com `hint` (a camada ativa recusa desenho), esse texto
+/// toma o lugar da dica da ferramenta.
 ///
 /// # Examples
 ///
@@ -31,7 +38,7 @@ use crate::i18n::{Translator, use_translator};
 /// # dom.rebuild_in_place();
 /// # let html = dioxus_ssr::render(&dom);
 /// # assert!(html.contains("x 3 · y −1"), "{html}");
-/// # assert!(html.contains("snap ligado"), "{html}");
+/// # assert!(html.contains("Snap ligado"), "{html}");
 /// ```
 #[component]
 pub fn StatusBar(
@@ -39,23 +46,82 @@ pub fn StatusBar(
     cursor: Option<CellCoord>,
     #[props(default = 100.0)] zoom_percent: f32,
     #[props(default)] frame_rate: FrameRateReadout,
+    #[props(default = true)] snap_on: bool,
+    #[props(default)] on_navigate: Option<EventHandler<NavigationAction>>,
+    #[props(default)] on_toggle_snap: Option<EventHandler<()>>,
+    #[props(default)] hint: Option<String>,
 ) -> Element {
     let translator = use_translator();
     let cell = cursor.map(|cell| cell_text(&translator, cell));
     let fps = frame_rate_text(&translator, frame_rate);
-    let hint = match frame_rate {
+    let hint_key = match frame_rate {
         FrameRateReadout::Off => tool.hint_key(),
         _ => "editor-stress-scene-hint",
     };
+    let hint = hint.unwrap_or_else(|| translator.tr(hint_key));
     rsx! {
         footer { class: "status-bar",
             span { class: "status-bar__cell", {cell} }
-            span { {zoom_text(&translator, zoom_percent)} }
-            span { {translator.tr("editor-snap-on")} }
+            ZoomControls { zoom_percent, on_navigate }
+            SnapSwitch { snap_on, on_toggle_snap }
             if let Some(fps) = fps {
                 span { class: "status-bar__fps", {fps} }
             }
-            span { class: "status-bar__hint", {translator.tr(hint)} }
+            span { class: "status-bar__hint", {hint} }
+        }
+    }
+}
+
+/// −, o zoom, +, Enquadrar tudo e Ir para a origem.
+#[component]
+fn ZoomControls(zoom_percent: f32, on_navigate: Option<EventHandler<NavigationAction>>) -> Element {
+    let translator = use_translator();
+    let button = |icon: IconName, label_key: &str, action: NavigationAction| {
+        rsx! {
+            IconButton {
+                icon,
+                aria_label: translator.tr(label_key),
+                onclick: move |_| {
+                    if let Some(navigate) = on_navigate {
+                        navigate.call(action);
+                    }
+                },
+            }
+        }
+    };
+    rsx! {
+        span { class: "status-bar__zoom",
+            {button(IconName::Minus, "editor-zoom-out", NavigationAction::ZoomOut)}
+            span { class: "status-bar__zoom-value", {zoom_text(&translator, zoom_percent)} }
+            {button(IconName::Plus, "editor-zoom-in", NavigationAction::ZoomIn)}
+            {button(IconName::Fit, "editor-fit-all", NavigationAction::FitAll)}
+            {button(IconName::Origin, "editor-go-to-origin", NavigationAction::GoToOrigin)}
+        }
+    }
+}
+
+/// O interruptor do snap: botão com `aria-pressed`, o indicador e "snap".
+#[component]
+fn SnapSwitch(snap_on: bool, on_toggle_snap: Option<EventHandler<()>>) -> Element {
+    let translator = use_translator();
+    let label_key = if snap_on {
+        "editor-snap-on"
+    } else {
+        "editor-snap-off"
+    };
+    rsx! {
+        button {
+            class: "status-bar__snap",
+            r#type: "button",
+            aria_pressed: snap_on.to_string(),
+            aria_label: translator.tr(label_key),
+            onclick: move |_| {
+                if let Some(toggle) = on_toggle_snap {
+                    toggle.call(());
+                }
+            },
+            span { class: "switch-indicator", aria_hidden: "true", "data-on": snap_on.to_string() }
+            {translator.tr("editor-snap")}
         }
     }
 }
@@ -104,6 +170,10 @@ mod tests {
             cursor,
             zoom_percent,
             frame_rate: FrameRateReadout::Off,
+            snap_on: true,
+            on_navigate: None,
+            on_toggle_snap: None,
+            hint: None,
         })
     }
 
@@ -113,6 +183,10 @@ mod tests {
             cursor: Some(CellCoord::new(41, 28)),
             zoom_percent: 25.0,
             frame_rate,
+            snap_on: true,
+            on_navigate: None,
+            on_toggle_snap: None,
+            hint: None,
         })
     }
 
@@ -124,12 +198,10 @@ mod tests {
     }
 
     #[test]
-    fn shows_the_hint_of_the_wall_tool() {
-        let html = render_footer(EditorTool::Wall);
+    fn shows_the_hint_of_the_hand_tool() {
+        let html = render_footer(EditorTool::Hand);
         assert!(
-            html.contains(
-                "<span class=\"status-bar__hint\">Clique ponto a ponto; duplo clique encerra a parede</span>"
-            ),
+            html.contains("<span class=\"status-bar__hint\">Arraste para mover a vista</span>"),
             "{html}"
         );
     }
@@ -138,17 +210,40 @@ mod tests {
     fn hint_follows_the_active_tool() {
         let html = render_footer(EditorTool::Select);
         assert!(
-            html.contains("Clique para selecionar; arraste para selecionar em caixa"),
+            html.contains("Clique numa forma para selecionar · arraste para selecionar em caixa"),
             "{html}"
         );
-        assert!(!html.contains("duplo clique"), "{html}");
+        assert!(!html.contains("mover a vista"), "{html}");
+    }
+
+    #[test]
+    fn blocked_layer_text_replaces_the_tool_hint() {
+        let html = render_props(StatusBarProps {
+            tool: EditorTool::Rectangle,
+            cursor: None,
+            zoom_percent: 100.0,
+            frame_rate: FrameRateReadout::Off,
+            snap_on: true,
+            on_navigate: None,
+            on_toggle_snap: None,
+            hint: Some("Crie uma camada para desenhar.".to_owned()),
+        });
+        assert!(
+            html.contains("<span class=\"status-bar__hint\">Crie uma camada para desenhar.</span>"),
+            "{html}"
+        );
+        assert!(!html.contains("traçar o retângulo"), "{html}");
     }
 
     #[test]
     fn shows_the_cell_under_the_cursor_and_the_zoom() {
         let html = render_footer_at(EditorTool::Select, Some(CellCoord::new(-4, 7)), 140.0);
         assert!(
-            html.contains("<span class=\"status-bar__cell\">x −4 · y 7</span><span>140 %</span>"),
+            html.contains("<span class=\"status-bar__cell\">x −4 · y 7</span>"),
+            "{html}"
+        );
+        assert!(
+            html.contains("<span class=\"status-bar__zoom-value\">140 %</span>"),
             "{html}"
         );
     }
@@ -156,7 +251,10 @@ mod tests {
     #[test]
     fn zoom_is_shown_as_a_whole_percent() {
         let html = render_footer_at(EditorTool::Select, None, 142.857);
-        assert!(html.contains("<span>143 %</span>"), "{html}");
+        assert!(
+            html.contains("<span class=\"status-bar__zoom-value\">143 %</span>"),
+            "{html}"
+        );
     }
 
     #[test]
@@ -173,8 +271,8 @@ mod tests {
     fn cell_and_zoom_come_before_the_snap_state() {
         let html = render_footer_at(EditorTool::Select, Some(CellCoord::new(0, 0)), 100.0);
         let at = |text: &str| html.find(text).expect("the footer shows every part");
-        assert!(at("x 0 · y 0") < at("snap ligado"), "{html}");
-        assert!(at("100 %") < at("snap ligado"), "{html}");
+        assert!(at("x 0 · y 0") < at("status-bar__snap"), "{html}");
+        assert!(at("100 %") < at("status-bar__snap"), "{html}");
     }
 
     fn measured_58_fps() -> FrameRateReadout {
@@ -198,7 +296,7 @@ mod tests {
     fn fps_comes_after_the_snap_state_and_before_the_hint() {
         let html = render_with_rate(measured_58_fps());
         let at = |text: &str| html.find(text).expect("the footer shows every part");
-        assert!(at("snap ligado") < at("58 fps"), "{html}");
+        assert!(at("status-bar__snap") < at("58 fps"), "{html}");
         assert!(at("58 fps") < at("status-bar__hint"), "{html}");
     }
 
@@ -218,7 +316,7 @@ mod tests {
             html.contains("Cena de carga: arraste com o botão do meio e use a roda para medir"),
             "{html}"
         );
-        assert!(!html.contains("Clique para selecionar"), "{html}");
+        assert!(!html.contains("Clique numa forma"), "{html}");
     }
 
     #[test]
@@ -226,5 +324,60 @@ mod tests {
         let html = render_footer(EditorTool::Select);
         assert!(!html.contains("fps"), "{html}");
         assert!(!html.contains("status-bar__fps"), "{html}");
+    }
+
+    fn render_snap(snap_on: bool) -> String {
+        render_props(StatusBarProps {
+            tool: EditorTool::Select,
+            cursor: None,
+            zoom_percent: 100.0,
+            frame_rate: FrameRateReadout::Off,
+            snap_on,
+            on_navigate: None,
+            on_toggle_snap: None,
+            hint: None,
+        })
+    }
+
+    #[test]
+    fn snap_off_is_an_unpressed_switch() {
+        let html = render_snap(false);
+        assert!(html.contains("aria-pressed=\"false\""), "{html}");
+        assert!(html.contains("aria-label=\"Snap desligado\""), "{html}");
+        assert!(html.contains("data-on=\"false\""), "{html}");
+    }
+
+    #[test]
+    fn snap_on_is_a_pressed_switch() {
+        let html = render_snap(true);
+        assert!(html.contains("aria-pressed=\"true\""), "{html}");
+        assert!(html.contains("aria-label=\"Snap ligado\""), "{html}");
+        assert!(html.contains(">snap</button>"), "{html}");
+    }
+
+    #[test]
+    fn footer_has_the_four_navigation_buttons_in_order() {
+        let html = render_footer(EditorTool::Select);
+        let labels = [
+            "Afastar (Ctrl+−)",
+            "Aproximar (Ctrl+=)",
+            "Enquadrar tudo (Shift+1)",
+            "Ir para a origem (Shift+0)",
+        ];
+        let at = |label: &str| {
+            html.find(&format!("aria-label=\"{label}\""))
+                .expect("the footer has every navigation button")
+        };
+        assert!(at(labels[0]) < at(labels[1]), "{html}");
+        assert!(at(labels[1]) < at(labels[2]), "{html}");
+        assert!(at(labels[2]) < at(labels[3]), "{html}");
+    }
+
+    #[test]
+    fn zoom_value_sits_between_minus_and_plus() {
+        let html = render_footer(EditorTool::Select);
+        let at = |text: &str| html.find(text).expect("the footer shows every part");
+        assert!(at("Afastar") < at("status-bar__zoom-value"), "{html}");
+        assert!(at("status-bar__zoom-value") < at("Aproximar"), "{html}");
     }
 }

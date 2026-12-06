@@ -1,13 +1,16 @@
 //! O viewport do editor em SVG: o fundo do mapa, o grid só nas células
-//! visíveis (um `<path>` só), a cena de carga (quando ligada, com o mesmo
-//! culling) e a cruz de origem. Toda posição de tela sai da [`Camera`]; aqui
+//! visíveis (um `<path>` só), as camadas do documento e a cena de carga
+//! (quando ligada), com o mesmo culling, a cruz de origem e, por cima, a
+//! seleção e a prévia do traço. Toda posição de tela sai da [`Camera`]; aqui
 //! só se escreve o caminho.
 
 use std::fmt::Write as _;
 use std::iter::successors;
 use std::rc::Rc;
 
-use daidalos_core::document::{Color, GridLineStyle, GridSettings, MAP_BACKGROUND_DEFAULT};
+use daidalos_core::document::{
+    Color, GridLineStyle, GridSettings, MAP_BACKGROUND_DEFAULT, MapDocument,
+};
 use daidalos_core::geometry::{CellCoord, WorldPoint};
 use dioxus::html::geometry::WheelDelta;
 use dioxus::prelude::*;
@@ -15,8 +18,17 @@ use dioxus::prelude::*;
 use crate::editor::camera::{Camera, CameraError, ScreenPoint, ViewportSize};
 use crate::editor::stress_scene::StressScene;
 
+mod draft_overlay;
+mod selection_overlay;
+mod shape_layer;
 mod stress_layer;
 
+use draft_overlay::DraftOverlay;
+pub use draft_overlay::{DraftShape, DraftView};
+use selection_overlay::SelectionOverlay;
+pub use selection_overlay::SelectionView;
+use shape_layer::MapLayers;
+pub use shape_layer::{LayerSvg, ScreenShape, ShapeSvg, SvgStroke, layer_shapes};
 use stress_layer::StressLayer;
 pub use stress_layer::{ObjectRect, visible_objects, wall_path, wall_stroke_width};
 
@@ -267,8 +279,10 @@ pub fn grid_dash_array(style: GridLineStyle, stroke_width: f32) -> Option<String
 }
 
 /// O mapa no viewport: fundo (o do documento; sem ele, o pergaminho), cena de
-/// carga (só com `scene`), grid das células visíveis e cruz de origem. Erro da
-/// câmera (coordenada fora do mundo) desenha só o fundo.
+/// carga (só com `scene`), as camadas visíveis de `document` (um
+/// `g.map-layer` por camada, com a opacidade dela), grid das células visíveis
+/// por cima, cruz de origem, com `selection` a caixa da seleção e as alças e,
+/// com `draft`, a prévia do traço por cima de tudo. Erro da câmera (coordenada fora do mundo) desenha só o fundo.
 ///
 /// # Examples
 ///
@@ -295,6 +309,9 @@ pub fn Viewport(
     grid: GridSettings,
     #[props(default = MAP_BACKGROUND_DEFAULT)] background: Color,
     #[props(default)] scene: Option<Rc<StressScene>>,
+    #[props(default)] document: Option<Rc<MapDocument>>,
+    #[props(default)] selection: Option<SelectionView>,
+    #[props(default)] draft: Option<DraftView>,
 ) -> Element {
     let lines = grid_path(camera, size, grid).unwrap_or_else(|error| {
         tracing::warn!(%error, "grid outside the representable world");
@@ -312,6 +329,9 @@ pub fn Viewport(
             if let Some(scene) = scene {
                 StressLayer { camera, size, scene }
             }
+            if let Some(document) = document {
+                MapLayers { camera, size, document }
+            }
             path {
                 class: "viewport-grid",
                 d: lines,
@@ -322,6 +342,12 @@ pub fn Viewport(
                 stroke_dasharray: grid_dash_array(grid.style, stroke_width),
             }
             path { class: "origin-cross", d: cross }
+            if let Some(selection) = selection {
+                SelectionOverlay { camera, selection }
+            }
+            if let Some(draft) = draft {
+                DraftOverlay { camera, draft }
+            }
         }
     }
 }

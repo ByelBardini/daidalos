@@ -174,6 +174,7 @@ fn failure_id(failure: LibraryFailure) -> &'static str {
         LibraryFailure::FolderTooDeep => "folder-too-deep",
         LibraryFailure::Unauthenticated
         | LibraryFailure::VersionConflict
+        | LibraryFailure::DocumentTooLarge
         | LibraryFailure::Unexpected => "unexpected",
     }
 }

@@ -1,9 +1,12 @@
 use daidalos_api::library::MapId;
-use daidalos_api::maps::{MapListQuery, MapScope, MapSort, SearchText};
+use daidalos_api::maps::{MapListQuery, MapScope, MapSort, SaveMapDocumentRequest, SearchText};
 use daidalos_api::trash::{RestoredTo, TrashKind};
+use daidalos_core::document::{DocumentName, MapDocument};
 
 use super::*;
 use crate::test_support::{CannedHttpServer, closed_server_url};
+
+const SAVED_SUMMARY_BODY: &str = r##"{"id":"m1","name":"Cripta do Rei Afogado","folder_id":null,"doc_version":4,"created_at":1000,"updated_at":3000,"tags":[],"preview":{"background":"#d9cfb8","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true}}}"##;
 
 const MAP_LIST_BODY: &str = r##"{"maps":[{"id":"m1","name":"Cripta do Rei Afogado","folder_id":null,"doc_version":1,"created_at":1000,"updated_at":2000,"tags":[],"preview":{"background":"#d9cfb8","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true}}}]}"##;
 
@@ -151,12 +154,90 @@ async fn restore_posts_to_the_kind_route_and_reads_where_it_went() {
     );
 }
 
+fn save_cripta_at_version_3() -> SaveMapDocumentRequest {
+    let name = DocumentName::new("Cripta do Rei Afogado").unwrap();
+    SaveMapDocumentRequest::new(3, MapDocument::new(name))
+}
+
+async fn save_failure(status_line: &str, body: &str) -> LibraryFailure {
+    let server = CannedHttpServer::answering(status_line, body).await;
+    let request = save_cripta_at_version_3();
+    let id = MapId::new("m1");
+    let answer = repository_for(&server)
+        .save_map_document(&token(), &id, &request)
+        .await;
+    answer.unwrap_err()
+}
+
+#[tokio::test]
+async fn save_map_document_puts_the_version_and_the_document() {
+    let server = CannedHttpServer::answering("200 OK", SAVED_SUMMARY_BODY).await;
+    let request = save_cripta_at_version_3();
+    let id = MapId::new("m1");
+    let summary = repository_for(&server)
+        .save_map_document(&token(), &id, &request)
+        .await
+        .unwrap();
+    assert_eq!(summary.doc_version, 4);
+    let received = server.received_request().await;
+    let lower = received.to_ascii_lowercase();
+    assert!(lower.starts_with("put /maps/m1/document "), "{received}");
+    assert!(
+        lower.contains("authorization: bearer tok123\r\n"),
+        "{received}"
+    );
+    assert!(
+        received.contains(r#"{"doc_version":3,"document":{"#),
+        "{received}"
+    );
+    assert!(received.contains("Cripta do Rei Afogado"), "{received}");
+}
+
+#[tokio::test]
+async fn save_with_a_stale_version_is_version_conflict() {
+    let body = r#"{"code":"DOC_VERSION_CONFLICT"}"#;
+    let failure = save_failure("409 Conflict", body).await;
+    assert_eq!(failure, LibraryFailure::VersionConflict);
+}
+
+#[tokio::test]
+async fn save_of_a_map_not_found_is_not_found() {
+    let failure = save_failure("404 Not Found", r#"{"code":"NOT_FOUND"}"#).await;
+    assert_eq!(failure, LibraryFailure::NotFound);
+}
+
+#[tokio::test]
+async fn save_of_a_document_too_large_is_document_too_large() {
+    let body = r#"{"code":"DOCUMENT_TOO_LARGE"}"#;
+    let failure = save_failure("413 Payload Too Large", body).await;
+    assert_eq!(failure, LibraryFailure::DocumentTooLarge);
+}
+
+#[tokio::test]
+async fn save_without_a_valid_token_is_unauthenticated() {
+    let failure = save_failure("401 Unauthorized", "{}").await;
+    assert_eq!(failure, LibraryFailure::Unauthenticated);
+}
+
+#[tokio::test]
+async fn save_to_a_closed_port_is_offline() {
+    let repository = RemoteLibraryRepository::new(closed_server_url()).unwrap();
+    let request = save_cripta_at_version_3();
+    let id = MapId::new("m1");
+    let answer = repository.save_map_document(&token(), &id, &request).await;
+    assert_eq!(answer.unwrap_err(), LibraryFailure::Offline);
+}
+
 #[test]
-fn only_the_four_screen_codes_have_their_own_failure() {
+fn only_the_screen_codes_have_their_own_failure() {
     assert_eq!(failure_for_code(LibraryErrorCode::NotFound), None);
     assert_eq!(failure_for_code(LibraryErrorCode::TooManyTags), None);
     assert_eq!(
         failure_for_code(LibraryErrorCode::FolderIntoItself),
         Some(LibraryFailure::FolderIntoItself)
+    );
+    assert_eq!(
+        failure_for_code(LibraryErrorCode::DocumentTooLarge),
+        Some(LibraryFailure::DocumentTooLarge)
     );
 }

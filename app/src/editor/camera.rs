@@ -484,5 +484,7 @@ impl Camera {
     }
 }
 
+mod framing;
+
 #[cfg(test)]
 mod tests;

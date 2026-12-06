@@ -1,0 +1,213 @@
+//! A seleção no viewport: o gesto da ferramenta Selecionar em curso, o
+//! cursor parado sobre a seleção, a prévia de mover/redimensionar (o
+//! documento com a geometria nova) e as teclas da seleção.
+
+use std::rc::Rc;
+
+use daidalos_core::commands::EditCommand;
+use daidalos_core::document::{LayerId, MapDocument, ShapeId};
+use daidalos_core::geometry::{ShapeGeometry, WorldRect};
+use dioxus::prelude::*;
+
+use super::DrawPointer;
+use crate::editor::map_editing::MapEditing;
+use crate::editor::selection_gesture::{
+    LayerSelection, SelectionCursor, SelectionGesture, SelectionKey, SelectionRelease,
+    remove_selected,
+};
+use crate::editor::viewport::SelectionView;
+
+/// Del/Backspace apagam a seleção (só com a camada aceitando edição,
+/// `editable`) e Esc a limpa. Sem seleção a tecla não é da seleção (`false`).
+pub(in crate::routes::editor) fn apply_selection_key(
+    mut editing: Signal<Option<MapEditing>>,
+    key: SelectionKey,
+    editable: bool,
+) -> bool {
+    let mut guard = editing.write();
+    let Some(state) = guard.as_mut().filter(|state| !state.selection().is_empty()) else {
+        return false;
+    };
+    match key {
+        SelectionKey::Clear => state.clear_selection(),
+        SelectionKey::Delete if editable => {
+            let command = state
+                .active_layer()
+                .and_then(|layer| remove_selected(layer, state.selection()));
+            let refused = command.map(|command| state.execute(command));
+            if let Some(Err(error)) = refused {
+                tracing::warn!(%error, "removing the selection refused");
+            }
+        }
+        SelectionKey::Delete => return false,
+    }
+    true
+}
+
+/// Lê a camada ativa de `state` e a seleção dela; sem camada ativa, `None`.
+fn with_active_layer<T>(
+    state: &MapEditing,
+    read: impl FnOnce(LayerId, LayerSelection<'_>) -> T,
+) -> Option<T> {
+    let id = state.active_layer()?;
+    let shapes = state.document().layer(id)?.shapes();
+    let selected = state.selection();
+    Some(read(id, LayerSelection { shapes, selected }))
+}
+
+/// O documento com as formas na geometria da prévia (a forma original some
+/// até soltar); recusa do core → o documento como está.
+fn previewed(
+    document: Rc<MapDocument>,
+    layer: LayerId,
+    changes: Vec<(ShapeId, ShapeGeometry)>,
+) -> Rc<MapDocument> {
+    let mut copy = (*document).clone();
+    match (EditCommand::ReplaceGeometry { layer, changes }).apply(&mut copy) {
+        Ok(_) => Rc::new(copy),
+        Err(error) => {
+            tracing::warn!(%error, "selection preview refused");
+            document
+        }
+    }
+}
+
+/// O gesto da ferramenta Selecionar em curso e o cursor parado sobre a
+/// seleção. Os sinais são `Copy`.
+#[derive(Clone, Copy, PartialEq)]
+pub(in crate::routes::editor) struct SelectionState {
+    gesture: Signal<SelectionGesture>,
+    hover: Signal<Option<SelectionCursor>>,
+}
+
+impl SelectionState {
+    pub(in crate::routes::editor) fn use_new() -> Self {
+        Self {
+            gesture: use_signal(SelectionGesture::default),
+            hover: use_signal(|| None),
+        }
+    }
+
+    /// Desiste do gesto (o documento não muda) e esquece o cursor.
+    pub(super) fn cancel(mut self) {
+        if *self.gesture.peek() != SelectionGesture::Idle {
+            self.gesture.set(SelectionGesture::Idle);
+        }
+        if self.hover.peek().is_some() {
+            self.hover.set(None);
+        }
+    }
+
+    /// O botão esquerdo desceu em `at`: alça, forma ou vazio.
+    pub(super) fn press(
+        mut self,
+        mut editing: Signal<Option<MapEditing>>,
+        mouse: DrawPointer,
+        shift: bool,
+    ) {
+        let Ok(point) = mouse.camera.screen_to_world(mouse.at) else {
+            return;
+        };
+        let pressed = editing.peek().as_ref().and_then(|state| {
+            with_active_layer(state, |_, layer| {
+                let handle = layer.handle_under(mouse.camera, mouse.at);
+                SelectionGesture::press(layer, point, handle, shift)
+            })
+        });
+        let Some((gesture, selection)) = pressed else {
+            return;
+        };
+        self.gesture.set(gesture);
+        let Some(selection) = selection else { return };
+        if let Some(state) = editing.write().as_mut() {
+            state.select(selection);
+        }
+    }
+
+    /// O cursor foi a `at`: estica o gesto ou, parado, troca o cursor.
+    pub(super) fn track(
+        mut self,
+        editing: Signal<Option<MapEditing>>,
+        mouse: DrawPointer,
+        shift: bool,
+    ) {
+        let Ok(point) = mouse.camera.screen_to_world(mouse.at) else {
+            return;
+        };
+        if *self.gesture.peek() != SelectionGesture::Idle {
+            if let Err(error) = self.gesture.write().drag(point, mouse.snap, shift) {
+                tracing::warn!(%error, "selection drag outside the world");
+            }
+            return;
+        }
+        let hover = editing.peek().as_ref().and_then(|state| {
+            with_active_layer(state, |_, layer| {
+                layer.hover_cursor(point, layer.handle_under(mouse.camera, mouse.at))
+            })
+        });
+        let hover = hover.flatten();
+        if *self.hover.peek() != hover {
+            self.hover.set(hover);
+        }
+    }
+
+    /// O botão subiu: o comando de mover/redimensionar ou a seleção da caixa.
+    pub(super) fn release(mut self, mut editing: Signal<Option<MapEditing>>) {
+        let gesture = self.gesture.take();
+        let outcome = editing.peek().as_ref().and_then(|state| {
+            with_active_layer(state, |layer, selection| gesture.release(layer, selection))
+        });
+        let Some(outcome) = outcome.flatten() else {
+            return;
+        };
+        let mut guard = editing.write();
+        let Some(state) = guard.as_mut() else { return };
+        match outcome {
+            SelectionRelease::Select(ids) => state.select(ids),
+            SelectionRelease::Command(command) => {
+                if let Err(error) = state.execute(command) {
+                    tracing::warn!(%error, "selection change refused");
+                }
+            }
+        }
+    }
+
+    /// A classe do cursor: a do gesto em curso ou a do cursor parado.
+    pub(super) fn cursor_class(self) -> Option<&'static str> {
+        let cursor = self.gesture.read().cursor().or_else(|| (self.hover)());
+        cursor.map(SelectionCursor::class)
+    }
+
+    /// O documento a desenhar (com a prévia de mover/redimensionar) e a
+    /// seleção no viewport.
+    pub(super) fn shown(
+        self,
+        editing: Signal<Option<MapEditing>>,
+        document: Option<Rc<MapDocument>>,
+    ) -> (Option<Rc<MapDocument>>, Option<SelectionView>) {
+        let gesture = *self.gesture.read();
+        let guard = editing.read();
+        let read = guard.as_ref().and_then(|state| {
+            with_active_layer(state, |id, layer| {
+                (id, gesture.preview(layer), layer.bounds())
+            })
+        });
+        let Some((layer, preview, bounds)) = read else {
+            return (document, None);
+        };
+        let moved_bounds = preview.as_ref().and_then(|changes| {
+            let boxes = changes.iter().map(|(_, geometry)| geometry.bounds());
+            boxes.reduce(WorldRect::union)
+        });
+        let document = match (document, preview) {
+            (Some(document), Some(changes)) => Some(previewed(document, layer, changes)),
+            (document, _) => document,
+        };
+        let view = SelectionView {
+            bounds: moved_bounds.or(bounds),
+            marquee: gesture.marquee(),
+        };
+        let visible = view.bounds.is_some() || view.marquee.is_some();
+        (document, visible.then_some(view))
+    }
+}

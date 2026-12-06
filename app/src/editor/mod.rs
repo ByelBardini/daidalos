@@ -4,7 +4,13 @@
 pub mod camera;
 pub mod fps_meter;
 pub mod frame;
+pub mod history_keys;
+pub mod map_editing;
+pub mod navigation_keys;
 pub mod pan_gesture;
+pub mod polygon_drawing;
+pub mod selection_gesture;
+pub mod shape_drawing;
 pub mod stress_scene;
 pub mod tool;
 pub mod viewport;

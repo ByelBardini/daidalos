@@ -1,6 +1,6 @@
 //! As ferramentas do editor (spec §5): ícone, atalho de teclado e as chaves
-//! Fluent do nome e da dica do rodapé. Nesta base a ferramenta só muda o
-//! destaque; a ação no viewport chega com o documento do mapa.
+//! Fluent do nome e da dica do rodapé. A barra só mostra o que funciona: as
+//! outras ferramentas da spec voltam com os planos delas.
 
 use dioxus::prelude::{Key, Modifiers};
 
@@ -14,46 +14,31 @@ use crate::components::IconName;
 /// use daidalos_app::editor::tool::EditorTool;
 ///
 /// assert_eq!(EditorTool::default(), EditorTool::Select);
-/// assert_eq!(EditorTool::from_shortcut('w'), Some(EditorTool::Wall));
+/// assert_eq!(EditorTool::from_shortcut('l'), Some(EditorTool::Ellipse));
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum EditorTool {
     /// Selecionar (`V`).
     #[default]
     Select,
-    /// Pintar célula (sem atalho).
-    PaintCell,
-    /// Pincel de textura (`B`).
-    TextureBrush,
-    /// Preenchimento (`G`).
-    Fill,
-    /// Borracha (`E`).
-    Eraser,
-    /// Parede (`W`).
-    Wall,
-    /// Porta ou janela (`D`).
-    Door,
-    /// Objeto (`O`).
-    Object,
-    /// Dispersão (sem atalho).
-    Scatter,
-    /// Nota do mestre (sem atalho).
-    Note,
+    /// Mão (`H`): arrasta a vista com o botão esquerdo.
+    Hand,
+    /// Retângulo (`R`).
+    Rectangle,
+    /// Elipse (`L`; o `E` fica para a borracha da spec).
+    Ellipse,
+    /// Polígono (`P`).
+    Polygon,
 }
 
 impl EditorTool {
     /// Todas as ferramentas, na ordem da barra.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 5] = [
         Self::Select,
-        Self::PaintCell,
-        Self::TextureBrush,
-        Self::Fill,
-        Self::Eraser,
-        Self::Wall,
-        Self::Door,
-        Self::Object,
-        Self::Scatter,
-        Self::Note,
+        Self::Hand,
+        Self::Rectangle,
+        Self::Ellipse,
+        Self::Polygon,
     ];
 
     /// A tecla que escolhe a ferramenta, em maiúscula como aparece no tooltip.
@@ -63,20 +48,16 @@ impl EditorTool {
     /// ```
     /// use daidalos_app::editor::tool::EditorTool;
     ///
-    /// assert_eq!(EditorTool::Wall.shortcut(), Some('W'));
-    /// assert_eq!(EditorTool::Scatter.shortcut(), None);
+    /// assert_eq!(EditorTool::Polygon.shortcut(), Some('P'));
     /// ```
     #[must_use]
     pub const fn shortcut(self) -> Option<char> {
         match self {
             Self::Select => Some('V'),
-            Self::TextureBrush => Some('B'),
-            Self::Fill => Some('G'),
-            Self::Eraser => Some('E'),
-            Self::Wall => Some('W'),
-            Self::Door => Some('D'),
-            Self::Object => Some('O'),
-            Self::PaintCell | Self::Scatter | Self::Note => None,
+            Self::Hand => Some('H'),
+            Self::Rectangle => Some('R'),
+            Self::Ellipse => Some('L'),
+            Self::Polygon => Some('P'),
         }
     }
 
@@ -88,88 +69,89 @@ impl EditorTool {
     /// use daidalos_app::components::IconName;
     /// use daidalos_app::editor::tool::EditorTool;
     ///
-    /// assert_eq!(EditorTool::Door.icon(), IconName::Door);
+    /// assert_eq!(EditorTool::Hand.icon(), IconName::Hand);
     /// ```
     #[must_use]
     pub const fn icon(self) -> IconName {
         match self {
             Self::Select => IconName::Select,
-            Self::PaintCell => IconName::PaintCell,
-            Self::TextureBrush => IconName::TextureBrush,
-            Self::Fill => IconName::Fill,
-            Self::Eraser => IconName::Eraser,
-            Self::Wall => IconName::Wall,
-            Self::Door => IconName::Door,
-            Self::Object => IconName::Object,
-            Self::Scatter => IconName::Scatter,
-            Self::Note => IconName::Note,
+            Self::Hand => IconName::Hand,
+            Self::Rectangle => IconName::Rectangle,
+            Self::Ellipse => IconName::Ellipse,
+            Self::Polygon => IconName::Polygon,
         }
     }
 
-    /// A chave Fluent do nome (`editor-tool-wall` → "Parede").
+    /// A chave Fluent do nome (`editor-tool-ellipse` → "Elipse").
     ///
     /// # Examples
     ///
     /// ```
     /// use daidalos_app::editor::tool::EditorTool;
     ///
-    /// assert_eq!(EditorTool::PaintCell.name_key(), "editor-tool-paint-cell");
+    /// assert_eq!(EditorTool::Rectangle.name_key(), "editor-tool-rectangle");
     /// ```
     #[must_use]
     pub const fn name_key(self) -> &'static str {
         match self {
             Self::Select => "editor-tool-select",
-            Self::PaintCell => "editor-tool-paint-cell",
-            Self::TextureBrush => "editor-tool-texture-brush",
-            Self::Fill => "editor-tool-fill",
-            Self::Eraser => "editor-tool-eraser",
-            Self::Wall => "editor-tool-wall",
-            Self::Door => "editor-tool-door",
-            Self::Object => "editor-tool-object",
-            Self::Scatter => "editor-tool-scatter",
-            Self::Note => "editor-tool-note",
+            Self::Hand => "editor-tool-hand",
+            Self::Rectangle => "editor-tool-rectangle",
+            Self::Ellipse => "editor-tool-ellipse",
+            Self::Polygon => "editor-tool-polygon",
         }
     }
 
-    /// A chave Fluent da dica do rodapé (`editor-tool-wall-hint`).
+    /// A chave Fluent da dica do rodapé (`editor-tool-polygon-hint`).
     ///
     /// # Examples
     ///
     /// ```
     /// use daidalos_app::editor::tool::EditorTool;
     ///
-    /// assert_eq!(EditorTool::Wall.hint_key(), "editor-tool-wall-hint");
+    /// assert_eq!(EditorTool::Polygon.hint_key(), "editor-tool-polygon-hint");
     /// ```
     #[must_use]
     pub const fn hint_key(self) -> &'static str {
         match self {
             Self::Select => "editor-tool-select-hint",
-            Self::PaintCell => "editor-tool-paint-cell-hint",
-            Self::TextureBrush => "editor-tool-texture-brush-hint",
-            Self::Fill => "editor-tool-fill-hint",
-            Self::Eraser => "editor-tool-eraser-hint",
-            Self::Wall => "editor-tool-wall-hint",
-            Self::Door => "editor-tool-door-hint",
-            Self::Object => "editor-tool-object-hint",
-            Self::Scatter => "editor-tool-scatter-hint",
-            Self::Note => "editor-tool-note-hint",
+            Self::Hand => "editor-tool-hand-hint",
+            Self::Rectangle => "editor-tool-rectangle-hint",
+            Self::Ellipse => "editor-tool-ellipse-hint",
+            Self::Polygon => "editor-tool-polygon-hint",
         }
     }
 
     /// Se a ferramenta abre um grupo novo na barra (separador antes dela):
-    /// pintura | paredes e aberturas | objetos e notas.
+    /// navegação | formas.
     ///
     /// # Examples
     ///
     /// ```
     /// use daidalos_app::editor::tool::EditorTool;
     ///
-    /// assert!(EditorTool::Wall.starts_group());
-    /// assert!(!EditorTool::Select.starts_group());
+    /// assert!(EditorTool::Rectangle.starts_group());
+    /// assert!(!EditorTool::Ellipse.starts_group());
     /// ```
     #[must_use]
     pub const fn starts_group(self) -> bool {
-        matches!(self, Self::Wall | Self::Object)
+        matches!(self, Self::Rectangle)
+    }
+
+    /// Se a ferramenta desenha uma forma na camada ativa (a barra as desabilita
+    /// quando não há camada onde desenhar).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::editor::tool::EditorTool;
+    ///
+    /// assert!(EditorTool::Polygon.is_shape());
+    /// assert!(!EditorTool::Hand.is_shape());
+    /// ```
+    #[must_use]
+    pub const fn is_shape(self) -> bool {
+        matches!(self, Self::Rectangle | Self::Ellipse | Self::Polygon)
     }
 
     /// A ferramenta de uma tecla, sem diferença de maiúscula.
@@ -199,9 +181,9 @@ impl EditorTool {
     /// use daidalos_app::editor::tool::EditorTool;
     /// use dioxus::prelude::{Key, Modifiers};
     ///
-    /// let wall = Key::Character("w".to_owned());
-    /// assert_eq!(EditorTool::from_key_press(&wall, Modifiers::empty()), Some(EditorTool::Wall));
-    /// assert_eq!(EditorTool::from_key_press(&wall, Modifiers::CONTROL), None);
+    /// let rectangle = Key::Character("r".to_owned());
+    /// assert_eq!(EditorTool::from_key_press(&rectangle, Modifiers::empty()), Some(EditorTool::Rectangle));
+    /// assert_eq!(EditorTool::from_key_press(&rectangle, Modifiers::CONTROL), None);
     /// ```
     #[must_use]
     pub fn from_key_press(key: &Key, modifiers: Modifiers) -> Option<Self> {
@@ -230,20 +212,32 @@ mod tests {
     }
 
     #[test]
+    fn bar_has_the_five_working_tools_in_order() {
+        let expected = [
+            EditorTool::Select,
+            EditorTool::Hand,
+            EditorTool::Rectangle,
+            EditorTool::Ellipse,
+            EditorTool::Polygon,
+        ];
+        assert_eq!(EditorTool::ALL, expected);
+    }
+
+    #[test]
     fn shortcut_is_case_insensitive() {
-        assert_eq!(EditorTool::from_shortcut('w'), Some(EditorTool::Wall));
-        assert_eq!(EditorTool::from_shortcut('W'), Some(EditorTool::Wall));
+        assert_eq!(EditorTool::from_shortcut('l'), Some(EditorTool::Ellipse));
+        assert_eq!(EditorTool::from_shortcut('L'), Some(EditorTool::Ellipse));
         assert_eq!(EditorTool::from_shortcut('v'), Some(EditorTool::Select));
     }
 
     #[test]
-    fn every_shortcut_of_the_spec_picks_its_tool() {
+    fn every_shortcut_picks_its_tool() {
         let expected = [
-            ('b', EditorTool::TextureBrush),
-            ('g', EditorTool::Fill),
-            ('e', EditorTool::Eraser),
-            ('d', EditorTool::Door),
-            ('o', EditorTool::Object),
+            ('v', EditorTool::Select),
+            ('h', EditorTool::Hand),
+            ('r', EditorTool::Rectangle),
+            ('l', EditorTool::Ellipse),
+            ('p', EditorTool::Polygon),
         ];
         for (key, tool) in expected {
             assert_eq!(EditorTool::from_shortcut(key), Some(tool), "key {key}");
@@ -251,9 +245,10 @@ mod tests {
     }
 
     #[test]
-    fn unknown_key_picks_nothing() {
-        assert_eq!(EditorTool::from_shortcut('x'), None);
-        assert_eq!(EditorTool::from_shortcut(' '), None);
+    fn shortcuts_of_tools_that_left_pick_nothing() {
+        for key in ['b', 'g', 'e', 'w', 'd', 'o', 'x', ' '] {
+            assert_eq!(EditorTool::from_shortcut(key), None, "key {key:?}");
+        }
     }
 
     #[test]
@@ -265,7 +260,7 @@ mod tests {
     fn ctrl_alt_or_meta_keep_the_tool() {
         for modifier in [Modifiers::CONTROL, Modifiers::ALT, Modifiers::META] {
             assert_eq!(
-                EditorTool::from_key_press(&character("w"), modifier),
+                EditorTool::from_key_press(&character("r"), modifier),
                 None,
                 "{modifier:?}"
             );
@@ -274,8 +269,8 @@ mod tests {
 
     #[test]
     fn shift_still_picks_the_tool() {
-        let picked = EditorTool::from_key_press(&character("W"), Modifiers::SHIFT);
-        assert_eq!(picked, Some(EditorTool::Wall));
+        let picked = EditorTool::from_key_press(&character("R"), Modifiers::SHIFT);
+        assert_eq!(picked, Some(EditorTool::Rectangle));
     }
 
     #[test]
@@ -285,7 +280,7 @@ mod tests {
             None
         );
         assert_eq!(
-            EditorTool::from_key_press(&character("wv"), Modifiers::empty()),
+            EditorTool::from_key_press(&character("rv"), Modifiers::empty()),
             None
         );
     }
@@ -296,6 +291,29 @@ mod tests {
             let Some(key) = tool.shortcut() else { continue };
             assert_eq!(EditorTool::from_shortcut(key), Some(tool), "key {key}");
         }
+    }
+
+    #[test]
+    fn only_the_rectangle_starts_a_group() {
+        let starters: Vec<EditorTool> = EditorTool::ALL
+            .into_iter()
+            .filter(|tool| tool.starts_group())
+            .collect();
+        assert_eq!(starters, [EditorTool::Rectangle]);
+    }
+
+    #[test]
+    fn the_three_shapes_are_shapes() {
+        let shapes: Vec<EditorTool> = EditorTool::ALL
+            .into_iter()
+            .filter(|tool| tool.is_shape())
+            .collect();
+        let expected = [
+            EditorTool::Rectangle,
+            EditorTool::Ellipse,
+            EditorTool::Polygon,
+        ];
+        assert_eq!(shapes, expected);
     }
 
     #[test]

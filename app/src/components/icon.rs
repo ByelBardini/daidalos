@@ -90,11 +90,31 @@ pub enum IconName {
     Check,
     /// Fechar ou limpar (Lucide `x`).
     Close,
+    /// Ferramenta Mão (Lucide `hand`).
+    Hand,
+    /// Ferramenta Retângulo (Lucide `rectangle-horizontal`).
+    Rectangle,
+    /// Ferramenta Elipse (Lucide `circle` achatado em arcos).
+    Ellipse,
+    /// Ferramenta Polígono (Lucide `pentagon`).
+    Polygon,
+    /// Camada travada (Lucide `lock`).
+    Lock,
+    /// Camada destravada (Lucide `lock-open`).
+    Unlock,
+    /// Alça para arrastar uma linha (Lucide `grip-vertical`).
+    Grip,
+    /// Afastar o zoom (Lucide `minus`).
+    Minus,
+    /// Enquadrar tudo (Lucide `scan`).
+    Fit,
+    /// Ir para a origem (Lucide `locate`).
+    Origin,
 }
 
 impl IconName {
     /// Todos os ícones, na ordem da barra de ferramentas e depois os de ação.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 39] = [
         Self::Select,
         Self::PaintCell,
         Self::TextureBrush,
@@ -124,6 +144,16 @@ impl IconName {
         Self::Restore,
         Self::Check,
         Self::Close,
+        Self::Hand,
+        Self::Rectangle,
+        Self::Ellipse,
+        Self::Polygon,
+        Self::Lock,
+        Self::Unlock,
+        Self::Grip,
+        Self::Minus,
+        Self::Fit,
+        Self::Origin,
     ];
 
     fn strokes(self) -> &'static [IconStroke] {
@@ -157,6 +187,16 @@ impl IconName {
             Self::Restore => RESTORE,
             Self::Check => CHECK,
             Self::Close => CLOSE,
+            Self::Hand => HAND,
+            Self::Rectangle => RECTANGLE,
+            Self::Ellipse => ELLIPSE,
+            Self::Polygon => POLYGON,
+            Self::Lock => LOCK,
+            Self::Unlock => UNLOCK,
+            Self::Grip => GRIP,
+            Self::Minus => MINUS,
+            Self::Fit => FIT,
+            Self::Origin => ORIGIN,
         }
     }
 }
@@ -283,6 +323,50 @@ const RESTORE: &[IconStroke] = &[
 ];
 const CHECK: &[IconStroke] = &[outline("M20 6 9 17l-5-5")];
 const CLOSE: &[IconStroke] = &[outline("M18 6 6 18"), outline("m6 6 12 12")];
+const HAND: &[IconStroke] = &[
+    outline("M18 11V6a2 2 0 0 0-4 0v5"),
+    outline("M14 10V4a2 2 0 0 0-4 0v6"),
+    outline("M10 10.5V6a2 2 0 0 0-4 0v8"),
+    outline(
+        "M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15",
+    ),
+];
+const RECTANGLE: &[IconStroke] = &[outline("M4 6h16v12H4z")];
+const ELLIPSE: &[IconStroke] = &[outline(
+    "M12 5c4.97 0 9 3.13 9 7s-4.03 7-9 7-9-3.13-9-7 4.03-7 9-7",
+)];
+const POLYGON: &[IconStroke] = &[outline("M12 3l9 6.5-3.5 11h-11L3 9.5z")];
+const LOCK: &[IconStroke] = &[
+    outline("M5 11h14v10H5z"),
+    outline("M7 11V7a5 5 0 0 1 10 0v4"),
+];
+const UNLOCK: &[IconStroke] = &[
+    outline("M5 11h14v10H5z"),
+    outline("M7 11V7a5 5 0 0 1 9.9-1"),
+];
+// Os pontos do Lucide (`circle` de raio 1) viram traços de 0,01 com ponta redonda.
+const GRIP: &[IconStroke] = &[
+    outline("M9 5h.01"),
+    outline("M9 12h.01"),
+    outline("M9 19h.01"),
+    outline("M15 5h.01"),
+    outline("M15 12h.01"),
+    outline("M15 19h.01"),
+];
+const MINUS: &[IconStroke] = &[outline("M5 12h14")];
+const FIT: &[IconStroke] = &[
+    outline("M8 3H5a2 2 0 0 0-2 2v3"),
+    outline("M21 8V5a2 2 0 0 0-2-2h-3"),
+    outline("M3 16v3a2 2 0 0 0 2 2h3"),
+    outline("M16 21h3a2 2 0 0 0 2-2v-3"),
+];
+const ORIGIN: &[IconStroke] = &[
+    outline("M12 2v4"),
+    outline("M12 18v4"),
+    outline("M2 12h4"),
+    outline("M18 12h4"),
+    outline("M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8"),
+];
 
 /// Ícone de interface: traço em `currentColor`, escondido do leitor de tela
 /// (quem dá o nome é o botão em volta). O tamanho vem do CSS de quem o usa
@@ -326,81 +410,4 @@ pub fn Icon(name: IconName) -> Element {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn render_icon(name: IconName) -> String {
-        let mut dom = VirtualDom::new_with_props(Icon, IconProps { name });
-        dom.rebuild_in_place();
-        dioxus_ssr::render(&dom)
-    }
-
-    #[test]
-    fn svg_uses_current_color_and_is_hidden_from_screen_readers() {
-        let html = render_icon(IconName::Undo);
-        assert!(html.starts_with("<svg"), "{html}");
-        assert!(html.contains("stroke=\"currentColor\""), "{html}");
-        assert!(html.contains("aria-hidden=\"true\""), "{html}");
-        assert!(html.contains("viewBox=\"0 0 24 24\""), "{html}");
-    }
-
-    #[test]
-    fn every_icon_draws_its_paths() {
-        for name in IconName::ALL {
-            let html = render_icon(name);
-            let paths = html.matches("<path").count();
-            assert_eq!(paths, name.strokes().len(), "{name:?}: {html}");
-        }
-    }
-
-    #[test]
-    fn auth_icons_are_listed_and_hidden_from_screen_readers() {
-        let auth_icons = [
-            IconName::Eye,
-            IconName::EyeOff,
-            IconName::LogOut,
-            IconName::CircleAlert,
-            IconName::Info,
-        ];
-        for name in auth_icons {
-            assert!(IconName::ALL.contains(&name), "{name:?} missing from ALL");
-            let html = render_icon(name);
-            assert!(html.starts_with("<svg"), "{name:?}: {html}");
-            assert!(html.contains("aria-hidden=\"true\""), "{name:?}: {html}");
-        }
-    }
-
-    #[test]
-    fn library_icons_are_listed_and_draw_a_path() {
-        let library_icons = [
-            IconName::Folder,
-            IconName::Library,
-            IconName::Search,
-            IconName::MoreHorizontal,
-            IconName::Trash,
-            IconName::Tag,
-            IconName::ChevronRight,
-            IconName::ChevronDown,
-            IconName::Restore,
-            IconName::Check,
-            IconName::Close,
-        ];
-        for name in library_icons {
-            assert!(IconName::ALL.contains(&name), "{name:?} missing from ALL");
-            let html = render_icon(name);
-            assert!(
-                html.contains("<path d=\"M") || html.contains("<path d=\"m"),
-                "{name:?}: {html}"
-            );
-        }
-    }
-
-    #[test]
-    fn filled_stroke_is_painted_not_outlined() {
-        let html = render_icon(IconName::PaintCell);
-        assert!(
-            html.contains("d=\"M9 9h6v6H9Z\" fill=\"currentColor\" stroke=\"none\""),
-            "{html}"
-        );
-    }
-}
+mod tests;

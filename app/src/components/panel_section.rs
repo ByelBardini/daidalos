@@ -22,7 +22,7 @@ use dioxus::prelude::*;
 /// }
 /// # let mut dom = VirtualDom::new(|| layers_panel(&Translator::pt_br().expect("pt-BR loads")));
 /// # dom.rebuild_in_place();
-/// # assert!(dioxus_ssr::render(&dom).contains("Nenhuma camada ainda."));
+/// # assert!(dioxus_ssr::render(&dom).contains("Nenhuma camada."));
 /// ```
 #[component]
 pub fn PanelSection(
@@ -100,7 +100,7 @@ mod tests {
             "{html}"
         );
         assert!(
-            html.contains("</h2><p>Nenhuma camada ainda.</p></section>"),
+            html.contains("</h2><p>Nenhuma camada.</p></section>"),
             "{html}"
         );
     }
@@ -109,10 +109,7 @@ mod tests {
     fn action_sits_inside_the_title_row() {
         let html = render(LayersPanelWithAction);
         assert!(html.contains("<span>Camadas</span><button"), "{html}");
-        assert!(
-            html.contains("aria-label=\"Nova camada (na fase 1)\""),
-            "{html}"
-        );
+        assert!(html.contains("aria-label=\"Nova camada\""), "{html}");
         assert!(html.contains("</button></h2><p>"), "{html}");
     }
 }

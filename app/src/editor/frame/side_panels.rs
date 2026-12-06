@@ -1,14 +1,21 @@
-//! Painéis da direita da moldura: Camadas (vazio, sem documento) e Grid (os
-//! valores padrão do core, só leitura).
+//! Painéis da direita da moldura: Camadas (`layers_panel.rs`), Seleção ou
+//! Próxima forma (`shape_style_panel.rs`) e Grid (os valores padrão do core,
+//! só leitura).
 
-use daidalos_core::document::{GridLineStyle, GridSettings};
+use daidalos_core::document::{GridLineStyle, GridSettings, LayerId};
 use dioxus::prelude::*;
 
-use crate::components::{IconButton, IconButtonSize, IconName, PanelSection};
+use super::layers_panel::{LayerRow, LayersPanel, LayersPanelEvent};
+use super::shape_style_panel::{SelectedShapes, ShapeStyle, ShapeStylePanel, StyleEdit};
+use crate::components::PanelSection;
 use crate::i18n::{MessageArg, Translator, use_translator};
 
-/// Coluna dos painéis com o grid recebido (`GridSettings::default()` enquanto
-/// não há documento).
+/// Coluna dos painéis: Camadas com `layers` (de cima para baixo), a ativa e a
+/// opacidade dela (0–100), "Seleção" com o estilo de `selection` (só com
+/// `on_selection_style`) ou, sem seleção, "Próxima forma" com `next_shape` (só
+/// quando há `on_next_shape`, isto é, documento) e o grid recebido
+/// (`GridSettings::default()` enquanto não há documento). Sem
+/// `on_layer_event` (sem documento) o painel Camadas não cria nada.
 ///
 /// # Examples
 ///
@@ -24,34 +31,66 @@ use crate::i18n::{MessageArg, Translator, use_translator};
 /// # let mut dom = VirtualDom::new(panels);
 /// # dom.provide_root_context(Translator::pt_br().expect("pt-BR loads"));
 /// # dom.rebuild_in_place();
-/// # assert!(dioxus_ssr::render(&dom).contains("Nenhuma camada ainda."));
+/// # assert!(dioxus_ssr::render(&dom).contains("Nenhuma camada."));
 /// ```
 #[component]
-pub fn SidePanels(grid: GridSettings) -> Element {
+pub fn SidePanels(
+    grid: GridSettings,
+    #[props(default)] layers: Vec<LayerRow>,
+    #[props(default)] active_layer: Option<LayerId>,
+    #[props(default)] layer_opacity: Option<u8>,
+    #[props(default)] on_layer_event: Option<EventHandler<LayersPanelEvent>>,
+    #[props(default)] next_shape: ShapeStyle,
+    #[props(default)] on_next_shape: Option<EventHandler<ShapeStyle>>,
+    #[props(default)] selection: Option<SelectedShapes>,
+    #[props(default)] on_selection_style: Option<EventHandler<StyleEdit>>,
+) -> Element {
+    let translator = use_translator();
+    let selected = selection.zip(on_selection_style);
     rsx! {
         aside { class: "side-panels",
-            LayersPanel {}
+            LayersPanel {
+                layers,
+                active: active_layer,
+                opacity: layer_opacity,
+                on_event: on_layer_event,
+            }
+            if let Some((selection, on_change)) = selected {
+                SelectionPanel { selection, on_change }
+            } else if let Some(on_next) = on_next_shape {
+                ShapeStylePanel {
+                    title: translator.tr("editor-next-shape"),
+                    style: next_shape,
+                    on_change: move |edit| on_next.call(next_shape.edited(edit)),
+                }
+            }
             GridPanel { grid }
         }
     }
 }
 
+/// O painel "Seleção": quantas formas e o estilo delas. A chave (os ids)
+/// remonta o painel quando a seleção muda, porque o campo da espessura guarda
+/// o texto digitado.
 #[component]
-fn LayersPanel() -> Element {
+fn SelectionPanel(selection: SelectedShapes, on_change: EventHandler<StyleEdit>) -> Element {
     let translator = use_translator();
+    let count = u32::try_from(selection.ids.len()).unwrap_or(u32::MAX);
+    let note = translator.tr_with(
+        "editor-selection-count",
+        &[("count", MessageArg::from(count))],
+    );
+    let key: String = selection.ids.iter().map(ToString::to_string).collect();
     rsx! {
-        PanelSection {
-            title: translator.tr("editor-panel-layers"),
-            action: rsx! {
-                IconButton {
-                    icon: IconName::Plus,
-                    aria_label: translator.tr("editor-layers-new"),
-                    disabled: true,
-                    size: IconButtonSize::Small,
-                }
-            },
-            p { class: "panel-empty", {translator.tr("editor-layers-empty")} }
-            p { class: "panel-empty panel-empty--detail", {translator.tr("editor-layers-empty-detail")} }
+        for key in std::iter::once(key) {
+            ShapeStylePanel {
+                key: "{key}",
+                title: translator.tr("editor-selection"),
+                note: note.clone(),
+                style: selection.style,
+                mixed: selection.mixed,
+                on_change,
+            }
         }
     }
 }
@@ -128,10 +167,17 @@ fn thickness_text(translator: &Translator, grid: GridSettings) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use daidalos_core::document::{MAP_BACKGROUND_DEFAULT, Opacity};
+    use crate::editor::frame::MixedStyle;
+    use daidalos_core::document::{MAP_BACKGROUND_DEFAULT, Opacity, ShapeId};
+
+    /// O painel sem documento, como a moldura abrindo o mapa.
+    #[component]
+    fn GridOnly(grid: GridSettings) -> Element {
+        rsx! { SidePanels { grid } }
+    }
 
     fn render_panels(grid: GridSettings) -> String {
-        let mut dom = VirtualDom::new_with_props(SidePanels, SidePanelsProps { grid });
+        let mut dom = VirtualDom::new_with_props(GridOnly, GridOnlyProps { grid });
         dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
         dom.rebuild_in_place();
         dioxus_ssr::render(&dom)
@@ -142,17 +188,58 @@ mod tests {
     }
 
     #[test]
-    fn layers_panel_is_empty_with_new_layer_disabled() {
+    fn without_a_document_the_layers_panel_is_empty_and_creates_nothing() {
         let html = render_panels(GridSettings::default());
-        assert!(html.contains("Nenhuma camada ainda."), "{html}");
+        assert!(html.contains("Nenhuma camada."), "{html}");
+        assert!(html.contains("Crie uma camada para desenhar."), "{html}");
         assert!(
-            html.contains("Criar camadas chega com o documento do mapa."),
+            html.contains("aria-label=\"Nova camada\" disabled"),
             "{html}"
         );
+        assert!(!html.contains("Próxima forma"), "{html}");
+    }
+
+    /// O painel com duas formas selecionadas de estilos diferentes.
+    #[component]
+    fn TwoSelected(selection: SelectedShapes) -> Element {
+        rsx! {
+            SidePanels {
+                grid: GridSettings::default(),
+                on_next_shape: |_| {},
+                selection,
+                on_selection_style: |_| {},
+            }
+        }
+    }
+
+    #[test]
+    fn two_shapes_of_different_styles_show_the_count_and_no_color() {
+        let id = |n| ShapeId::from_uuid(uuid::Uuid::from_u128(n));
+        let style = ShapeStyle::default();
+        let selection = SelectedShapes {
+            ids: vec![id(1), id(2)],
+            style,
+            mixed: MixedStyle {
+                fill: true,
+                outline: true,
+            },
+        };
+        let mut dom = VirtualDom::new_with_props(TwoSelected, TwoSelectedProps { selection });
+        dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.contains("<span>Seleção</span>"), "{html}");
         assert!(
-            html.contains("aria-label=\"Nova camada (na fase 1)\" disabled"),
+            html.contains("<p class=\"selection-count\">2 formas selecionadas</p>"),
             "{html}"
         );
+        assert!(!html.contains("aria-pressed=\"true\""), "{html}");
+        assert_eq!(
+            html.matches("value=\"\" placeholder=\"várias\"").count(),
+            2,
+            "{html}"
+        );
+        assert!(!html.contains("Próxima forma"), "{html}");
     }
 
     #[test]
