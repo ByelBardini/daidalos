@@ -17,6 +17,7 @@
 | `create_map(&CreateMapRequest)` | `POST /maps` | `MapSummary` |
 | `get_map(&MapId)` | `GET /maps/{id}` | `MapResponse` |
 | `rename_map(&MapId, &RenameMapRequest)` | `PATCH /maps/{id}` | `MapSummary` |
+| `save_map_document(&MapId, &SaveMapDocumentRequest)` | `PUT /maps/{id}/document` | `MapSummary` (`doc_version` novo); chamado só pelo `MapSaveDriver` do autosave ([`../editor/salvamento.md`](../editor/salvamento.md)), que no 401 também chama `expire()` |
 | `move_map(&MapId, &MoveMapRequest)` | `PUT /maps/{id}/folder` | `MapSummary` |
 | `duplicate_map(&MapId)` | `POST /maps/{id}/duplicate` | `MapSummary` |
 | `trash_map(&MapId)` | `DELETE /maps/{id}` | `()` |
@@ -43,6 +44,7 @@
 | 401 | `Unauthenticated` (a sessão termina pela transição `on_unauthorized` da sessão) |
 | 404 | `NotFound` |
 | outro status com `{"code":"DOC_VERSION_CONFLICT"}` | `VersionConflict` |
+| … `DOCUMENT_TOO_LARGE` (413) | `DocumentTooLarge` |
 | … `TAG_EXISTS` | `TagExists` |
 | … `FOLDER_INTO_ITSELF` / `FOLDER_TOO_DEEP` | `FolderIntoItself` / `FolderTooDeep` |
 | conexão recusada, DNS, tempo esgotado | `Offline` |
@@ -159,7 +161,7 @@ Guiada só pela `LibraryView`; a rota `/` é a `LibraryRoute` (abaixo). Todo tex
 
 ## Fakes (`app/src/test_support.rs`, `#[cfg(test)]`, `pub(crate)`)
 
-- `ScriptedLibraryRepository` (em `test_support/scripted_library.rs`, reexportado): uma fila por método, `with_<método>(Result<T, LibraryFailure>)` (`with_list_maps`, `with_create_map`, … `with_empty_trash`); fila vazia → `Unexpected`. `calls()` devolve um `LibraryCall` por chamada, na ordem, com o que ela levou (`ListMaps(MapListQuery)`, `RenameMap(MapId, RenameMapRequest)`, `Restore(TrashKind, String)`, `EmptyTrash`…); o token não é gravado.
+- `ScriptedLibraryRepository` (em `test_support/scripted_library.rs`, reexportado): uma fila por método, `with_<método>(Result<T, LibraryFailure>)` (`with_list_maps`, `with_create_map`, … `with_empty_trash`); fila vazia → `Unexpected`. `calls()` devolve um `LibraryCall` por chamada, na ordem, com o que ela levou (`ListMaps(MapListQuery)`, `RenameMap(MapId, RenameMapRequest)`, `SaveMapDocument(MapId, u64)` (só o `doc_version`), `Restore(TrashKind, String)`, `EmptyTrash`…); o token não é gravado.
 - `FixedWallClock::at(UnixMillis)` (em UTC), `in_offset(UtcOffset)` e `advance(millis: i64)` (anda sem dormir; `&self`, cabe num `Arc`).
 - O `RemoteLibraryRepository` é testado contra o `CannedHttpServer` (ver [`sessao.md`](sessao.md)), um teste por linha da tabela de falhas; `closed_server_url()` → `Offline`.
 

@@ -1,0 +1,42 @@
+# Ferramentas, moldura e rota `/maps/:id`
+
+As ferramentas (`app/src/editor/tool.rs`), a moldura da tela (`app/src/editor/frame/` + `app/src/routes/editor.rs`) e a rota que abre o mapa (`app/src/routes/editor/open_map.rs`). Hub: [`../editor.md`](../editor.md). Props e HTML dos componentes da moldura: [`../app/interface.md`](../app/interface.md).
+
+## Ferramentas (`app/src/editor/tool.rs`)
+
+`EditorTool` (padrão `Select`), na ordem da barra, com um separador só, antes do Retângulo (`starts_group()`). A barra mostra só o que funciona; as outras ferramentas da spec (pintar célula, pincel, preenchimento, borracha, parede, porta, objeto, dispersão, nota) entram no enum quando forem feitas (os ícones delas seguem no `IconName`).
+
+| Ferramenta | Atalho | Chave Fluent |
+| ---------- | ------ | ------------ |
+| `Select` | V | `editor-tool-select` |
+| `Hand` | H | `editor-tool-hand` |
+| `Rectangle` | R | `editor-tool-rectangle` |
+| `Ellipse` | L (o E é da borracha da spec) | `editor-tool-ellipse` |
+| `Polygon` | P | `editor-tool-polygon` |
+
+- `EditorTool::ALL`, `shortcut() -> Option<char>` (maiúscula), `icon()`, `name_key()`, `hint_key()` (`<chave>-hint`, a dica do rodapé), `is_shape()` (Retângulo, Elipse e Polígono; a `ToolBar` os desabilita com `shapes_disabled`).
+- `from_shortcut(char)` sem diferença de maiúscula; `from_key_press(&Key, Modifiers)` recusa Ctrl, Alt e Meta (são de outros atalhos, Ctrl+Z desfaz) e aceita Shift.
+- Retângulo, Elipse e Polígono: [`desenho.md`](desenho.md). Selecionar: [`selecao.md`](selecao.md). Mão: o botão esquerdo arrasta a vista ([`viewport.md`](viewport.md)).
+
+## Moldura (`app/src/editor/frame/` + `app/src/routes/editor.rs`)
+
+- `EditorScreen` (em `routes/editor.rs`, reexportado por `routes`) é a grade `52px 1fr 272px` × `48px 1fr 32px`: `TitleBar` e `StatusBar` ocupam a linha inteira; no meio, `ToolBar`, o viewport (`main.editor-viewport` com o SVG do mapa) e `SidePanels`. Props (todas com padrão): `path: Vec<TitleCrumb>` (vai para a `TitleBar`), `document: Option<MapDocument>` (vira o `Signal<Option<MapEditing>>` da tela, refeito quando o documento recebido muda; fundo, grid e camadas saem dele; sem ele, `GridSettings::default()` e `MAP_BACKGROUND_DEFAULT`), `overlay: Option<Element>` (toma o lugar do SVG dentro do `main`, num `div.editor-state` centralizado) e `save: Option<MapSaveLink>` (o autosave, [`salvamento.md`](salvamento.md)). A `EditorRoute` a monta; a cena de carga abre direto nela, sem props.
+- A `EditorScreen` é uma casca: abre o mapa (`use_opened_map`, `use_map_saving`) e monta a `EditorFrame` privada (`path`, `editing: Signal<Option<MapEditing>>`, `overlay`, `saving: Option<MapSaving>`), onde mora a moldura. Mudança da tela entra na `EditorFrame`; os testes a montam com o histórico pronto; subcomponente que precisa do estado recebe o `editing` por prop.
+- Onde mora cada parte da tela: `routes/editor.rs` a `EditorScreen`, a `EditorFrame`, o teclado e os hooks da moldura (`use_title_bar_account`, `use_title_bar_history`, `use_layer_events`, `use_selection_style`), os `mod` e os `pub use` (`EditorRoute`, `MapSaveLink`); `routes/editor/view_state.rs` o `MapLook`, o `ViewState` e os auxiliares (`start_camera`, `empty_viewport`, `warn_on_error`, `pointer_at`); `routes/editor/viewport_pane.rs` o `ViewportPane` privado com os ouvintes do `main` (traço e seleção, ver os filhos); `routes/editor/autosave.rs` e `save_notice.rs` o salvamento; `routes/editor/stress.rs` o `StressState`, `stress_scene_for` e `use_scene_mode`; `routes/editor/tests.rs` + `tests/` os testes da tela. Itens dos submódulos são `pub(super)`.
+- Estado: `Signal<EditorTool>` da ferramenta ativa e `Signal<bool>` do tooltip aberto. Clique escolhe a ferramenta e fecha o tooltip; o atalho escolhe e abre o tooltip da ativa (nome + `kbd` do atalho); qualquer outra tecla o fecha.
+- Teclado: a moldura (`div.editor-frame`, `tabindex="-1"`) pega o foco no `onmounted` e em qualquer clique dentro dela, e o `onkeydown` dela recebe as teclas que sobem dos botões. Ordem do `onkeydown`: navegação → desfazer/refazer → teclas da seleção → teclas do traço → espaço → troca de ferramenta. Campos de texto e ranges dos painéis param a propagação. Tab percorre as ferramentas com o foco em ouro.
+- O painel Grid mostra o grid do documento (sem documento, `GridSettings::default()`), só leitura, formatado pelo i18n.
+- Caminho na barra: `TitleBar { path: Vec<TitleCrumb { label, on_select: Option<EventHandler<()>> }> }`. O último nível é o mapa (`span.title-bar__map`); os outros, `span.title-bar__library` com um `a href="#"` quando têm `on_select` (o clique faz `prevent_default` e chama o handler). Sem `path`, "Biblioteca / Mapa sem nome".
+- Conta na barra de título: com a sessão no contexto (`Signal<SessionPhase>` em `SignedIn` + `SessionDriver`), a `TitleBar` recebe `TitleBarAccount { username, on_sign_out }` e mostra, depois de desfazer/refazer, `div.title-bar__account` com `span.title-bar__user` e o `IconButton` `LogOut` (`aria-label` "Sair da conta <usuário>", chave `editor-sign-out`). O clique roda `driver.sign_out()` (passando pela guarda da saída do autosave). Sem sessão no contexto (cena de carga, mockup, testes), sem conta. Na janela sem moldura, a mesma barra leva a área de arrastar (`WindowDragRegion`, depois do caminho) e os controles da janela (`WindowControls`, colados à direita depois do Sair), ver [`../app/interface.md`](../app/interface.md).
+
+## Rota `/maps/:id` (`app/src/routes/editor/open_map.rs`, `daidalos_app::routes::EditorRoute`)
+
+- `EditorRoute { id }` lê `GET /maps/:id` por um `use_resource` (reativo ao `id`) com o `Arc<dyn LibraryRepository>` e o token do `SessionDriver` do contexto. A tela edita o documento recebido e o salva sozinha: [`salvamento.md`](salvamento.md).
+- Estados: lendo → `overlay` "Abrindo o mapa…" (`p.library-state__text`, `role="status"`); pronto → `document` do `MapResponse`; `NotFound` (apagado, na lixeira ou de outro dono) → "Este mapa não está mais aqui" / "Ele foi apagado ou movido para a lixeira." / "Voltar à biblioteca" (`SecondaryButton`, abre a raiz); `Offline` → "Sem conexão com o servidor. Confira sua internet e tente de novo.", outra falha → "Algo deu errado do nosso lado. Tente de novo em instantes.", ambas em `FormMessage` de erro com "Tentar de novo" (`restart` do recurso); `Unauthenticated` → `SessionDriver::expire()` (a guarda leva ao login com "Sua sessão terminou").
+- Caminho: `folder_path` da `LibraryView` do contexto (as pastas já lidas pela biblioteca) até a pasta do mapa, mais o nome. Antes da resposta, a pasta e o nome vêm do mapa na lista da vista; sem ele, o último nível diz "Abrindo…" (erro: "Mapa indisponível"); no 404, "Mapa não encontrado" e só a "Biblioteca". Clique num nível → `driver.open(lugar)` por `spawn_forever` (a tarefa sobrevive ao editor desmontar) + `navigator().push(Route::Library {})`.
+- Textos no `editor.ftl` (`editor-map-*`, `editor-crumb-*`, `editor-back-to-library`); `.editor-state` no `theme.css`.
+
+## Testes
+
+- `cargo test -p daidalos-app editor::tool`: atalhos, modificadores e as chaves do `editor.ftl` de cada ferramenta (sem UI).
+- `cargo test -p daidalos-app editor::frame` e `routes::editor`: os componentes por `dioxus-ssr` com o `Translator` posto por `provide_root_context` (botão pressionado, separadores, tooltip, desabilitados, grid formatado, dica, ordem das partes).

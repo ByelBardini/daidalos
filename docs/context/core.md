@@ -1,6 +1,6 @@
 # core (`daidalos-core`)
 
-Rust puro com as regras que o app **e** o servidor usam. Hoje tem os valores do grid e do mundo e o `MapDocument` schema 1 (nome, grid e fundo, sem camadas) com a migração, e as regras da biblioteca (nomes de pasta e tag, limites, árvore de pastas, nome da cópia); comandos, render e exportação ainda não existem (alvo na spec §4, §6, §7).
+Rust puro com as regras que o app **e** o servidor usam. Hoje tem os valores do grid e do mundo, as formas (retângulo, elipse, polígono) e o snap, o `MapDocument` schema 2 (nome, grid, fundo e camadas de Chão com formas pintadas) com a migração do 1, e as regras da biblioteca (nomes de pasta e tag, limites, árvore de pastas, nome da cópia) e os comandos de camada e de forma com o histórico de desfazer/refazer; render e exportação ainda não existem (alvo na spec §4, §6, §7).
 
 ## Regras do crate
 
@@ -8,17 +8,29 @@ Rust puro com as regras que o app **e** o servidor usam. Hoje tem os valores do 
 - Valores imutáveis: campo privado, construtor que recusa citando o valor e a faixa (`thiserror`), getter `get()`/`x()`/`y()`. Exceção: `GridSettings` tem campos públicos porque cada campo já é válido pelo próprio tipo.
 - Serde nos valores que vão para o documento: o tipo validado desserializa por `#[serde(try_from = …, into = …)]`, então JSON inválido falha ao ler, nunca cria valor fora da faixa. Structs do documento usam `#[serde(deny_unknown_fields)]`.
 - Sem `as` que trunque. Float → inteiro (que a std não tem por `TryFrom`) só depois de conferir a faixa, com `#[expect(clippy::as_conversions, clippy::cast_possible_truncation, reason = …)]` na linha (`geometry/world.rs::floor_to_i32`).
-- Dependências: `serde`, `thiserror`; `serde_json` só em `[dev-dependencies]` (testes de serde).
+- Dependências: `serde`, `thiserror`, `uuid` (só como tipo dos ids `LayerId`/`ShapeId`; o app sorteia o v7); `serde_json` só em `[dev-dependencies]` (testes de serde). O `clippy.toml` do core proíbe `Uuid::now_v7` e `Uuid::new_v4` (o `new_v4` com `allow-invalid`, porque a feature `v4` não está ligada): o core não sorteia id.
 
 ## Módulos
 
 | Módulo | Arquivo | Tipos públicos |
 | ------ | ------- | -------------- |
 | `document` | `src/document/color.rs` | `Color` (RGB 8 bits; `rgb`, `from_hex`, `to_hex`, `red`/`green`/`blue`), `ColorError::InvalidHex { text }` |
-| `document` | `src/document/map_document.rs` | `MapDocument` (`new`, `rename`, getters `schema_version`/`name`/`grid`/`background`), `DocumentName` (`new`, `as_str`, `MAX_CHARS`), `DocumentNameError::Length { length }`, `SchemaVersion` (`CURRENT`, `get`) |
-| `document` | `src/document/migration.rs` | `MigrationError::{FromTheFuture, Unknown} { found }`; privados: `RawMapDocument` (o documento como gravado) e `upgrade` |
+| `document` | `src/document/map_document.rs` (testes em `map_document/tests.rs`) | `MapDocument` (`new`, `rename`, getters `schema_version`/`name`/`grid`/`background`/`layers`/`layer(id)`, `content_bounds`; `pub(crate)` `layers_mut`/`layer_mut` para os comandos), `MapDocumentError::{Migration, DuplicateLayerId { id }, DuplicateShapeId { id }}`, `DocumentName` (`new`, `as_str`, `MAX_CHARS`), `DocumentNameError::Length { length }`, `SchemaVersion` (`CURRENT`, `get`) |
+| `document` | `src/document/ids.rs` | `LayerId` (`FIRST`), `ShapeId`: newtypes de `Uuid` (`from_uuid`, `as_uuid`, `Display`), serde texto; gerados por uma macro privada |
+| `document` | `src/document/layer.rs` | `Layer` (`floor(id, name)`, getters `id`/`name`/`visible`/`locked`/`opacity`/`content`/`shapes`; `pub(crate)` `set_name`/`set_visible`/`set_locked`/`set_opacity`/`shapes_mut`, `first_floor`), `LayerContent::Floor { shapes }`, `LayerName` (`new`, `as_str`, `MAX_CHARS`), `LayerNameError::Length { length }` |
+| `document` | `src/document/area_fill.rs` | `AreaFill` (`new(id, geometry, fill, stroke)`, getters `id`/`geometry`/`fill`/`stroke`/`bounds`; muda-se construindo outra com o mesmo id), `ShapeStroke { color, width }` (campos públicos), `StrokeWidth` (`new`, `get`, `DEFAULT` 0,1), `StrokeWidthError::OutOfRange { value }` |
+| `document` | `src/document/migration.rs` | `MigrationError::{FromTheFuture { found }, Unknown { found }, LayersInSchema1, MissingLayers { found }}`; privados: `RawMapDocument` (o documento como gravado, `layers` opcional), `UpgradedDocument` e `upgrade` |
 | `document` | `src/document/grid.rs` | `Opacity`, `GridThickness`, `GridError`, `GridLineStyle { Line, Dotted }`, `GridSettings`, `MAP_BACKGROUND_DEFAULT` |
-| `geometry` | `src/geometry/world.rs` | `WorldPoint`, `CellCoord`, `WorldError` |
+| `commands` | `src/commands/mod.rs` | `EditCommand::{AddLayer { layer, index }, RemoveLayer { id }, RenameLayer { id, name }, MoveLayer { id, to_index }, SetLayerVisible { id, visible }, SetLayerLocked { id, locked }, SetLayerOpacity { id, opacity }, AddShape { layer, shape }, RemoveShapes { layer, ids }, RestoreShapes { layer, shapes: Vec<(usize, AreaFill)> }, ReplaceGeometry { layer, changes: Vec<(ShapeId, ShapeGeometry)> }, SetShapeStyle { layer, ids, fill: Option<Color>, stroke: Option<Option<ShapeStroke>> }, RestoreStyles { layer, styles: Vec<(ShapeId, Color, Option<ShapeStroke>)> }, Batch(Vec<EditCommand>)}`, `apply(self, &mut MapDocument) -> Result<EditCommand, CommandError>` (devolve o inverso) |
+| `commands` | `src/commands/error.rs` | `CommandError::{LayerNotFound { id }, LayerLocked { id }, ShapeNotFound { id }, IndexOutOfRange { index, len }, DuplicateId { id: Uuid }}` |
+| `commands` | `src/commands/history.rs` | `History` (`new(limit)`, `Default` = 200, `execute`, `undo`/`redo` → `Ok(false)` sem passo, `can_undo`, `can_redo`), `HISTORY_LIMIT` (200) |
+| `commands` | `src/commands/layer_commands.rs` | privado: uma função por operação de camada; `pub(super)` `existing_layer_mut` e `document_has_shape` para os comandos de forma |
+| `commands` | `src/commands/shape_commands.rs` (testes em `shape_commands/tests.rs`) | privado: uma função por comando de forma; `rewrite_shapes<T>` serve `ReplaceGeometry` e `RestoreStyles` |
+| `geometry` | `src/geometry/world.rs` | `WorldPoint` (`new`, `x`, `y`, `offset(dx, dy)`), `CellCoord`, `WorldError` |
+| `geometry` | `src/geometry/world_rect.rs` | `WorldRect` (`from_corners`, `min`, `max`, `width`, `height`, `center`, `union`, `intersects`, `contains`) |
+| `geometry` | `src/geometry/shape.rs` (testes em `shape/tests.rs`) | `ShapeGeometry` (`rect`, `ellipse`, `polygon`, `view`, `bounds`, `contains`, `translated`, `fitted`), `ShapeView<'_>::{Rect, Ellipse { center, rx, ry }, Polygon(&[WorldPoint])}`, `ShapeError::{Rect, Ellipse, TooFewPoints, ZeroArea, World}` |
+| `geometry` | `src/geometry/polygon.rs` | privado: `signed_area` (shoelace), `contains_even_odd` |
+| `geometry` | `src/geometry/snap.rs` | `snap_to_grid` |
 | `geometry` | `src/geometry/pixels_per_cell.rs` | `PixelsPerCell`, `PixelsPerCellError` |
 | `library` | `src/library/names.rs` | `MapName`/`MapNameError` (reexport de `DocumentName`/`DocumentNameError`), `FolderName`, `FolderNameError::Length { length }`, `TagName` (`folded`), `TagNameError::Length { length }`, `MAX_TAGS_PER_MAP` (20), `MAX_FOLDER_DEPTH` (16), `copy_name` |
 | `library` | `src/library/folder_tree.rs` | `FolderTree<Id>` (`new`, `depth`, `subtree_height`, `descendants`, `check_move`, `check_create`), `FolderTreeError<Id>::{MissingParent, Cycle}`, `FolderMoveError<Id>::{IntoItself, TooDeep, UnknownFolder}` |
@@ -37,14 +49,28 @@ Os submódulos são privados; tudo sai por `pub use` em `document/mod.rs`, `geom
 | `TagName` | 1..=40 `char` depois do trim; `folded()` (minúsculas) é a chave da unicidade, igual ao índice `lower(name)` do Postgres | `tag name must have 1..=40 characters after trimming, got <n>` | texto |
 | Tags por mapa | `MAX_TAGS_PER_MAP` = 20 | (quem aplica: api/server) | — |
 | Profundidade de pasta | `MAX_FOLDER_DEPTH` = 16 níveis (filha da raiz = 1) | `folder depth must be <= 16, got <depth>` (`FolderMoveError::TooDeep`) | — |
-| `SchemaVersion` | `1..=CURRENT` (hoje 1) na leitura | `map document schema_version must be <= 1, got <v>` (futura) · `… must be 1..=1, got 0` | número; escreve sempre `CURRENT` |
+| `SchemaVersion` | `1..=CURRENT` (hoje 2) na leitura | `map document schema_version must be <= 2, got <v>` (futura) · `… must be 1..=2, got 0` · `map document schema_version 1 has no layers` · `map document schema_version 2 needs layers` | número; escreve sempre `CURRENT` |
+| `LayerName` | 1..=80 `char` depois do trim das pontas | `layer name must have 1..=80 characters after trimming, got <n>` | texto |
+| `StrokeWidth` | `(0.0, 1.0]` célula; padrão 0,1 | `stroke width must be (0.0, 1.0] cells, got <v>` (`NaN` recusado) | número |
+| `LayerId`, `ShapeId` | `Uuid`; únicos no documento (forma: no documento inteiro, não só na camada) | `map document has duplicate layer id <id>` · `map document has duplicate shape id <id>` | texto `"00000000-0000-7000-8000-000000000001"` |
 | `GridLineStyle` | `Line` (padrão), `Dotted` | — | `"line"`, `"dotted"` |
-| `WorldPoint` | `x`, `y` finitos, em células | `world point must have finite coordinates, got (<x>, <y>)` | — (ainda não) |
+| `WorldPoint` | `x`, `y` finitos, em células | `world point must have finite coordinates, got (<x>, <y>)` | par `[x, y]`; não finito (`[1e40, 0]`) falha ao ler |
+| `WorldRect` | `min <= max` em cada eixo; largura/altura 0 aceitas | — (normaliza os cantos) | `{"min":[x,y],"max":[x,y]}`; cantos trocados normalizam ao ler |
+| `ShapeGeometry` retângulo | largura e altura `> 0` | `rectangle must have width and height > 0 cells, got <w> × <h>` | `{"kind":"rect","min":[1,1],"max":[9,7]}` |
+| `ShapeGeometry` elipse | raios finitos `> 0`; caixa finita | `ellipse radii must be > 0 cells, got (<rx>, <ry>)` | `{"kind":"ellipse","center":[5,4],"radii":[1.5,1.5]}` |
+| `ShapeGeometry` polígono | `>= 3` pontos distintos e área `> 0`; autointerseção aceita | `polygon must have >= 3 distinct points, got <n>` · `polygon must have area > 0 cells², got <a>` | `{"kind":"polygon","points":[[9,3],[11,3],[11,1.5]]}` |
 | `CellCoord` | `i32` por eixo, negativos incluídos | `CellCoord::containing` fora de `i32`: `world point must lie within i32 cell range, got (<x>, <y>)` | — (ainda não) |
 | `PixelsPerCell` | `10..=400`; `MIN` 10, `MAX` 400, `DEFAULT` 70 (= 100 %) | `pixels per cell must be 10..=400, got <v>` | — (não vai para o documento) |
 
 - `CellCoord::containing(point)` arredonda para baixo: `(-0.5, 2.99)` → `(-1, 2)`.
 - `PixelsPerCell::clamped(v)` traz qualquer valor para a faixa (zoom da roda passando do limite); `NaN` vira `MIN`.
+
+## Formas e snap
+
+- `ShapeGeometry` tem campos privados; quem desenha lê por `view()` (`ShapeView`). A caixa (`bounds`) é calculada no construtor e guardada. JSON lido passa pelo construtor (`try_from` de um `RawShape` com `tag = "kind"`, `deny_unknown_fields`).
+- `contains`: retângulo com a borda; elipse `((x−cx)/rx)² + ((y−cy)/ry)² <= 1`; polígono pela **even-odd** (raio horizontal, paridade) — a mesma regra do `fill-rule="evenodd"` do SVG e do `FillRule::EvenOdd` do tiny-skia. O miolo de um pentagrama fica fora.
+- `translated(dx, dy)` e `fitted(from, to)` passam pelo mesmo mapa afim por eixo (`to.min + (p − from.min) × escala`; raios × |escala|) e reconstroem pelo construtor: resultado degenerado (caixa `to` de largura 0) recusa com o erro da forma; `from` sem largura dá `ShapeError::World` (escala infinita).
+- `snap_to_grid(point)`: cada eixo no múltiplo de 0,5 célula mais próximo (cantos, centros, meios das bordas) por `(2·v).round() / 2`; empate para longe do zero (`0.25` → `0.5`, `-0.25` → `-0.5`). Recusa só quando `2·v` estoura `f32`.
 
 ## Padrões
 
@@ -53,10 +79,29 @@ Os submódulos são privados; tudo sai por `pub use` em `document/mod.rs`, `geom
 
 ## Documento do mapa
 
-- `MapDocument::new(name)` nasce com `SchemaVersion::CURRENT`, `GridSettings::default()` e `MAP_BACKGROUND_DEFAULT`; `rename` troca só o nome. Campos privados, `deny_unknown_fields` (`"layers"` é recusado no schema 1).
-- Leitura por um caminho só: `#[serde(try_from = "RawMapDocument")]` → `upgrade` aplica os passos até `CURRENT` (hoje nenhum) → `MapDocument`. Escrita direta, com o `schema_version` atual.
-- **Mudou a forma do documento** (campo novo, camadas): sobe `SchemaVersion::CURRENT`, o `RawMapDocument` passa a aceitar as versões antigas e `upgrade` ganha o passo. Arquivo antigo continua abrindo.
-- JSON de referência (testes do core e do server): `{"schema_version":1,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8"}`.
+- `MapDocument::new(name)` nasce com `SchemaVersion::CURRENT`, `GridSettings::default()`, `MAP_BACKGROUND_DEFAULT` e uma camada de Chão vazia "Chão" com id `LayerId::FIRST`, visível, destravada, opacidade 1; `rename` troca só o nome. Campos privados, `deny_unknown_fields`. Fora do crate é só leitura: a mutação (`layers_mut`, `layer_mut`, os setters `pub(crate)` da `Layer`) existe para os comandos de undo/redo (`commands`); o `#[allow(dead_code, reason)]` dos dois `impl` (em `layer.rs` e `map_document.rs`) ficou sem motivo, porque todos já têm uso, e pode sair.
+- Camadas de baixo para cima (a última desenha por cima); as formas da camada idem. `layers: []` é válido. Hoje só `LayerContent::Floor { shapes: Vec<AreaFill> }` (serde `{"kind":"floor","shapes":[…]}`); os outros tipos entram com outro schema.
+- `LayerId::FIRST` = `00000000-0000-7000-8000-000000000001` é constante porque a migração roda dentro do `serde` (sem parâmetro) e o core não sorteia; o id só precisa ser único no documento, e as camadas novas vêm do app com v7.
+- `content_bounds()`: união das caixas (`ShapeGeometry::bounds`, sem a espessura do contorno) das formas das camadas **visíveis**; `None` sem forma visível ("Enquadrar tudo").
+- Leitura por um caminho só: `#[serde(try_from = "RawMapDocument")]` → `upgrade` aplica os passos até `CURRENT` → ids únicos (camada e forma) → `MapDocument`. O erro é `MapDocumentError` (a `MigrationError` vai dentro, transparente). Escrita direta, com o `schema_version` atual.
+- Migração 1 → 2: o schema 1 sem `layers` ganha a camada "Chão" (`LayerId::FIRST`); schema 1 com `layers` → `LayersInSchema1`; schema 2 sem `layers` → `MissingLayers { found: 2 }`. Polígono inválido dentro do JSON falha a leitura (o construtor da forma vale no documento).
+- **Mudou a forma do documento** (campo novo, tipo de camada): sobe `SchemaVersion::CURRENT`, o `RawMapDocument` passa a aceitar as versões antigas e `upgrade` ganha o passo. Arquivo antigo continua abrindo.
+- JSON de referência do schema 2 (testes do core e do server): `{"schema_version":2,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8","layers":[{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"floor","shapes":[]}}]}`.
+- JSON do schema 1 (só leitura; abre como o de cima): `{"schema_version":1,"name":"Cripta do Rei Afogado","grid":{…padrão…},"background":"#d9cfb8"}`.
+- Forma no JSON: `{"id":"<uuid>","geometry":{"kind":"rect","min":[1.0,1.0],"max":[9.0,7.0]},"fill":"#8a8273","stroke":{"color":"#5b564d","width":0.1}}` (`"stroke":null` sem contorno).
+
+## Comandos e histórico
+
+- Toda edição do documento é um `EditCommand`; `apply` consome o comando e devolve o **inverso** (aplicar o inverso volta o documento exato, `assert_eq!` do documento inteiro). Comando recusado não muda o documento.
+- Inversos: `AddLayer` ↔ `RemoveLayer` (o `RemoveLayer` devolve `AddLayer` com a camada inteira, formas incluídas, e o índice de antes); `MoveLayer` devolve `MoveLayer` para o índice de origem; os `Set*`/`RenameLayer` devolvem o mesmo comando com o valor antigo.
+- Índices de baixo para cima (0 = embaixo). `AddLayer` aceita `0..=len`; `MoveLayer` aceita `0..=len−1` (a lista sem a camada) e o erro cita esse tamanho: `IndexOutOfRange { index: 3, len: 2 }` num mapa de 3 camadas. Mensagem: `layer index must be 0..=<len>, got <index>`.
+- `AddLayer` recusa `DuplicateId` se o id da camada **ou** de alguma forma dela já existe no documento (o documento com id repetido não abre). `DuplicateId` guarda o `Uuid` porque serve a camada e a forma.
+- Camada travada aceita todos os comandos de camada (senão não destrava); a recusa `LayerLocked` é só para os comandos de forma — **todos** eles, inversos (`RestoreShapes`, `RestoreStyles`) incluídos.
+- Comandos de forma conferem tudo antes de mexer, nesta ordem: camada (`LayerNotFound`) → trava (`LayerLocked`) → ids (`ShapeNotFound` no primeiro id fora da camada, inclusive id de outra camada; `DuplicateId` para id já usado em qualquer camada) → posições (`IndexOutOfRange`).
+- Inversos de forma: `AddShape` (no topo da camada) ↔ `RemoveShapes`; `RemoveShapes` (ids em qualquer ordem) devolve `RestoreShapes` com `(índice de antes, forma)` em ordem crescente, que insere em ordem (a n-ésima aceita `0..=` tamanho + n); `ReplaceGeometry` devolve `ReplaceGeometry` com as geometrias antigas; `SetShapeStyle` (`None` = não mexe, `Some(None)` = tira o contorno) devolve `RestoreStyles` com o estilo de antes de cada forma. Mover e redimensionar: o app calcula a geometria com `ShapeGeometry::translated`/`fitted` e manda um `ReplaceGeometry` (um passo para a seleção inteira).
+- `AreaFill` não tem setter: trocar geometria ou estilo constrói `AreaFill::new(id, …)` com o mesmo id e escreve por `Layer::shapes_mut()`.
+- `Batch(Vec)`: um passo só. Aplica em ordem; o inverso é `Batch` dos inversos do último para o primeiro. Se um falha, desfaz os já aplicados e devolve o erro (atômico). O desfazer interno usa `expect` com motivo: o inverso de um comando recém-aplicado sempre vale.
+- `History`: guarda os inversos (`VecDeque`, até `limit`; passou, descarta o mais antigo) e a pilha de refazer. `execute` aplica, guarda e limpa o refazer; erro não muda documento nem histórico. `undo`/`redo` clonam o passo antes de aplicar: se o documento mudou fora do histórico e o passo falha, o passo fica e o erro sobe.
 
 ## Biblioteca
 
@@ -73,5 +118,10 @@ Os submódulos são privados; tudo sai por `pub use` em `document/mod.rs`, `geom
 
 - `i32::MAX` não cabe exato em `f32` (vira 2³¹): o limite superior de `floor_to_i32` é exclusivo (`< 2_147_483_648.0`).
 - `f32::clamp` devolve `NaN` para `NaN`: por isso `PixelsPerCell::clamped` trata `NaN` antes.
+- A área do polígono é a do shoelace (com sinal, depois `abs`): um laço simétrico (gravata `[(0,0),(2,2),(2,0),(0,2)]`) tem área 0 e é recusado, mesmo pintando duas metades. O pentagrama tem área ≠ 0 e passa.
+- `!(x > 0.0)` dispara o `clippy::neg_cmp_op_on_partial_ord`: para recusar `NaN` junto escreva `x.is_nan() || x <= 0.0`.
+- `WorldRect::center` soma as metades (`min/2 + max/2`); `(min + max) / 2` estoura perto de `f32::MAX`.
 - A regra do nome do mapa mora só no `DocumentName`: `library` o reexporta como `MapName` (e a api usa esse), nunca reescreve a faixa.
 - `rustfmt` no `document/mod.rs` formata também os submódulos: rode-o só nos arquivos tocados ou devolva o CRLF dos outros com `git checkout --`.
+- `assert!(x.is_empty())` dispara o `clippy::assert_is_empty` (Rust 1.99) nos testes: escreva `assert_eq!(x, [])`.
+- Um path de `disallowed-methods` que não existe (método atrás de feature desligada, como `Uuid::new_v4` sem `v4`) dá aviso do Clippy; marque a entrada com `allow-invalid = true`.
