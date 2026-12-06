@@ -326,7 +326,7 @@ fn EditorFrame(
     let editable = block.is_none() && !stopped;
     let history = use_title_bar_history(editing).filter(|_| !stopped);
     let on_layer_event = use_layer_events(editing).filter(|_| !stopped);
-    let layers = map.as_deref().map(layer_rows).unwrap_or_default();
+    let layers = map.as_deref().map_or_else(Vec::new, layer_rows);
     let (active_layer, layer_opacity) = editing.read().as_ref().map_or((None, None), |state| {
         (state.active_layer(), active_opacity_percent(state))
     });
@@ -357,8 +357,7 @@ fn EditorFrame(
     let path = leave.guard_path(path);
     let map_name = map
         .as_deref()
-        .map(|map| map.name().as_str().to_owned())
-        .unwrap_or_default();
+        .map_or_else(String::new, |map| map.name().as_str().to_owned());
     let notice = saving.map(|saving| {
         let status = saving.status();
         rsx! { SaveNotice { status, on_action: move |action| saving.act(action) } }
