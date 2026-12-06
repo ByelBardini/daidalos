@@ -7,7 +7,7 @@ use time::OffsetDateTime;
 use time::macros::datetime;
 
 use super::*;
-use crate::modules::maps::MapTag;
+use crate::modules::maps::{ListFilter, MapRepository, MapRepositoryFuture, MapTag};
 use crate::test_support::{FakeClock, InMemoryMapRepository, SequentialIds};
 
 const NOW: OffsetDateTime = datetime!(2026-12-02 10:00 UTC);
@@ -188,7 +188,7 @@ async fn create_starts_at_schema_1_and_version_1() {
     assert_eq!(created.doc_version, 1);
     let stored = fixture.stored(Uuid::parse_str(created.id.as_str()).unwrap());
     assert_eq!(stored.document.schema_version(), SchemaVersion::CURRENT);
-    assert_eq!(SchemaVersion::CURRENT.get(), 1);
+    assert_eq!(SchemaVersion::CURRENT.get(), 2);
     assert_eq!(stored.created_at, NOW);
 }
 
@@ -241,4 +241,137 @@ async fn trashed_map_cannot_be_opened_nor_trashed_again() {
         .await
         .unwrap_err();
     assert!(matches!(again, MapsError::NotFound { .. }), "{again:?}");
+}
+
+fn crypt_document() -> MapDocument {
+    MapDocument::new(DocumentName::new("Cripta — térreo").unwrap())
+}
+
+#[tokio::test]
+async fn save_document_persists_before_answering_the_new_version() {
+    let fixture = Fixture::with_tavern(3);
+    let request = SaveMapDocumentRequest::new(3, crypt_document());
+
+    let summary = fixture
+        .service
+        .save_document(OWNER, &tavern_id(), request)
+        .await
+        .unwrap();
+
+    assert_eq!(summary.doc_version, 4);
+    assert_eq!(summary.name.as_str(), "Cripta — térreo");
+    let stored = fixture.stored(TAVERN);
+    assert_eq!(stored.document, crypt_document());
+    assert_eq!(stored.doc_version, 4);
+    assert_eq!(stored.updated_at, NOW);
+}
+
+#[tokio::test]
+async fn save_document_of_another_owner_map_is_not_found_and_saves_nothing() {
+    let fixture = Fixture::with_tavern(1);
+    let request = SaveMapDocumentRequest::new(1, crypt_document());
+
+    let refused = fixture
+        .service
+        .save_document(STRANGER, &tavern_id(), request)
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(refused, MapsError::NotFound { kind: "map", .. }),
+        "{refused:?}"
+    );
+    assert_eq!(fixture.stored(TAVERN), tavern(1));
+}
+
+/// Deixa outra escrita (o `rival`) passar entre a leitura e o `UPDATE` do serviço.
+struct RacingMapRepository {
+    inner: InMemoryMapRepository,
+    rival: StoredMap,
+}
+
+impl MapRepository for RacingMapRepository {
+    fn folder_is_live(&self, owner_id: Uuid, folder: Uuid) -> MapRepositoryFuture<'_, bool> {
+        self.inner.folder_is_live(owner_id, folder)
+    }
+
+    fn tag_exists(&self, owner_id: Uuid, tag: Uuid) -> MapRepositoryFuture<'_, bool> {
+        self.inner.tag_exists(owner_id, tag)
+    }
+
+    fn list<'a>(
+        &'a self,
+        owner_id: Uuid,
+        filter: &'a ListFilter,
+        sort: daidalos_api::maps::MapSort,
+    ) -> MapRepositoryFuture<'a, Vec<StoredMap>> {
+        self.inner.list(owner_id, filter, sort)
+    }
+
+    fn find_live(&self, owner_id: Uuid, id: Uuid) -> MapRepositoryFuture<'_, Option<StoredMap>> {
+        self.inner.find_live(owner_id, id)
+    }
+
+    fn insert<'a>(&'a self, map: &'a StoredMap) -> MapRepositoryFuture<'a, bool> {
+        self.inner.insert(map)
+    }
+
+    fn save_versioned<'a>(
+        &'a self,
+        map: &'a StoredMap,
+        expected: u64,
+    ) -> MapRepositoryFuture<'a, bool> {
+        Box::pin(async move {
+            self.inner.save_versioned(&self.rival, expected).await?;
+            self.inner.save_versioned(map, expected).await
+        })
+    }
+
+    fn move_to<'a>(&'a self, moved: &'a StoredMap) -> MapRepositoryFuture<'a, bool> {
+        self.inner.move_to(moved)
+    }
+
+    fn trash(&self, owner_id: Uuid, id: Uuid, at: OffsetDateTime) -> MapRepositoryFuture<'_, bool> {
+        self.inner.trash(owner_id, id, at)
+    }
+}
+
+/// A taverna na versão 3 e um rival que grava a cripta (versão 4) antes do serviço.
+fn racing_service() -> (MapsService, Arc<RacingMapRepository>) {
+    let inner = InMemoryMapRepository::default();
+    inner.seed(tavern(3));
+    let mut rival = tavern(4);
+    rival.document = crypt_document();
+    let repository = Arc::new(RacingMapRepository { inner, rival });
+    let service = MapsService::new(
+        repository.clone(),
+        Arc::new(SequentialIds::default()),
+        Arc::new(FakeClock::new(NOW)),
+    );
+    (service, repository)
+}
+
+#[tokio::test]
+async fn save_document_that_loses_the_race_is_a_conflict_and_keeps_the_rival() {
+    let (service, repository) = racing_service();
+    let mine = MapDocument::new(DocumentName::new("Minha versão").unwrap());
+
+    let refused = service
+        .save_document(OWNER, &tavern_id(), SaveMapDocumentRequest::new(3, mine))
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            refused,
+            MapsError::DocVersionConflict {
+                current: 4,
+                got: 3,
+                ..
+            }
+        ),
+        "{refused:?}"
+    );
+    let stored = repository.inner.stored();
+    assert_eq!(stored[0].map.document, crypt_document());
 }

@@ -114,15 +114,15 @@ impl InMemoryMapRepository {
         found.map(change).is_some()
     }
 
-    fn rename_now(&self, renamed: &StoredMap, expected: u64) -> bool {
+    fn save_now(&self, saved: &StoredMap, expected: u64) -> bool {
         let mut maps = self.maps.lock().unwrap_or_else(PoisonError::into_inner);
         let found = maps.iter_mut().find(|row| {
-            row.map.id == renamed.id
-                && row.map.owner_id == renamed.owner_id
+            row.map.id == saved.id
+                && row.map.owner_id == saved.owner_id
                 && row.deleted_at.is_none()
                 && row.map.doc_version == expected
         });
-        found.map(|row| row.map = renamed.clone()).is_some()
+        found.map(|row| row.map = saved.clone()).is_some()
     }
 
     fn move_now(&self, moved: &StoredMap) -> bool {
@@ -180,12 +180,12 @@ impl MapRepository for InMemoryMapRepository {
         Box::pin(async move { Ok(inserted) })
     }
 
-    fn save_rename<'a>(
+    fn save_versioned<'a>(
         &'a self,
         map: &'a StoredMap,
         expected: u64,
     ) -> MapRepositoryFuture<'a, bool> {
-        let saved = self.rename_now(map, expected);
+        let saved = self.save_now(map, expected);
         Box::pin(async move { Ok(saved) })
     }
 

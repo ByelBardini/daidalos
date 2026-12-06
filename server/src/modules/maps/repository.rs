@@ -39,7 +39,8 @@ const INSERT_MAP: &str = "INSERT INTO maps \
 const INSERT_TAGS: &str = "INSERT INTO map_tags (map_id, tag_id) \
      SELECT $1, id FROM tags WHERE owner_id = $2 AND id = ANY($3)";
 
-const SAVE_RENAME: &str = "UPDATE maps SET name = $4, document = $5::jsonb, schema_version = $6, \
+// O renomear e o salvar do documento: a condição na versão segura a escrita velha.
+const SAVE_VERSIONED: &str = "UPDATE maps SET name = $4, document = $5::jsonb, schema_version = $6, \
      doc_version = $7, updated_at = $8 \
      WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL AND doc_version = $3";
 
@@ -113,12 +114,12 @@ pub trait MapRepository: Send + Sync {
     fn insert<'a>(&'a self, map: &'a StoredMap) -> MapRepositoryFuture<'a, bool>;
 
     /// Grava nome, documento, versão e `updated_at` só se o banco ainda está em
-    /// `expected`; `false` quando nenhuma linha bateu.
+    /// `expected` (o renomear e o salvar do documento); `false` quando nenhuma linha bateu.
     ///
     /// # Errors
     ///
     /// [`MapRepositoryError::Database`] quando o banco recusa.
-    fn save_rename<'a>(
+    fn save_versioned<'a>(
         &'a self,
         map: &'a StoredMap,
         expected: u64,
@@ -257,14 +258,14 @@ impl PgMapRepository {
             .map_err(MapRepositoryError::Database)
     }
 
-    async fn update_renamed(
+    async fn update_versioned(
         &self,
         map: &StoredMap,
         expected: u64,
     ) -> Result<bool, MapRepositoryError> {
         let written = WrittenMap::of(map)?;
         let expected = written_version(map.id, expected)?;
-        sqlx::query(SAVE_RENAME)
+        sqlx::query(SAVE_VERSIONED)
             .bind(map.id)
             .bind(map.owner_id)
             .bind(expected)
@@ -394,12 +395,12 @@ impl MapRepository for PgMapRepository {
         Box::pin(self.insert_rows(map))
     }
 
-    fn save_rename<'a>(
+    fn save_versioned<'a>(
         &'a self,
         map: &'a StoredMap,
         expected: u64,
     ) -> MapRepositoryFuture<'a, bool> {
-        Box::pin(self.update_renamed(map, expected))
+        Box::pin(self.update_versioned(map, expected))
     }
 
     fn move_to<'a>(&'a self, moved: &'a StoredMap) -> MapRepositoryFuture<'a, bool> {

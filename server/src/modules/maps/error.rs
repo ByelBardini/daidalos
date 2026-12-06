@@ -41,7 +41,7 @@ pub enum MapsError {
         id: String,
     },
     /// O `doc_version` do pedido não é o do banco.
-    #[error("map {map} must be renamed from doc_version {current}, got {got}")]
+    #[error("map {map} must be saved from doc_version {current}, got {got}")]
     DocVersionConflict {
         /// O mapa.
         map: Uuid,
@@ -49,6 +49,12 @@ pub enum MapsError {
         current: u64,
         /// A versão que o pedido trouxe.
         got: u64,
+    },
+    /// O corpo do documento passou do teto do `PUT /maps/{id}/document`.
+    #[error("map document body must be at most {limit} bytes, got a larger body")]
+    DocumentTooLarge {
+        /// O teto em bytes (`MAX_MAP_DOCUMENT_BYTES`).
+        limit: usize,
     },
     /// O repositório falhou (inclusive documento ilegível).
     #[error(transparent)]
@@ -71,6 +77,10 @@ impl MapsError {
             Self::DocVersionConflict { .. } => {
                 (StatusCode::CONFLICT, LibraryErrorCode::DocVersionConflict)
             }
+            Self::DocumentTooLarge { .. } => (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                LibraryErrorCode::DocumentTooLarge,
+            ),
             Self::Repository(_) => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 LibraryErrorCode::Unexpected,
@@ -156,6 +166,23 @@ mod tests {
             )
         );
         assert!(error.to_string().contains(&Uuid::from_u128(5).to_string()));
+    }
+
+    #[test]
+    fn document_too_large_is_413_citing_the_limit() {
+        let error = MapsError::DocumentTooLarge { limit: 8_388_608 };
+
+        assert_eq!(
+            error.status_and_code(),
+            (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                LibraryErrorCode::DocumentTooLarge
+            )
+        );
+        assert!(
+            error.to_string().contains("at most 8388608 bytes"),
+            "{error}"
+        );
     }
 
     #[test]

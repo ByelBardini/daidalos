@@ -1,5 +1,6 @@
 //! Borda HTTP dos mapas: `GET`/`POST /maps`, `GET`/`PATCH`/`DELETE /maps/{id}`,
-//! `PUT /maps/{id}/folder` e `POST /maps/{id}/duplicate`. O dono vem sempre do `AuthUser`.
+//! `PUT /maps/{id}/folder`, `PUT /maps/{id}/document` e `POST /maps/{id}/duplicate`.
+//! O dono vem sempre do `AuthUser`.
 
 use axum::Json;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
@@ -7,8 +8,8 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use daidalos_api::library::MapId;
 use daidalos_api::maps::{
-    CreateMapRequest, MapListQuery, MapListResponse, MapResponse, MapSummary, MoveMapRequest,
-    RenameMapRequest,
+    CreateMapRequest, MAX_MAP_DOCUMENT_BYTES, MapListQuery, MapListResponse, MapResponse,
+    MapSummary, MoveMapRequest, RenameMapRequest, SaveMapDocumentRequest,
 };
 
 use super::error::MapsError;
@@ -21,6 +22,8 @@ const CREATE_SHAPE: &str =
     "JSON {\"name\": 1..=120 chars, \"folder_id\": folder id or null}, no other field";
 const RENAME_SHAPE: &str = "JSON {\"doc_version\": u64, \"name\": 1..=120 chars}, no other field";
 const MOVE_SHAPE: &str = "JSON {\"folder_id\": folder id or null}, no other field";
+const DOCUMENT_SHAPE: &str =
+    "JSON {\"doc_version\": u64, \"document\": map document}, no other field";
 
 pub(super) async fn get_maps(
     State(state): State<AppState>,
@@ -71,6 +74,28 @@ pub(super) async fn put_map_folder(
     let Json(request) = body.map_err(|rejection| invalid(MOVE_SHAPE, rejection.body_text()))?;
     let id = MapId::new(id);
     Ok(Json(state.maps.move_to(auth.user_id, &id, &request).await?))
+}
+
+pub(super) async fn put_map_document(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+    body: Result<Json<SaveMapDocumentRequest>, JsonRejection>,
+) -> Result<Json<MapSummary>, MapsError> {
+    let Json(request) = body.map_err(|rejection| document_rejection(&rejection))?;
+    let id = MapId::new(id);
+    let saved = state.maps.save_document(auth.user_id, &id, request).await?;
+    Ok(Json(saved))
+}
+
+// O `DefaultBodyLimit` da rota recusa pelo extrator: 413 é o corpo grande demais.
+fn document_rejection(rejection: &JsonRejection) -> MapsError {
+    if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        return MapsError::DocumentTooLarge {
+            limit: MAX_MAP_DOCUMENT_BYTES,
+        };
+    }
+    invalid(DOCUMENT_SHAPE, rejection.body_text())
 }
 
 pub(super) async fn post_map_duplicate(
