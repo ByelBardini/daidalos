@@ -137,6 +137,8 @@ pub enum LibraryErrorCode {
     NotFound,
     /// O `doc_version` enviado não é o atual.
     DocVersionConflict,
+    /// O documento passa do teto do corpo (`MAX_MAP_DOCUMENT_BYTES`).
+    DocumentTooLarge,
     /// Mover a pasta para ela mesma ou para uma descendente.
     FolderIntoItself,
     /// Mover ou criar a pasta passaria do limite de níveis.
@@ -181,6 +183,12 @@ mod tests {
             serde_json::from_str::<LibraryErrorBody>(&json).unwrap(),
             body
         );
+    }
+
+    #[test]
+    fn document_too_large_is_screaming_snake_case() {
+        let json = serde_json::to_string(&LibraryErrorCode::DocumentTooLarge).unwrap();
+        assert_eq!(json, r#""DOCUMENT_TOO_LARGE""#);
     }
 
     #[test]
