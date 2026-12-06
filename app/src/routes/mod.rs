@@ -10,7 +10,7 @@ mod session_gate;
 #[cfg(test)]
 mod routed_test_app;
 
-pub use editor::{EditorRoute, EditorScreen};
+pub use editor::{EditorRoute, EditorScreen, MapSaveLink};
 pub use library::LibraryRoute;
 pub use session_gate::{LoginRoute, SessionGate, SessionPorts, use_session_root};
 

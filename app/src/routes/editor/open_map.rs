@@ -1,7 +1,9 @@
 //! A rota `/maps/:id`: lê o mapa no server e abre a moldura do editor com o
 //! caminho, o fundo e o grid do documento. Enquanto lê, "Abrindo o mapa…";
 //! 404 (apagado, na lixeira ou de outro dono) mostra o "não encontrado"; um
-//! 401 encerra a sessão. O documento é só leitura: salvar é do plano do editor.
+//! 401 encerra a sessão. A moldura edita o documento recebido e o salva
+//! sozinha (autosave com o `doc_version` lido); "Recarregar o mapa" lê de
+//! novo depois de um conflito.
 
 use std::sync::Arc;
 
@@ -10,7 +12,7 @@ use daidalos_api::maps::MapResponse;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 
-use super::EditorScreen;
+use super::{EditorScreen, MapSaveLink};
 use crate::components::{FormMessage, FormMessageTone, SecondaryButton};
 use crate::editor::frame::TitleCrumb;
 use crate::i18n::{Translator, use_translator};
@@ -85,16 +87,27 @@ pub fn EditorRoute(id: String) -> Element {
         label: map_label(&translator, &state, &name),
         on_select: None,
     });
-    let (document, overlay) = match state {
-        MapOpening::Open(map) => (Some(map.document), None),
-        MapOpening::Opening => (None, Some(rsx! { MapOpeningStatus {} })),
-        MapOpening::NotFound => (None, Some(rsx! { MapNotFound { back_to } })),
+    let reload = use_callback(move |()| opening.restart());
+    let back = use_callback(move |()| back_to.call(LibraryPlace::Folder(None)));
+    let (document, overlay, save) = match state {
+        MapOpening::Open(map) => {
+            let link = MapSaveLink {
+                map: map.summary.id.clone(),
+                doc_version: map.summary.doc_version,
+                on_reload: reload,
+                on_back: back,
+            };
+            (Some(map.document), None, Some(link))
+        }
+        MapOpening::Opening => (None, Some(rsx! { MapOpeningStatus {} }), None),
+        MapOpening::NotFound => (None, Some(rsx! { MapNotFound { back_to } }), None),
         MapOpening::Failed(failure) => (
             None,
             Some(rsx! { MapReadFailed { failure, on_retry: move |()| opening.restart() } }),
+            None,
         ),
     };
-    rsx! { EditorScreen { path, document, overlay } }
+    rsx! { EditorScreen { path, document, overlay, save } }
 }
 
 /// Volta à biblioteca abrindo `place`. A leitura roda na raiz: o editor

@@ -1,7 +1,9 @@
 //! `GET /maps`, `POST /maps`, `GET /maps/{id}`, `PATCH /maps/{id}`,
-//! `PUT /maps/{id}/folder` e `PUT /maps/{id}/tags`: o resumo do mapa, a query
-//! da lista e os pedidos de criar, renomear, mover e marcar.
+//! `PUT /maps/{id}/folder`, `PUT /maps/{id}/tags` e `PUT /maps/{id}/document`:
+//! o resumo do mapa, a query da lista e os pedidos de criar, renomear, mover,
+//! marcar e salvar o documento.
 
+mod document;
 mod query;
 
 use std::collections::HashSet;
@@ -13,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::library::{FolderId, MapId, TagId, UnixMillis};
 
+pub use document::{MAX_MAP_DOCUMENT_BYTES, SaveMapDocumentRequest};
 pub use query::{MapListQuery, MapListQueryError, MapScope, MapSort, SearchText, SearchTextError};
 
 /// O que a miniatura desenha (fundo e grid), tirado do documento.

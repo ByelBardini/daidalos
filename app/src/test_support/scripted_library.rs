@@ -9,7 +9,7 @@ use daidalos_api::folders::{
 use daidalos_api::library::{FolderId, MapId, TagId};
 use daidalos_api::maps::{
     CreateMapRequest, MapListQuery, MapListResponse, MapResponse, MapSummary, MoveMapRequest,
-    RenameMapRequest, SetMapTagsRequest,
+    RenameMapRequest, SaveMapDocumentRequest, SetMapTagsRequest,
 };
 use daidalos_api::tags::{CreateTagRequest, RenameTagRequest, TagListResponse, TagSummary};
 use daidalos_api::trash::{RestoreResponse, TrashKind, TrashListResponse};
@@ -24,6 +24,8 @@ pub(crate) enum LibraryCall {
     CreateMap(CreateMapRequest),
     GetMap(MapId),
     RenameMap(MapId, RenameMapRequest),
+    /// O mapa e o `doc_version` enviado (o documento não é `Eq`).
+    SaveMapDocument(MapId, u64),
     MoveMap(MapId, MoveMapRequest),
     DuplicateMap(MapId),
     TrashMap(MapId),
@@ -69,6 +71,7 @@ scripted_queues! {
     create_map: MapSummary => with_create_map;
     get_map: MapResponse => with_get_map;
     rename_map: MapSummary => with_rename_map;
+    save_map_document: MapSummary => with_save_map_document;
     move_map: MapSummary => with_move_map;
     duplicate_map: MapSummary => with_duplicate_map;
     trash_map: () => with_trash_map;
@@ -134,6 +137,16 @@ impl LibraryRepository for ScriptedLibraryRepository {
     ) -> LibraryFuture<'a, MapSummary> {
         let call = LibraryCall::RenameMap(id.clone(), request.clone());
         self.answer(call, &self.rename_map)
+    }
+
+    fn save_map_document<'a>(
+        &'a self,
+        _: &'a SessionToken,
+        id: &'a MapId,
+        request: &'a SaveMapDocumentRequest,
+    ) -> LibraryFuture<'a, MapSummary> {
+        let call = LibraryCall::SaveMapDocument(id.clone(), request.doc_version);
+        self.answer(call, &self.save_map_document)
     }
 
     fn move_map<'a>(

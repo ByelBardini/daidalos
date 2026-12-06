@@ -46,7 +46,35 @@ jobs:
       - name: Unused dependencies
         run: cargo install cargo-machete --locked && cargo machete
 
-  test:
+  # The tests run in one job per crate group so they run in parallel; each job
+  # installs only what its crates need (the desktop libraries only for the app).
+  test-core:
+    needs: detect
+    if: needs.detect.outputs.workspace == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Test core and api
+        run: cargo test -p daidalos-core -p daidalos-api --locked
+
+  test-app:
+    needs: detect
+    if: needs.detect.outputs.workspace == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Install the Dioxus desktop system libraries
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev libssl-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Test app and xtask
+        run: cargo test -p daidalos-app -p xtask --locked
+
+  test-server:
     needs: detect
     if: needs.detect.outputs.workspace == 'true'
     runs-on: ubuntu-latest
@@ -69,14 +97,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the Rust toolchain
         run: rustup toolchain install stable --profile minimal && rustup default stable
-      - name: Install the Dioxus desktop system libraries
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev libssl-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Test
-        run: cargo test --workspace --locked
+      - name: Test server
+        run: cargo test -p daidalos-server --locked
 
   ci-ok:
-    needs: [detect, quality, test]
+    needs: [detect, quality, test-core, test-app, test-server]
     if: always()
     runs-on: ubuntu-latest
     steps:

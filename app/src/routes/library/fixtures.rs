@@ -241,6 +241,14 @@ pub(crate) mod dom_events {
                 .collect()
         }
 
+        /// Estes ouvintes na frente dos de `older` (um render anterior): o
+        /// elemento achado é o mais novo.
+        pub(crate) fn and(mut self, older: Self) -> Self {
+            self.listeners.extend(older.listeners);
+            self.attributes.extend(older.attributes);
+            self
+        }
+
         /// O elemento com o atributo dinâmico `name="value"`.
         pub(crate) fn with_attr(&self, name: &str, value: &str) -> ElementId {
             let found = self

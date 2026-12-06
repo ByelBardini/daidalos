@@ -1,0 +1,178 @@
+//! A seleção por cima do grid: a caixa da seleção (a união das caixas das
+//! formas selecionadas) tracejada com 8 alças quadradas, e a caixa de
+//! seleção em arraste. As cores vêm do `theme.css` (`--color-selection`,
+//! `--color-card`); toda posição de tela sai da [`Camera`].
+
+use daidalos_core::geometry::WorldRect;
+use dioxus::prelude::*;
+
+use crate::editor::camera::{Camera, CameraError, ScreenPoint};
+use crate::editor::selection_gesture::SelectionHandle;
+
+/// Lado de uma alça da caixa da seleção, em pixels de tela.
+const HANDLE_PX: f32 = 8.0;
+
+/// O que a seleção mostra no viewport, no mundo.
+///
+/// # Examples
+///
+/// ```
+/// use daidalos_app::editor::viewport::SelectionView;
+///
+/// assert_eq!(SelectionView::default().bounds, None);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SelectionView {
+    /// A caixa da seleção (com a prévia de mover/redimensionar), se há.
+    pub bounds: Option<WorldRect>,
+    /// A caixa de seleção em arraste, se há.
+    pub marquee: Option<WorldRect>,
+}
+
+/// Uma caixa já na tela.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct ScreenBox {
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+}
+
+fn screen_box(camera: Camera, area: WorldRect) -> Result<ScreenBox, CameraError> {
+    let min = camera.world_to_screen(area.min())?;
+    let max = camera.world_to_screen(area.max())?;
+    Ok(ScreenBox {
+        x: min.x(),
+        y: min.y(),
+        width: max.x() - min.x(),
+        height: max.y() - min.y(),
+    })
+}
+
+/// O centro de cada alça na tela, no sentido horário.
+fn handle_centers(camera: Camera, bounds: WorldRect) -> Result<Vec<ScreenPoint>, CameraError> {
+    SelectionHandle::ALL
+        .iter()
+        .map(|handle| camera.world_to_screen(handle.position(bounds)?))
+        .collect()
+}
+
+/// A seleção por cima do grid. Erro da câmera não desenha a parte.
+#[component]
+pub(super) fn SelectionOverlay(camera: Camera, selection: SelectionView) -> Element {
+    let warn = |error: &CameraError| tracing::warn!(%error, "selection outside the world");
+    let frame = selection
+        .bounds
+        .and_then(|bounds| screen_box(camera, bounds).inspect_err(warn).ok());
+    let handles = selection
+        .bounds
+        .and_then(|bounds| handle_centers(camera, bounds).inspect_err(warn).ok())
+        .unwrap_or_default();
+    let marquee = selection
+        .marquee
+        .and_then(|area| screen_box(camera, area).inspect_err(warn).ok());
+    let half = HANDLE_PX / 2.0;
+    rsx! {
+        g { class: "selection-overlay",
+            if let Some(frame) = frame {
+                BoxRect { class: "selection-box", frame }
+            }
+            for at in handles {
+                rect {
+                    class: "selection-handle",
+                    x: "{at.x() - half}",
+                    y: "{at.y() - half}",
+                    width: "{HANDLE_PX}",
+                    height: "{HANDLE_PX}",
+                }
+            }
+            if let Some(frame) = marquee {
+                BoxRect { class: "selection-marquee", frame }
+            }
+        }
+    }
+}
+
+#[component]
+fn BoxRect(class: &'static str, frame: ScreenBox) -> Element {
+    let ScreenBox {
+        x,
+        y,
+        width,
+        height,
+    } = frame;
+    rsx! {
+        rect { class, x: "{x}", y: "{y}", width: "{width}", height: "{height}" }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use daidalos_core::geometry::{PixelsPerCell, WorldPoint};
+
+    use super::*;
+
+    fn point(x: f32, y: f32) -> WorldPoint {
+        WorldPoint::new(x, y).expect("finite")
+    }
+
+    fn render(selection: SelectionView) -> String {
+        let camera = Camera::new(point(-1.0, -1.0), PixelsPerCell::DEFAULT);
+        let props = SelectionOverlayProps { camera, selection };
+        let mut dom = VirtualDom::new_with_props(SelectionOverlay, props);
+        dom.rebuild_in_place();
+        dioxus_ssr::render(&dom)
+    }
+
+    #[test]
+    fn selection_box_and_its_8_handles_follow_the_camera() {
+        let bounds = WorldRect::from_corners(point(1.0, 1.0), point(12.5, 7.0));
+        let html = render(SelectionView {
+            bounds: Some(bounds),
+            marquee: None,
+        });
+        assert!(
+            html.contains(
+                "<rect class=\"selection-box\" x=\"140\" y=\"140\" width=\"805\" height=\"420\""
+            ),
+            "{html}"
+        );
+        assert_eq!(
+            html.matches("class=\"selection-handle\"").count(),
+            8,
+            "{html}"
+        );
+        assert_eq!(
+            html.matches("width=\"8\" height=\"8\"").count(),
+            8,
+            "{html}"
+        );
+        // A alça do canto inferior direito, centrada em (945, 560).
+        assert!(html.contains("x=\"941\" y=\"556\""), "{html}");
+        assert!(!html.contains("selection-marquee"), "{html}");
+    }
+
+    #[test]
+    fn marquee_is_drawn_without_handles() {
+        let area = WorldRect::from_corners(point(0.0, 0.0), point(2.0, 2.0));
+        let html = render(SelectionView {
+            bounds: None,
+            marquee: Some(area),
+        });
+        assert!(
+            html.contains(
+                "<rect class=\"selection-marquee\" x=\"70\" y=\"70\" width=\"140\" height=\"140\""
+            ),
+            "{html}"
+        );
+        assert!(!html.contains("selection-handle"), "{html}");
+    }
+
+    #[test]
+    fn nothing_selected_draws_only_the_group() {
+        assert_eq!(
+            render(SelectionView::default()),
+            "<g class=\"selection-overlay\"></g>"
+        );
+    }
+}

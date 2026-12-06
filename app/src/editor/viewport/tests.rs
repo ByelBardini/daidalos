@@ -190,3 +190,111 @@ fn line_grid_has_no_dash_array() {
     let html = render_viewport(camera_at(0.0, 0.0, 70.0), GridSettings::default());
     assert!(!html.contains("stroke-dasharray"), "{html}");
 }
+
+mod map_layers {
+    use std::rc::Rc;
+
+    use daidalos_core::commands::EditCommand;
+    use daidalos_core::document::{AreaFill, DocumentName, LayerId, MapDocument, ShapeId};
+    use daidalos_core::geometry::{ShapeGeometry, WorldRect};
+    use uuid::Uuid;
+
+    use super::*;
+
+    fn point(x: f32, y: f32) -> WorldPoint {
+        WorldPoint::new(x, y).expect("test point is finite")
+    }
+
+    fn fill(id: u128, geometry: ShapeGeometry) -> AreaFill {
+        let id = ShapeId::from_uuid(Uuid::from_u128(id));
+        AreaFill::new(id, geometry, Some(Color::rgb(0x8a, 0x82, 0x73)), None)
+    }
+
+    /// Sala (retângulo), poço (elipse) e corredor (polígono) na camada Chão.
+    fn crypt() -> MapDocument {
+        let mut map = MapDocument::new(DocumentName::new("Cripta").expect("valid name"));
+        let room = WorldRect::from_corners(point(1.0, 1.0), point(9.0, 7.0));
+        let corridor = vec![point(9.0, 3.0), point(11.0, 3.0), point(11.0, 1.5)];
+        let shapes = [
+            fill(1, ShapeGeometry::rect(room).expect("valid rect")),
+            fill(
+                2,
+                ShapeGeometry::ellipse(point(5.0, 4.0), 1.5, 1.5).expect("valid"),
+            ),
+            fill(3, ShapeGeometry::polygon(corridor).expect("valid polygon")),
+        ];
+        for shape in shapes {
+            EditCommand::AddShape {
+                layer: LayerId::FIRST,
+                shape,
+            }
+            .apply(&mut map)
+            .expect("the floor layer takes the shape");
+        }
+        map
+    }
+
+    fn render_map(document: Option<Rc<MapDocument>>) -> String {
+        let props = ViewportProps::builder()
+            .camera(camera_at(-1.0, -1.0, 70.0))
+            .size(screen_956_by_718())
+            .grid(GridSettings::default())
+            .document(document)
+            .build();
+        let mut dom = VirtualDom::new_with_props(Viewport, props);
+        dom.rebuild_in_place();
+        dioxus_ssr::render(&dom)
+    }
+
+    #[test]
+    fn layers_sit_between_the_background_and_the_grid() {
+        let html = render_map(Some(Rc::new(crypt())));
+        let background = html.find("<rect width=\"100%\"").expect("background");
+        let layer = html.find("class=\"map-layer\"").expect("the floor layer");
+        let grid = html.find("class=\"viewport-grid\"").expect("grid");
+        assert!(background < layer && layer < grid, "{html}");
+    }
+
+    #[test]
+    fn draws_each_shape_kind_with_the_polygon_even_odd() {
+        let html = render_map(Some(Rc::new(crypt())));
+        assert!(
+            html.contains(
+                "<rect x=\"140\" y=\"140\" width=\"560\" height=\"420\" fill=\"#8a8273\""
+            ),
+            "{html}"
+        );
+        assert!(
+            html.contains("<ellipse cx=\"420\" cy=\"350\" rx=\"105\" ry=\"105\""),
+            "{html}"
+        );
+        assert!(
+            html.contains("points=\"700.0,280.0 840.0,280.0 840.0,175.0\" fill-rule=\"evenodd\""),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn layer_group_carries_the_layer_opacity() {
+        let mut map = crypt();
+        let opacity = Opacity::new(0.4).expect("0.4 is an opacity");
+        EditCommand::SetLayerOpacity {
+            id: LayerId::FIRST,
+            opacity,
+        }
+        .apply(&mut map)
+        .expect("the floor layer exists");
+        let html = render_map(Some(Rc::new(map)));
+        assert!(
+            html.contains("class=\"map-layer\" opacity=\"0.4\""),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn without_a_document_there_is_no_map_layer() {
+        let html = render_map(None);
+        assert!(!html.contains("map-layer"), "{html}");
+        assert!(html.contains("class=\"viewport-grid\""), "{html}");
+    }
+}

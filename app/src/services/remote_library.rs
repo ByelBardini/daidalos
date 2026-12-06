@@ -9,7 +9,7 @@ use daidalos_api::folders::{
 use daidalos_api::library::{FolderId, LibraryErrorBody, LibraryErrorCode, MapId, TagId};
 use daidalos_api::maps::{
     CreateMapRequest, MapListQuery, MapListResponse, MapResponse, MapSummary, MoveMapRequest,
-    RenameMapRequest, SetMapTagsRequest,
+    RenameMapRequest, SaveMapDocumentRequest, SetMapTagsRequest,
 };
 use daidalos_api::tags::{CreateTagRequest, RenameTagRequest, TagListResponse, TagSummary};
 use daidalos_api::trash::{RestoreResponse, TrashKind, TrashListResponse};
@@ -113,6 +113,17 @@ impl LibraryRepository for RemoteLibraryRepository {
     ) -> LibraryFuture<'a, MapSummary> {
         let path = format!("/maps/{id}");
         let request = self.authorized(Method::PATCH, &path, token).json(request);
+        Box::pin(async move { read_json(self.send(request).await?.json()).await })
+    }
+
+    fn save_map_document<'a>(
+        &'a self,
+        token: &'a SessionToken,
+        id: &'a MapId,
+        request: &'a SaveMapDocumentRequest,
+    ) -> LibraryFuture<'a, MapSummary> {
+        let path = format!("/maps/{id}/document");
+        let request = self.authorized(Method::PUT, &path, token).json(request);
         Box::pin(async move { read_json(self.send(request).await?.json()).await })
     }
 
@@ -285,6 +296,7 @@ async fn refusal_failure(response: Response) -> LibraryFailure {
 fn failure_for_code(code: LibraryErrorCode) -> Option<LibraryFailure> {
     match code {
         LibraryErrorCode::DocVersionConflict => Some(LibraryFailure::VersionConflict),
+        LibraryErrorCode::DocumentTooLarge => Some(LibraryFailure::DocumentTooLarge),
         LibraryErrorCode::TagExists => Some(LibraryFailure::TagExists),
         LibraryErrorCode::FolderIntoItself => Some(LibraryFailure::FolderIntoItself),
         LibraryErrorCode::FolderTooDeep => Some(LibraryFailure::FolderTooDeep),

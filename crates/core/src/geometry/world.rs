@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Menor `i32` como `f32` (exato: é -2³¹).
@@ -17,7 +18,10 @@ const I32_UPPER_EXCLUSIVE_F32: f32 = 2_147_483_648.0;
 /// assert_eq!((point.x(), point.y()), (1.5, -2.0));
 /// # Ok::<(), daidalos_core::geometry::WorldError>(())
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq)]
+///
+/// No JSON é o par `[x, y]`; coordenada não finita falha ao ler.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "[f32; 2]", into = "[f32; 2]")]
 pub struct WorldPoint {
     x: f32,
     y: f32,
@@ -120,6 +124,40 @@ impl WorldPoint {
     #[must_use]
     pub const fn y(self) -> f32 {
         self.y
+    }
+
+    /// O ponto deslocado por `(dx, dy)` células.
+    ///
+    /// # Errors
+    ///
+    /// [`WorldError::NonFinite`] quando o deslocamento é não finito ou a soma
+    /// passa do alcance de `f32`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::geometry::WorldPoint;
+    ///
+    /// let moved = WorldPoint::new(1.0, 1.0)?.offset(2.0, -0.5)?;
+    /// assert_eq!(moved, WorldPoint::new(3.0, 0.5)?);
+    /// # Ok::<(), daidalos_core::geometry::WorldError>(())
+    /// ```
+    pub fn offset(self, dx: f32, dy: f32) -> Result<Self, WorldError> {
+        Self::new(self.x + dx, self.y + dy)
+    }
+}
+
+impl TryFrom<[f32; 2]> for WorldPoint {
+    type Error = WorldError;
+
+    fn try_from([x, y]: [f32; 2]) -> Result<Self, Self::Error> {
+        Self::new(x, y)
+    }
+}
+
+impl From<WorldPoint> for [f32; 2] {
+    fn from(point: WorldPoint) -> Self {
+        [point.x, point.y]
     }
 }
 
@@ -256,6 +294,32 @@ mod tests {
             assert!(message.contains(&format!("({x}, {y})")), "{message}");
             assert!(message.contains("finite"), "{message}");
         }
+    }
+
+    #[test]
+    fn offset_moves_the_point_and_refuses_overflow() {
+        let point = WorldPoint::new(1.0, 1.0).unwrap();
+        assert_eq!(point.offset(2.0, -1.0), WorldPoint::new(3.0, 0.0));
+        let far = WorldPoint::new(f32::MAX, 0.0).unwrap();
+        assert!(matches!(
+            far.offset(f32::MAX, 0.0),
+            Err(WorldError::NonFinite { .. })
+        ));
+        assert!(point.offset(f32::NAN, 0.0).is_err());
+    }
+
+    #[test]
+    fn world_point_serializes_as_a_pair() {
+        let point = WorldPoint::new(1.5, -2.0).unwrap();
+        let json = serde_json::to_string(&point).unwrap();
+        assert_eq!(json, "[1.5,-2.0]");
+        assert_eq!(serde_json::from_str::<WorldPoint>(&json).unwrap(), point);
+    }
+
+    #[test]
+    fn world_point_refuses_non_finite_json() {
+        assert!(serde_json::from_str::<WorldPoint>("[1e40, 0]").is_err());
+        assert!(serde_json::from_str::<WorldPoint>("[1, 2, 3]").is_err());
     }
 
     #[test]

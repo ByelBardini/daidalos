@@ -9,7 +9,7 @@ use daidalos_api::folders::{
 use daidalos_api::library::{FolderId, MapId, TagId};
 use daidalos_api::maps::{
     CreateMapRequest, MapListQuery, MapListResponse, MapResponse, MapSummary, MoveMapRequest,
-    RenameMapRequest, SetMapTagsRequest,
+    RenameMapRequest, SaveMapDocumentRequest, SetMapTagsRequest,
 };
 use daidalos_api::tags::{CreateTagRequest, RenameTagRequest, TagListResponse, TagSummary};
 use daidalos_api::trash::{RestoreResponse, TrashKind, TrashListResponse};
@@ -36,6 +36,9 @@ pub enum LibraryFailure {
     /// O `doc_version` enviado não é o atual (409 `DOC_VERSION_CONFLICT`).
     #[error("map changed elsewhere, doc_version is stale")]
     VersionConflict,
+    /// O documento passa do teto do server (413 `DOCUMENT_TOO_LARGE`).
+    #[error("map document is larger than the server accepts")]
+    DocumentTooLarge,
     /// Já existe uma tag com esse nome (409 `TAG_EXISTS`).
     #[error("a tag with this name already exists")]
     TagExists,
@@ -96,6 +99,14 @@ pub trait LibraryRepository: Send + Sync {
         token: &'a SessionToken,
         id: &'a MapId,
         request: &'a RenameMapRequest,
+    ) -> LibraryFuture<'a, MapSummary>;
+    /// `PUT /maps/{id}/document`: grava o documento conferindo o `doc_version`;
+    /// o resumo volta com a versão nova.
+    fn save_map_document<'a>(
+        &'a self,
+        token: &'a SessionToken,
+        id: &'a MapId,
+        request: &'a SaveMapDocumentRequest,
     ) -> LibraryFuture<'a, MapSummary>;
     /// `PUT /maps/{id}/folder`: move para outra pasta ou para a raiz.
     fn move_map<'a>(

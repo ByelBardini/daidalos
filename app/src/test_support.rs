@@ -4,10 +4,12 @@ mod scripted_library;
 
 use std::collections::VecDeque;
 use std::io;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use daidalos_api::auth::{LoginRequest, LoginResponse, SessionUser};
 use daidalos_api::library::UnixMillis;
+use daidalos_core::document::{LayerId, ShapeId};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
@@ -15,7 +17,7 @@ use tokio::task::JoinHandle;
 use crate::i18n::relative_time::UtcOffset;
 use crate::services::{
     AuthApi, AuthFailure, AuthFuture, CredentialError, CredentialOperation, CredentialStore,
-    ServerUrl, SessionToken, WallClock,
+    IdSource, ServerUrl, SessionToken, WallClock,
 };
 
 pub(crate) use scripted_library::{LibraryCall, ScriptedLibraryRepository};
@@ -175,6 +177,30 @@ impl WallClock for FixedWallClock {
     }
 }
 
+/// [`IdSource`] previsível: camadas e formas dividem um contador, então
+/// `layer_id`, `shape_id`, `layer_id` dão `…0001`, `…0002`, `…0003`.
+#[derive(Debug, Default)]
+pub(crate) struct SequentialIdSource {
+    issued: AtomicU64,
+}
+
+impl SequentialIdSource {
+    fn next_uuid(&self) -> uuid::Uuid {
+        let issued = self.issued.fetch_add(1, Ordering::Relaxed);
+        uuid::Uuid::from_u128(u128::from(issued) + 1)
+    }
+}
+
+impl IdSource for SequentialIdSource {
+    fn layer_id(&self) -> LayerId {
+        LayerId::from_uuid(self.next_uuid())
+    }
+
+    fn shape_id(&self) -> ShapeId {
+        ShapeId::from_uuid(self.next_uuid())
+    }
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -256,6 +282,11 @@ pub(crate) fn closed_server_url() -> ServerUrl {
 #[cfg(test)]
 mod tests {
     use daidalos_api::auth::UserRole;
+    use daidalos_api::library::MapId;
+    use daidalos_api::maps::SaveMapDocumentRequest;
+    use daidalos_core::document::{DocumentName, MapDocument};
+
+    use crate::services::{LibraryFailure, LibraryRepository};
 
     use super::*;
 
@@ -318,6 +349,34 @@ mod tests {
         );
         let clock = FixedWallClock::at(UnixMillis::new(0)).in_offset(brasilia);
         assert_eq!(clock.offset(), brasilia);
+    }
+
+    #[test]
+    fn sequential_ids_count_up_across_layers_and_shapes() {
+        let ids = SequentialIdSource::default();
+        let first = ids.layer_id().to_string();
+        let second = ids.shape_id().to_string();
+        let third = ids.layer_id().to_string();
+        assert_eq!(first, "00000000-0000-0000-0000-000000000001");
+        assert_eq!(second, "00000000-0000-0000-0000-000000000002");
+        assert_eq!(third, "00000000-0000-0000-0000-000000000003");
+    }
+
+    #[tokio::test]
+    async fn scripted_library_records_the_saved_doc_version() {
+        let name = DocumentName::new("Cripta").unwrap();
+        let request = SaveMapDocumentRequest::new(3, MapDocument::new(name));
+        let repository = ScriptedLibraryRepository::default()
+            .with_save_map_document(Err(LibraryFailure::DocumentTooLarge));
+        let id = MapId::new("m1");
+        let answer = repository
+            .save_map_document(&SessionToken::new("t"), &id, &request)
+            .await;
+        assert_eq!(answer.unwrap_err(), LibraryFailure::DocumentTooLarge);
+        assert_eq!(
+            repository.calls(),
+            vec![LibraryCall::SaveMapDocument(id, 3)]
+        );
     }
 
     #[test]

@@ -165,3 +165,20 @@ async fn offline_shows_the_error_and_retries_on_demand() {
     let html = app.settle().await;
     assert!(html.contains("fill=\"#4a5560\""), "{html}");
 }
+
+#[tokio::test]
+async fn the_open_map_starts_saved_and_sends_nothing() {
+    let fake = Arc::new(ScriptedLibraryRepository::default().with_get_map(Ok(dark_stone_crypt())));
+    let editor = Route::Editor {
+        id: "m1".to_owned(),
+    };
+    let mut app = RoutedApp::at(editor, signed_in_as("mestre"), Arc::clone(&fake));
+    app.mount();
+    let html = app.settle().await;
+    assert!(
+        html.contains("<span class=\"title-bar__save\" role=\"status\">Salvo</span>"),
+        "{html}"
+    );
+    assert!(!html.contains("editor-notice"), "{html}");
+    assert_eq!(fake.calls(), vec![LibraryCall::GetMap(MapId::new("m1"))]);
+}

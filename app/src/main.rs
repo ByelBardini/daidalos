@@ -7,8 +7,8 @@ use daidalos_app::i18n::Translator;
 use daidalos_app::launch_options::{LaunchOptions, SceneMode};
 use daidalos_app::routes::{EditorScreen, Route, SessionPorts, use_session_root};
 use daidalos_app::services::{
-    CredentialStore, HttpAuthApi, KeyringCredentialStore, RemoteLibraryRepository, ServerUrl,
-    SystemWallClock, use_desktop_window_chrome,
+    CredentialStore, HttpAuthApi, IdSource, KeyringCredentialStore, RemoteLibraryRepository,
+    ServerUrl, SystemWallClock, UuidV7IdSource, use_desktop_window_chrome,
 };
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder, icon_from_memory};
 use dioxus::prelude::*;
@@ -25,12 +25,18 @@ fn main() {
     let launcher = dioxus::LaunchBuilder::desktop()
         .with_cfg(window_config())
         .with_context_provider(|| Box::new(pt_br_translator()))
-        .with_context(scene);
+        .with_context(scene)
+        .with_context(id_source());
     // A cena de carga não fala com o server: abre o editor sem a guarda.
     match scene {
         SceneMode::Stress => launcher.launch(StressApp),
         SceneMode::Normal => launcher.with_context(session_ports()).launch(App),
     }
+}
+
+/// Os ids novos de camada e forma do editor, nas duas cenas.
+fn id_source() -> Arc<dyn IdSource> {
+    Arc::new(UuidV7IdSource)
 }
 
 /// O cliente do server (auth e biblioteca), o cofre, o token guardado e o

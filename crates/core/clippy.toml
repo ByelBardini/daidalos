@@ -18,6 +18,8 @@ allow-print-in-tests = true
 disallowed-methods = [
     { path = "std::time::SystemTime::now", reason = "o core não lê o relógio: o tempo chega por parâmetro" },
     { path = "std::time::Instant::now", reason = "o core não lê o relógio: o tempo chega por parâmetro" },
+    { path = "uuid::Uuid::now_v7", reason = "o core não sorteia id: o id chega por parâmetro" },
+    { path = "uuid::Uuid::new_v4", reason = "o core não sorteia id: o id chega por parâmetro", allow-invalid = true },
     { path = "std::env::var", reason = "o core não lê o ambiente: a config chega por parâmetro" },
     { path = "std::env::vars", reason = "o core não lê o ambiente: a config chega por parâmetro" },
     { path = "std::env::args", reason = "o core não lê argumentos: a config chega por parâmetro" },

@@ -1,9 +1,11 @@
 //! Regras dos mapas: os ids da rota, o mapa como o banco o guarda, o resumo da
-//! API, o filtro da lista e o resultado do renomear com `doc_version`.
+//! API, o filtro da lista e o resultado das gravações com `doc_version`
+//! (renomear e salvar o documento).
 
 use daidalos_api::library::{FolderId, MapId, TagId, UnixMillis};
 use daidalos_api::maps::{
-    CreateMapRequest, MapPreview, MapSummary, RenameMapRequest, SearchText, TagRef,
+    CreateMapRequest, MapPreview, MapSummary, RenameMapRequest, SaveMapDocumentRequest, SearchText,
+    TagRef,
 };
 use daidalos_core::document::MapDocument;
 use daidalos_core::library::{TagName, copy_name};
@@ -189,11 +191,11 @@ fn parse_uuid(kind: &'static str, text: &str) -> Result<Uuid, MapsError> {
     })
 }
 
-/// O que um renomear com `doc_version` encontrou.
+/// O que uma gravação com `doc_version` (renomear ou salvar o documento) encontrou.
 #[derive(Debug, Clone, PartialEq)]
-pub enum RenameOutcome {
-    /// A versão bate: o mapa com o nome novo, a versão seguinte e o `updated_at`.
-    Renamed(StoredMap),
+pub enum SaveDocumentOutcome {
+    /// A versão bate: o mapa com o documento novo, a versão seguinte e o `updated_at`.
+    Saved(StoredMap),
     /// O mapa existe noutra versão.
     Stale {
         /// A versão que está no banco.
@@ -203,18 +205,18 @@ pub enum RenameOutcome {
     Missing,
 }
 
-/// Aplica o pedido ao mapa encontrado (ou à falta dele).
+/// Aplica o renomear ao mapa encontrado (ou à falta dele).
 ///
 /// # Examples
 ///
 /// ```
 /// use daidalos_api::maps::RenameMapRequest;
 /// use daidalos_core::library::MapName;
-/// use daidalos_server::modules::maps::{RenameOutcome, rename_outcome};
+/// use daidalos_server::modules::maps::{SaveDocumentOutcome, rename_outcome};
 ///
 /// let request = RenameMapRequest { doc_version: 1, name: MapName::new("Cripta")? };
 /// let at = time::OffsetDateTime::UNIX_EPOCH;
-/// assert_eq!(rename_outcome(None, &request, at), RenameOutcome::Missing);
+/// assert_eq!(rename_outcome(None, &request, at), SaveDocumentOutcome::Missing);
 /// # Ok::<(), daidalos_core::library::MapNameError>(())
 /// ```
 #[must_use]
@@ -222,20 +224,56 @@ pub fn rename_outcome(
     found: Option<&StoredMap>,
     request: &RenameMapRequest,
     at: OffsetDateTime,
-) -> RenameOutcome {
-    let Some(map) = found else {
-        return RenameOutcome::Missing;
+) -> SaveDocumentOutcome {
+    versioned_save(found.cloned(), request.doc_version, at, |document| {
+        document.rename(request.name.clone());
+    })
+}
+
+/// Troca o documento inteiro do mapa encontrado; a coluna `name` segue o
+/// nome do documento porque o nome do [`StoredMap`] é o do documento.
+///
+/// # Examples
+///
+/// ```
+/// use daidalos_api::maps::SaveMapDocumentRequest;
+/// use daidalos_core::document::{DocumentName, MapDocument};
+/// use daidalos_server::modules::maps::{SaveDocumentOutcome, save_document_outcome};
+///
+/// let request = SaveMapDocumentRequest::new(1, MapDocument::new(DocumentName::new("Cripta")?));
+/// let at = time::OffsetDateTime::UNIX_EPOCH;
+/// assert_eq!(save_document_outcome(None, request, at), SaveDocumentOutcome::Missing);
+/// # Ok::<(), daidalos_core::document::DocumentNameError>(())
+/// ```
+#[must_use]
+pub fn save_document_outcome(
+    found: Option<StoredMap>,
+    request: SaveMapDocumentRequest,
+    at: OffsetDateTime,
+) -> SaveDocumentOutcome {
+    versioned_save(found, request.doc_version, at, |document| {
+        *document = request.document;
+    })
+}
+
+fn versioned_save(
+    found: Option<StoredMap>,
+    expected: u64,
+    at: OffsetDateTime,
+    change: impl FnOnce(&mut MapDocument),
+) -> SaveDocumentOutcome {
+    let Some(mut map) = found else {
+        return SaveDocumentOutcome::Missing;
     };
-    if map.doc_version != request.doc_version {
-        return RenameOutcome::Stale {
+    if map.doc_version != expected {
+        return SaveDocumentOutcome::Stale {
             current: map.doc_version,
         };
     }
-    let mut renamed = map.clone();
-    renamed.document.rename(request.name.clone());
-    renamed.doc_version = map.doc_version.saturating_add(1);
-    renamed.updated_at = at;
-    RenameOutcome::Renamed(renamed)
+    change(&mut map.document);
+    map.doc_version = map.doc_version.saturating_add(1);
+    map.updated_at = at;
+    SaveDocumentOutcome::Saved(map)
 }
 
 /// A cópia de `source` na mesma pasta: nome de cópia, versão 1, as mesmas tags.
@@ -295,14 +333,50 @@ mod tests {
             .document
             .rename(DocumentName::new("Estalagem").unwrap());
         expected.updated_at = later();
-        assert_eq!(outcome, RenameOutcome::Renamed(expected));
+        assert_eq!(outcome, SaveDocumentOutcome::Saved(expected));
     }
 
     #[test]
     fn rename_with_an_old_version_is_stale_citing_the_current() {
         let outcome = rename_outcome(Some(&tavern(3)), &rename_to("Estalagem", 2), later());
 
-        assert_eq!(outcome, RenameOutcome::Stale { current: 3 });
+        assert_eq!(outcome, SaveDocumentOutcome::Stale { current: 3 });
+    }
+
+    fn crypt_document() -> MapDocument {
+        MapDocument::new(DocumentName::new("Cripta — térreo").unwrap())
+    }
+
+    #[test]
+    fn save_document_of_a_missing_map_is_missing() {
+        let request = SaveMapDocumentRequest::new(1, crypt_document());
+
+        assert_eq!(
+            save_document_outcome(None, request, later()),
+            SaveDocumentOutcome::Missing
+        );
+    }
+
+    #[test]
+    fn save_document_with_an_old_version_is_stale_citing_the_current() {
+        let request = SaveMapDocumentRequest::new(2, crypt_document());
+
+        let outcome = save_document_outcome(Some(tavern(3)), request, later());
+
+        assert_eq!(outcome, SaveDocumentOutcome::Stale { current: 3 });
+    }
+
+    #[test]
+    fn save_document_with_the_current_version_swaps_it_and_bumps_the_version() {
+        let request = SaveMapDocumentRequest::new(3, crypt_document());
+
+        let outcome = save_document_outcome(Some(tavern(3)), request, later());
+
+        let mut expected = tavern(4);
+        expected.document = crypt_document();
+        expected.updated_at = later();
+        assert_eq!(expected.summary().name.as_str(), "Cripta — térreo");
+        assert_eq!(outcome, SaveDocumentOutcome::Saved(expected));
     }
 
     #[test]

@@ -24,6 +24,7 @@ reqwest.workspace = true
 keyring.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
 time = { workspace = true, features = ["local-offset"] }
+uuid.workspace = true
 
 [dev-dependencies]
 dioxus-ssr.workspace = true

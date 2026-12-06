@@ -3,7 +3,6 @@
 
 use daidalos_app::editor::frame::{SidePanels, TitleBar, ToolBar};
 use daidalos_app::editor::tool::EditorTool;
-use daidalos_core::document::GridSettings;
 use dioxus::prelude::*;
 
 use crate::apoio::MapaEmBranco;
@@ -18,7 +17,7 @@ pub fn Tela() -> Element {
                 on_select: |_| {},
             }
             MapaEmBranco {}
-            SidePanels { grid: GridSettings::default() }
+            SidePanels {}
             footer { class: "status-bar" }
         }
     }

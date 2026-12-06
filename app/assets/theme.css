@@ -81,6 +81,13 @@
   /* Fundo de trás do diálogo (design-system/interface.md): escurece sem desfocar */
   --color-backdrop: rgba(0, 0, 0, 0.7);
 
+  /* Seletor de cor (editor/frame/color_popover.rs): os extremos do quadrado
+     de saturação e brilho, a volta da matiz e o pino que segue o mouse */
+  --picker-white: #fff;
+  --picker-black: #000;
+  --picker-hue: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  --picker-knob-edge: rgba(0, 0, 0, 0.5);
+
   --radius: 4px;
 
   --font-brand: 'Cinzel', Georgia, serif;
@@ -271,7 +278,7 @@ kbd {
   user-select: none;
 }
 
-/* Espaço segurado: mão aberta; arrastando: mão fechada (routes/editor.rs). */
+/* Espaço segurado ou a Mão: mão aberta; arrastando: mão fechada (routes/editor/view_state.rs). */
 .editor-viewport--pan-ready {
   cursor: grab;
 }
@@ -352,6 +359,12 @@ kbd {
   position: relative;
 }
 
+/* Forma sem camada onde desenhar: o botão fica, apagado (editor/frame/tool_bar.rs). */
+.tool-bar__item .icon-button[disabled] {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+
 .tool-bar__separator {
   height: 1px;
   margin: 4px 10px;
@@ -407,41 +420,6 @@ kbd {
   color: var(--color-placeholder);
 }
 
-.property-list {
-  margin: 0;
-}
-
-.property-list__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 0;
-  border-top: 1px solid var(--color-divider);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-label);
-}
-
-.property-list__row:first-child {
-  border-top: 0;
-}
-
-.property-list__row dd {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--color-muted-foreground);
-}
-
-.color-swatch {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  margin-right: 6px;
-  vertical-align: -1px;
-  border: 1px solid var(--color-input);
-}
-
 /* Interruptor só de leitura: mostra o estado, não é controle */
 .switch-indicator {
   position: relative;
@@ -472,10 +450,485 @@ kbd {
   right: 3px;
 }
 
-.panel-note {
-  margin-top: 10px;
-  font-size: 12px;
+/* Painel Camadas (editor/frame/layers_panel.rs) */
+.panel-section__actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.layer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.layer-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 6px 0 4px;
+  border-bottom: 1px solid var(--color-divider);
+  font-size: 14px;
+  color: var(--color-label);
+}
+
+.layer-row:hover .layer-row__name {
+  color: var(--color-primary);
+}
+
+.layer-row__grip {
+  display: inline-flex;
   color: var(--color-placeholder);
+  cursor: grab;
+}
+
+.layer-row__name {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: default;
+}
+
+.layer-row--active .layer-row__name {
+  color: var(--color-primary);
+}
+
+.layer-row--active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--color-primary);
+}
+
+.layer-row--hidden .layer-row__name {
+  color: var(--color-placeholder);
+}
+
+.layer-row--renaming .text-input {
+  flex: 1;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+
+.layer-opacity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 4px 4px;
+  font-size: 13px;
+  color: var(--color-label);
+}
+
+/* O range nativo com a trilha do tema: --slider-fill (style) pinta até o valor */
+.slider {
+  flex: 1;
+  height: 6px;
+  margin: 0;
+  appearance: none;
+  border-radius: 3px;
+  background: linear-gradient(
+    to right,
+    var(--color-primary) var(--slider-fill, 0%),
+    var(--color-input) var(--slider-fill, 0%)
+  );
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  appearance: none;
+  border-radius: 2px;
+  background: var(--color-foreground);
+}
+
+.slider:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 4px;
+}
+
+.slider__value {
+  min-width: 4ch;
+  font-size: 12px;
+  text-align: right;
+  color: var(--color-muted-foreground);
+}
+
+/* Barra de estilo sobre o viewport (editor/frame/style_bar.rs): centrada no
+   topo com uma forma escolhida ou uma seleção; desce abaixo do aviso. */
+.style-bar-dock {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.style-bar-dock--below-notice {
+  top: 64px;
+}
+
+.style-bar {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--color-card);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.style-bar__title {
+  padding: 0 8px 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-muted-foreground);
+}
+
+.style-bar__divider {
+  width: 1px;
+  height: 24px;
+  background: var(--color-divider);
+}
+
+.style-bar__group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+}
+
+.style-bar__color {
+  position: relative;
+  display: flex;
+}
+
+/* Interruptor da parte: trilho de 32 × 18 e o nome ao lado, um botão só */
+.style-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-label);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.style-switch__track {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--color-input);
+  transition: background var(--transition-fast);
+}
+
+.style-switch__track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-muted-foreground);
+}
+
+.style-switch[aria-checked='true'] .style-switch__track {
+  background: var(--color-primary);
+}
+
+.style-switch[aria-checked='true'] .style-switch__track::after {
+  left: auto;
+  right: 3px;
+  background: var(--color-primary-foreground);
+}
+
+.style-switch:focus-visible,
+.style-swatch:focus-visible,
+.stroke-widths__option:focus-visible,
+.color-popover__preset:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-primary);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* Amostra que abre o seletor (só com a parte ligada); várias cores, listrada */
+.style-swatch {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.style-swatch[aria-expanded='true'] {
+  border: 2px solid var(--color-primary);
+}
+
+.style-swatch--mixed {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-muted) 0 4px,
+    var(--color-input) 4px 8px
+  );
+}
+
+/* Espessuras do contorno: cada botão desenha o traço; o grupo tem os 28 px
+   da amostra, para a barra não crescer quando o contorno liga */
+.stroke-widths {
+  display: flex;
+  gap: 2px;
+  margin-left: 4px;
+  padding: 2px;
+  background: var(--color-background);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+}
+
+.stroke-widths__option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.stroke-widths__option:hover {
+  background: var(--color-muted);
+}
+
+.stroke-widths__option[aria-checked='true'] {
+  background: var(--color-muted);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.stroke-widths__line {
+  width: 18px;
+  border-radius: 4px;
+  background: var(--color-label);
+}
+
+.stroke-widths__option[aria-checked='true'] .stroke-widths__line {
+  background: var(--color-foreground);
+}
+
+/* Seletor de cor (editor/frame/color_popover.rs): 224 px de conteúdo, a
+   largura que o arraste usa na conta. */
+.color-popover__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+
+.color-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 250px;
+  padding: 12px;
+  background: var(--color-card);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  white-space: normal;
+}
+
+.color-popover:focus-visible {
+  outline: none;
+}
+
+.color-popover__square {
+  position: relative;
+  width: 224px;
+  height: 148px;
+  border-radius: 3px;
+  background-image:
+    linear-gradient(to top, var(--picker-black), transparent),
+    linear-gradient(to right, var(--picker-white), transparent);
+  cursor: crosshair;
+}
+
+.color-popover__knob,
+.color-popover__hue-knob {
+  position: absolute;
+  border: 2px solid var(--picker-white);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--picker-knob-edge);
+  pointer-events: none;
+}
+
+.color-popover__knob {
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+}
+
+.color-popover__hue {
+  position: relative;
+  width: 224px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--picker-hue);
+  cursor: ew-resize;
+}
+
+.color-popover__hue-knob {
+  top: -2px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+}
+
+.color-popover__capture {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  cursor: crosshair;
+}
+
+.color-popover__hex {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.color-popover__preview {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--color-input);
+  border-radius: 3px;
+}
+
+.color-popover__hex .text-input {
+  height: 32px;
+  padding: 0 8px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.color-popover .form-message {
+  margin: 0;
+}
+
+.color-popover__presets {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+
+.color-popover__preset {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--color-input);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.color-popover__preset[aria-pressed='true'] {
+  border: 2px solid var(--color-primary);
+}
+
+/* Prévia do traço no viewport (editor/viewport/draft_overlay.rs): por cima
+   do grid, nunca no documento. */
+.draft-shape,
+.draft-path,
+.draft-to-cursor,
+.draft-closing {
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-width: 2px;
+}
+
+.draft-shape,
+.draft-to-cursor {
+  stroke-dasharray: 6 4;
+}
+
+.draft-closing {
+  stroke-width: 1.5px;
+  stroke-opacity: 0.5;
+  stroke-dasharray: 3 5;
+}
+
+.draft-vertex {
+  fill: var(--color-panel);
+  stroke: var(--color-primary);
+  stroke-width: 1.5px;
+}
+
+.snap-cross {
+  fill: none;
+  stroke: var(--color-guide);
+  stroke-width: 1.5px;
+}
+
+/* Seleção no viewport (editor/viewport/selection_overlay.rs): caixa da
+   seleção tracejada com preenchimento leve, 8 alças e a caixa em arraste. */
+.selection-box,
+.selection-marquee {
+  fill: var(--color-selection);
+  fill-opacity: 0.08;
+  stroke: var(--color-selection);
+  stroke-width: 1.5px;
+  stroke-dasharray: 6 4;
+}
+
+.selection-handle {
+  fill: var(--color-card);
+  stroke: var(--color-selection);
+  stroke-width: 1.5px;
+}
+
+/* Cursor da ferramenta Selecionar (editor/selection_gesture.rs). */
+.editor-viewport--move {
+  cursor: move;
+}
+
+.editor-viewport--resize-nwse {
+  cursor: nwse-resize;
+}
+
+.editor-viewport--resize-nesw {
+  cursor: nesw-resize;
+}
+
+.editor-viewport--resize-ew {
+  cursor: ew-resize;
+}
+
+.editor-viewport--resize-ns {
+  cursor: ns-resize;
 }
 
 /* Rodapé (editor/frame/status_bar.rs) */
@@ -494,6 +947,43 @@ kbd {
 /* Reserva a largura de "x −999 · y −999": o rodapé não pula com o cursor. */
 .status-bar__cell {
   min-width: 17ch;
+}
+
+/* −, zoom, +, Enquadrar tudo e Ir para a origem: botões do tamanho do rodapé. */
+.status-bar__zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.status-bar__zoom .icon-button {
+  width: 24px;
+  height: 24px;
+}
+
+/* "400 %" cabe sem empurrar o + quando o zoom muda. */
+.status-bar__zoom-value {
+  min-width: 6ch;
+  text-align: center;
+}
+
+/* O interruptor do snap: botão sem moldura, o indicador em 75 % e "snap". */
+.status-bar__snap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.status-bar__snap .switch-indicator {
+  transform: scale(0.75);
+  transform-origin: left center;
+  margin-right: -10px;
 }
 
 .status-bar__hint {
@@ -870,6 +1360,40 @@ kbd {
 
 .boot-status__detail {
   color: var(--color-muted-foreground);
+  margin: 0;
+}
+
+/* Estado do salvamento depois de desfazer/refazer (editor/frame/title_bar.rs);
+   falha e parada em vermelho. O fio antes da conta faz o papel do divisor. */
+.title-bar__save {
+  align-self: center;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+  white-space: nowrap;
+}
+
+.title-bar__save--error {
+  color: var(--color-destructive-text);
+}
+
+/* Aviso do salvamento no topo do viewport (routes/editor/save_notice.rs) */
+.editor-notice {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  background: var(--color-panel);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.editor-notice .form-message {
+  flex: 1;
   margin: 0;
 }
 

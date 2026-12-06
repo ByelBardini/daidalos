@@ -1,5 +1,6 @@
-//! O gesto de pan do viewport como máquina de estados pura: o botão do meio
-//! arrasta sempre; o esquerdo, só com o espaço segurado. Também converte a
+//! O gesto de pan do viewport como máquina de estados pura: os botões do
+//! meio e direito arrastam sempre; o esquerdo, com o espaço segurado ou com
+//! a ferramenta Mão. Também converte a
 //! roda do mouse em fator de zoom. Nada aqui conhece o Dioxus além do botão.
 
 use dioxus::html::input_data::MouseButton;
@@ -17,7 +18,19 @@ const WHEEL_PIXELS_CAP: f32 = 1_000.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DragTrigger {
     Middle,
+    Secondary,
     SpaceAndPrimary,
+    HandPrimary,
+}
+
+impl DragTrigger {
+    const fn button(self) -> MouseButton {
+        match self {
+            Self::Middle => MouseButton::Auxiliary,
+            Self::Secondary => MouseButton::Secondary,
+            Self::SpaceAndPrimary | Self::HandPrimary => MouseButton::Primary,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -36,7 +49,7 @@ struct Drag {
 /// use dioxus::html::input_data::MouseButton;
 ///
 /// let mut gesture = PanGesture::default();
-/// gesture.press_button(MouseButton::Auxiliary, ScreenPoint::new(100.0, 100.0)?);
+/// gesture.press_button(MouseButton::Auxiliary, ScreenPoint::new(100.0, 100.0)?, false);
 /// let delta = gesture.move_to(ScreenPoint::new(130.0, 90.0)?)?;
 /// assert_eq!(delta, Some(ScreenDelta::new(30.0, -10.0)?));
 /// # Ok::<(), daidalos_app::editor::camera::CameraError>(())
@@ -82,8 +95,10 @@ impl PanGesture {
         }
     }
 
-    /// Botão desceu em `at`: o do meio, ou o esquerdo com espaço, começa a
-    /// arrastar. Devolve se começou (o chamador então segura o evento).
+    /// Botão desceu em `at`: o do meio e o direito começam a arrastar em
+    /// qualquer ferramenta; o esquerdo, com o espaço segurado ou com
+    /// `hand_tool` (a Mão ativa). Devolve se começou (o chamador então segura
+    /// o evento).
     ///
     /// # Examples
     ///
@@ -93,12 +108,15 @@ impl PanGesture {
     /// use dioxus::html::input_data::MouseButton;
     ///
     /// let mut gesture = PanGesture::default();
-    /// assert!(!gesture.press_button(MouseButton::Primary, ScreenPoint::new(0.0, 0.0)?));
+    /// assert!(!gesture.press_button(MouseButton::Primary, ScreenPoint::new(0.0, 0.0)?, false));
+    /// assert!(gesture.press_button(MouseButton::Secondary, ScreenPoint::new(0.0, 0.0)?, false));
     /// # Ok::<(), daidalos_app::editor::camera::CameraError>(())
     /// ```
-    pub fn press_button(&mut self, button: MouseButton, at: ScreenPoint) -> bool {
+    pub fn press_button(&mut self, button: MouseButton, at: ScreenPoint, hand_tool: bool) -> bool {
         let trigger = match button {
             MouseButton::Auxiliary => DragTrigger::Middle,
+            MouseButton::Secondary => DragTrigger::Secondary,
+            MouseButton::Primary if hand_tool => DragTrigger::HandPrimary,
             MouseButton::Primary if self.space_held => DragTrigger::SpaceAndPrimary,
             _ => return false,
         };
@@ -116,18 +134,13 @@ impl PanGesture {
     /// use dioxus::html::input_data::MouseButton;
     ///
     /// let mut gesture = PanGesture::default();
-    /// gesture.press_button(MouseButton::Auxiliary, ScreenPoint::new(0.0, 0.0)?);
+    /// gesture.press_button(MouseButton::Auxiliary, ScreenPoint::new(0.0, 0.0)?, false);
     /// gesture.release_button(MouseButton::Auxiliary);
     /// assert!(!gesture.is_dragging());
     /// # Ok::<(), daidalos_app::editor::camera::CameraError>(())
     /// ```
     pub fn release_button(&mut self, button: MouseButton) {
-        let ends = match self.trigger() {
-            Some(DragTrigger::Middle) => button == MouseButton::Auxiliary,
-            Some(DragTrigger::SpaceAndPrimary) => button == MouseButton::Primary,
-            None => false,
-        };
-        if ends {
+        if self.trigger().map(DragTrigger::button) == Some(button) {
             self.drag = None;
         }
     }
@@ -142,7 +155,7 @@ impl PanGesture {
     /// use dioxus::html::input_data::MouseButton;
     ///
     /// let mut gesture = PanGesture::default();
-    /// gesture.press_button(MouseButton::Auxiliary, ScreenPoint::new(0.0, 0.0)?);
+    /// gesture.press_button(MouseButton::Auxiliary, ScreenPoint::new(0.0, 0.0)?, false);
     /// gesture.cancel_drag();
     /// assert!(!gesture.is_dragging());
     /// # Ok::<(), daidalos_app::editor::camera::CameraError>(())
@@ -261,7 +274,7 @@ mod tests {
     #[test]
     fn middle_button_drags_by_the_cursor_movement() {
         let mut gesture = PanGesture::default();
-        assert!(gesture.press_button(MouseButton::Auxiliary, point(100.0, 100.0)));
+        assert!(gesture.press_button(MouseButton::Auxiliary, point(100.0, 100.0), false));
         assert_eq!(
             gesture.move_to(point(130.0, 90.0)),
             Ok(Some(delta(30.0, -10.0)))
@@ -275,7 +288,7 @@ mod tests {
     #[test]
     fn releasing_the_middle_button_stops_the_drag() {
         let mut gesture = PanGesture::default();
-        gesture.press_button(MouseButton::Auxiliary, point(0.0, 0.0));
+        gesture.press_button(MouseButton::Auxiliary, point(0.0, 0.0), false);
         gesture.release_button(MouseButton::Auxiliary);
         assert_eq!(gesture.move_to(point(50.0, 50.0)), Ok(None));
     }
@@ -284,7 +297,7 @@ mod tests {
     fn primary_button_drags_while_space_is_held() {
         let mut gesture = PanGesture::default();
         gesture.press_space();
-        assert!(gesture.press_button(MouseButton::Primary, point(10.0, 10.0)));
+        assert!(gesture.press_button(MouseButton::Primary, point(10.0, 10.0), false));
         assert_eq!(
             gesture.move_to(point(0.0, 25.0)),
             Ok(Some(delta(-10.0, 15.0)))
@@ -295,7 +308,7 @@ mod tests {
     fn releasing_space_mid_drag_ends_it() {
         let mut gesture = PanGesture::default();
         gesture.press_space();
-        gesture.press_button(MouseButton::Primary, point(10.0, 10.0));
+        gesture.press_button(MouseButton::Primary, point(10.0, 10.0), false);
         gesture.release_space();
         assert!(!gesture.is_dragging());
         assert_eq!(gesture.move_to(point(40.0, 40.0)), Ok(None));
@@ -305,7 +318,7 @@ mod tests {
     fn releasing_space_keeps_a_middle_button_drag() {
         let mut gesture = PanGesture::default();
         gesture.press_space();
-        gesture.press_button(MouseButton::Auxiliary, point(0.0, 0.0));
+        gesture.press_button(MouseButton::Auxiliary, point(0.0, 0.0), false);
         gesture.release_space();
         assert_eq!(gesture.move_to(point(5.0, 0.0)), Ok(Some(delta(5.0, 0.0))));
     }
@@ -313,14 +326,14 @@ mod tests {
     #[test]
     fn primary_button_without_space_does_not_drag() {
         let mut gesture = PanGesture::default();
-        assert!(!gesture.press_button(MouseButton::Primary, point(10.0, 10.0)));
+        assert!(!gesture.press_button(MouseButton::Primary, point(10.0, 10.0), false));
         assert_eq!(gesture.move_to(point(40.0, 40.0)), Ok(None));
     }
 
     #[test]
     fn other_button_release_keeps_the_drag() {
         let mut gesture = PanGesture::default();
-        gesture.press_button(MouseButton::Auxiliary, point(0.0, 0.0));
+        gesture.press_button(MouseButton::Auxiliary, point(0.0, 0.0), false);
         gesture.release_button(MouseButton::Primary);
         assert!(gesture.is_dragging());
     }
@@ -329,7 +342,7 @@ mod tests {
     fn cancel_drag_ends_any_drag() {
         let mut gesture = PanGesture::default();
         gesture.press_space();
-        gesture.press_button(MouseButton::Primary, point(0.0, 0.0));
+        gesture.press_button(MouseButton::Primary, point(0.0, 0.0), false);
         gesture.cancel_drag();
         assert!(!gesture.is_dragging());
         assert!(gesture.is_space_held());
@@ -359,5 +372,43 @@ mod tests {
     fn huge_wheel_jump_is_capped() {
         assert!((wheel_zoom_factor(-1e30) - 4.0).abs() < 1e-6);
         assert!(wheel_zoom_factor(f32::INFINITY).is_finite());
+    }
+
+    #[test]
+    fn secondary_button_drags_with_any_tool() {
+        let mut gesture = PanGesture::default();
+        assert!(gesture.press_button(MouseButton::Secondary, point(20.0, 20.0), false));
+        assert_eq!(
+            gesture.move_to(point(30.0, 5.0)),
+            Ok(Some(delta(10.0, -15.0)))
+        );
+        gesture.release_button(MouseButton::Secondary);
+        assert!(!gesture.is_dragging());
+    }
+
+    #[test]
+    fn primary_button_drags_with_the_hand_tool() {
+        let mut gesture = PanGesture::default();
+        assert!(gesture.press_button(MouseButton::Primary, point(0.0, 0.0), true));
+        assert_eq!(gesture.move_to(point(7.0, 3.0)), Ok(Some(delta(7.0, 3.0))));
+    }
+
+    #[test]
+    fn releasing_space_keeps_a_hand_tool_drag() {
+        let mut gesture = PanGesture::default();
+        gesture.press_space();
+        gesture.press_button(MouseButton::Primary, point(0.0, 0.0), true);
+        gesture.release_space();
+        assert!(gesture.is_dragging());
+        gesture.release_button(MouseButton::Primary);
+        assert!(!gesture.is_dragging());
+    }
+
+    #[test]
+    fn primary_release_keeps_a_secondary_drag() {
+        let mut gesture = PanGesture::default();
+        gesture.press_button(MouseButton::Secondary, point(0.0, 0.0), false);
+        gesture.release_button(MouseButton::Primary);
+        assert!(gesture.is_dragging());
     }
 }

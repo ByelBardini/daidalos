@@ -1,18 +1,19 @@
-//! Casos de uso dos mapas: listar, criar, abrir, renomear com `doc_version`,
-//! mover, duplicar e mandar para a lixeira, sempre sobre os mapas vivos do dono.
+//! Casos de uso dos mapas: listar, criar, abrir, renomear e salvar o documento
+//! com `doc_version`, mover, duplicar e mandar para a lixeira, sempre sobre os
+//! mapas vivos do dono.
 
 use std::sync::Arc;
 
 use daidalos_api::library::{FolderId, MapId};
 use daidalos_api::maps::{
     CreateMapRequest, MapListQuery, MapListResponse, MapResponse, MapScope, MapSummary,
-    MoveMapRequest, RenameMapRequest,
+    MoveMapRequest, RenameMapRequest, SaveMapDocumentRequest,
 };
 use uuid::Uuid;
 
 use super::domain::{
-    ListFilter, RenameOutcome, StoredMap, duplicate_of, folder_uuid, map_uuid, rename_outcome,
-    tag_uuid,
+    ListFilter, SaveDocumentOutcome, StoredMap, duplicate_of, folder_uuid, map_uuid,
+    rename_outcome, save_document_outcome, tag_uuid,
 };
 use super::error::MapsError;
 use super::repository::MapRepository;
@@ -161,27 +162,47 @@ impl MapsService {
         let map_id = map_uuid(id)?;
         let found = self.maps.find_live(owner_id, map_id).await?;
         let outcome = rename_outcome(found.as_ref(), request, self.clock.now());
-        let renamed = renamed_or_refused(outcome, map_id, request)?;
-        if self.maps.save_rename(&renamed, request.doc_version).await? {
-            return Ok(renamed.summary());
+        let renamed = saved_or_refused(outcome, map_id, request.doc_version)?;
+        self.persist_versioned(renamed, request.doc_version).await
+    }
+
+    /// Troca o documento inteiro (a coluna `name` segue o nome dele) e sobe a
+    /// versão; versão velha nunca sobrescreve. Responde depois de gravar.
+    ///
+    /// # Errors
+    ///
+    /// [`MapsError::NotFound`] para mapa que não é vivo do dono (inclusive na
+    /// lixeira), [`MapsError::DocVersionConflict`] quando o `doc_version` não é o do banco.
+    pub async fn save_document(
+        &self,
+        owner_id: Uuid,
+        id: &MapId,
+        request: SaveMapDocumentRequest,
+    ) -> Result<MapSummary, MapsError> {
+        let map_id = map_uuid(id)?;
+        let found = self.maps.find_live(owner_id, map_id).await?;
+        let got = request.doc_version;
+        let outcome = save_document_outcome(found, request, self.clock.now());
+        let saved = saved_or_refused(outcome, map_id, got)?;
+        self.persist_versioned(saved, got).await
+    }
+
+    async fn persist_versioned(&self, saved: StoredMap, got: u64) -> Result<MapSummary, MapsError> {
+        if self.maps.save_versioned(&saved, got).await? {
+            return Ok(saved.summary());
         }
-        Err(self.lost_race(owner_id, map_id, request).await)
+        Err(self.lost_race(saved.owner_id, saved.id, got).await)
     }
 
     // Outra escrita passou entre a leitura e o UPDATE: relê para dizer 404 ou 409.
-    async fn lost_race(
-        &self,
-        owner_id: Uuid,
-        map_id: Uuid,
-        request: &RenameMapRequest,
-    ) -> MapsError {
+    async fn lost_race(&self, owner_id: Uuid, map_id: Uuid, got: u64) -> MapsError {
         match self.maps.find_live(owner_id, map_id).await {
             Err(error) => error.into(),
             Ok(None) => MapsError::map_not_found(map_id.to_string()),
             Ok(Some(map)) => MapsError::DocVersionConflict {
                 map: map_id,
                 current: map.doc_version,
-                got: request.doc_version,
+                got,
             },
         }
     }
@@ -237,19 +258,17 @@ impl MapsService {
     }
 }
 
-fn renamed_or_refused(
-    outcome: RenameOutcome,
+fn saved_or_refused(
+    outcome: SaveDocumentOutcome,
     map: Uuid,
-    request: &RenameMapRequest,
+    got: u64,
 ) -> Result<StoredMap, MapsError> {
     match outcome {
-        RenameOutcome::Renamed(renamed) => Ok(renamed),
-        RenameOutcome::Stale { current } => Err(MapsError::DocVersionConflict {
-            map,
-            current,
-            got: request.doc_version,
-        }),
-        RenameOutcome::Missing => Err(MapsError::map_not_found(map.to_string())),
+        SaveDocumentOutcome::Saved(saved) => Ok(saved),
+        SaveDocumentOutcome::Stale { current } => {
+            Err(MapsError::DocVersionConflict { map, current, got })
+        }
+        SaveDocumentOutcome::Missing => Err(MapsError::map_not_found(map.to_string())),
     }
 }
 

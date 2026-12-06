@@ -1,0 +1,13 @@
+# Cena de carga (`--stress-scene`)
+
+A cena sintética que mede o viewport SVG sob carga. O spike da spec §3: protocolo, números e decisão (**o SVG fica**) em [`spike-svg.md`](spike-svg.md). Hub: [`../editor.md`](../editor.md).
+
+- `app/src/launch_options.rs`: `LaunchOptions::parse(args)` recebe os argumentos do `main.rs` (o primeiro, o nome do programa, fica de fora). `--stress-scene` → `SceneMode::Stress`; qualquer outro → `LaunchOptionsError::UnknownArgument` ("unknown argument `--x`, expected one of: --stress-scene"), e o `main` sai com código 2 antes da janela. O `main` põe o `SceneMode` no contexto (`with_context`); o `EditorScreen` lê com `try_consume_context` (sem ele, `Normal`), então `VirtualDom::new(EditorScreen)` continua valendo.
+- `app/src/editor/stress_scene.rs`: `StressScene::generate(seed)` com PRNG próprio (Park–Miller, sem crate): 3.000 `StressObject { cell, color }` em `0..200` e 300 `StressWall { corners }` (2 a 4 cantos em `0..=200`, trechos ortogonais de 2 a 6 células). Mesma semente, mesma cena. `STRESS_SCENE_SEED = 7`; as cores do mockup são constantes `Color::rgb`.
+- `app/src/editor/viewport/stress_layer.rs` (submódulo do viewport, reexportado por ele): `visible_objects` (um `ObjectRect` por objeto cuja célula está em `visible_cells`), `wall_path` (as paredes cuja caixa toca as células visíveis, `M…L…` pelos cantos), `wall_stroke_width` (0,25 célula × zoom). O `Viewport` desenha `g.stress-scene` entre o fundo e o grid só com `scene: Some(Rc<StressScene>)`.
+- `app/src/editor/fps_meter.rs`: `FrameMeter` (janela de 120 intervalos, `record` recusa negativo ou não finito), `FrameStats` (mediana, p95 pelo posto mais próximo, `fps() = 1000 ÷ mediana`) e `FrameRateReadout { Off, Waiting, Measured }`. `collect_frame_times(meter)` roda um laço de `requestAnimationFrame` por `document::eval`, recebe lotes a cada 250 ms (`dioxus.send`) e loga mediana e p95 a cada segundo. Só é chamado na cena de carga (`use_future` no `StressState` de `routes/editor/stress.rs`).
+- Na cena de carga a câmera abre a 25 % com origem `(−1, −1)`, o rodapé mostra `span.status-bar__fps` depois do snap e a dica vira `editor-stress-scene-hint`. Não há documento: formas, camadas e salvamento ficam de fora; o `IdSource` está no contexto mesmo assim.
+
+## Testes
+
+- `cargo test -p daidalos-app editor::stress_scene`, `editor::fps_meter`, `editor::viewport::stress_layer` e `launch_options`: cena determinística e do tamanho da spec, mediana/p95/janela, culling de objetos e paredes, a flag e o argumento recusado (sem UI, exceto o SVG por `dioxus-ssr`). O laço do `requestAnimationFrame` só roda no webview, então não tem teste.

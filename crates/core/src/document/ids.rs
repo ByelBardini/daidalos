@@ -1,0 +1,121 @@
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// Gera um id do documento: newtype de `Uuid` com serde transparente (texto
+/// `"xxxxxxxx-…"`). O core só carrega o id; quem o sorteia (v7) é o app.
+macro_rules! document_id {
+    ($(#[$meta:meta])* $name:ident) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[serde(transparent)]
+        pub struct $name(Uuid);
+
+        impl $name {
+            /// Embrulha um `Uuid` já sorteado.
+            ///
+            /// # Examples
+            ///
+            /// ```
+            #[doc = concat!("use daidalos_core::document::", stringify!($name), ";")]
+            /// use uuid::Uuid;
+            ///
+            #[doc = concat!("let id = ", stringify!($name), "::from_uuid(Uuid::from_u128(7));")]
+            /// assert_eq!(id.as_uuid(), Uuid::from_u128(7));
+            /// ```
+            #[must_use]
+            pub const fn from_uuid(uuid: Uuid) -> Self {
+                Self(uuid)
+            }
+
+            /// O `Uuid` de dentro.
+            ///
+            /// # Examples
+            ///
+            /// ```
+            #[doc = concat!("use daidalos_core::document::", stringify!($name), ";")]
+            /// use uuid::Uuid;
+            ///
+            #[doc = concat!("assert_eq!(", stringify!($name), "::from_uuid(Uuid::nil()).as_uuid(), Uuid::nil());")]
+            /// ```
+            #[must_use]
+            pub const fn as_uuid(self) -> Uuid {
+                self.0
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                fmt::Display::fmt(&self.0, formatter)
+            }
+        }
+    };
+}
+
+document_id! {
+    /// Id de uma camada, único dentro do documento.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::LayerId;
+    ///
+    /// assert_eq!(LayerId::FIRST.to_string(), "00000000-0000-7000-8000-000000000001");
+    /// ```
+    LayerId
+}
+
+document_id! {
+    /// Id de uma forma, único dentro do documento (não só na camada).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::ShapeId;
+    /// use uuid::Uuid;
+    ///
+    /// let id = ShapeId::from_uuid(Uuid::from_u128(1));
+    /// assert_eq!(id.to_string(), "00000000-0000-0000-0000-000000000001");
+    /// ```
+    ShapeId
+}
+
+impl LayerId {
+    /// A camada que todo mapa novo e todo mapa migrado do schema 1 ganha. É
+    /// constante porque a migração roda dentro do `serde`, sem parâmetro, e o
+    /// core não sorteia; basta ser única dentro do documento.
+    pub const FIRST: Self = Self(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0001));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_layer_id_is_the_fixed_v7_shaped_uuid() {
+        assert_eq!(
+            LayerId::FIRST.to_string(),
+            "00000000-0000-7000-8000-000000000001"
+        );
+    }
+
+    #[test]
+    fn id_serializes_as_text_and_reads_back() {
+        let id = ShapeId::from_uuid(Uuid::from_u128(42));
+        let json = serde_json::to_string(&id).unwrap();
+        assert_eq!(json, r#""00000000-0000-0000-0000-00000000002a""#);
+        assert_eq!(serde_json::from_str::<ShapeId>(&json).unwrap(), id);
+    }
+
+    #[test]
+    fn id_that_is_not_a_uuid_is_refused() {
+        assert!(serde_json::from_str::<LayerId>(r#""camada-1""#).is_err());
+    }
+
+    #[test]
+    fn from_uuid_and_as_uuid_round_trip() {
+        let uuid = Uuid::from_u128(9);
+        assert_eq!(LayerId::from_uuid(uuid).as_uuid(), uuid);
+    }
+}

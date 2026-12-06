@@ -1,9 +1,15 @@
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use super::area_fill::AreaFill;
 use super::color::Color;
 use super::grid::{GridSettings, MAP_BACKGROUND_DEFAULT};
-use super::migration::{MigrationError, RawMapDocument, upgrade};
+use super::ids::{LayerId, ShapeId};
+use super::layer::Layer;
+use super::migration::{MigrationError, RawMapDocument, UpgradedDocument, upgrade};
+use crate::geometry::WorldRect;
 
 /// Versão do esquema do documento do mapa. Só o caminho de leitura
 /// (`upgrade`) conhece versões antigas; o documento em memória está sempre em
@@ -14,7 +20,7 @@ use super::migration::{MigrationError, RawMapDocument, upgrade};
 /// ```
 /// use daidalos_core::document::SchemaVersion;
 ///
-/// assert_eq!(SchemaVersion::CURRENT.get(), 1);
+/// assert_eq!(SchemaVersion::CURRENT.get(), 3);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(into = "u32")]
@@ -23,7 +29,7 @@ pub struct SchemaVersion(u32);
 impl SchemaVersion {
     /// A versão que este código escreve. Mudou a forma do documento: sobe
     /// este número e acrescenta o passo em `upgrade`.
-    pub const CURRENT: Self = Self(1);
+    pub const CURRENT: Self = Self(3);
 
     /// O número da versão.
     ///
@@ -139,8 +145,41 @@ impl From<DocumentName> for String {
     }
 }
 
-/// O documento do mapa (schema 1): nome, grid e fundo, sem camadas. Lê por um
-/// único caminho que conhece a versão do esquema e escreve sempre a atual.
+/// Documento lido que não vale: versão desconhecida, forma errada para a
+/// versão, ou id repetido.
+///
+/// # Examples
+///
+/// ```
+/// use daidalos_core::document::{LayerId, MapDocumentError};
+///
+/// assert_eq!(
+///     MapDocumentError::DuplicateLayerId { id: LayerId::FIRST }.to_string(),
+///     "map document has duplicate layer id 00000000-0000-7000-8000-000000000001",
+/// );
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum MapDocumentError {
+    /// A versão do esquema não migra (ver [`MigrationError`]).
+    #[error(transparent)]
+    Migration(#[from] MigrationError),
+    /// Duas camadas com o mesmo id.
+    #[error("map document has duplicate layer id {id}")]
+    DuplicateLayerId {
+        /// O id repetido.
+        id: LayerId,
+    },
+    /// Duas formas com o mesmo id, na mesma camada ou em camadas diferentes.
+    #[error("map document has duplicate shape id {id}")]
+    DuplicateShapeId {
+        /// O id repetido.
+        id: ShapeId,
+    },
+}
+
+/// O documento do mapa (schema 2): nome, grid, fundo e camadas de baixo para
+/// cima. Lê por um único caminho que conhece a versão do esquema e escreve
+/// sempre a atual. Fora do crate é só leitura: a edição passa pelos comandos.
 ///
 /// # Examples
 ///
@@ -150,6 +189,7 @@ impl From<DocumentName> for String {
 /// let map = MapDocument::new(DocumentName::new("Cripta do Rei Afogado")?);
 /// assert_eq!(map.schema_version(), SchemaVersion::CURRENT);
 /// assert_eq!(map.name().as_str(), "Cripta do Rei Afogado");
+/// assert_eq!(map.layers().len(), 1);
 /// # Ok::<(), daidalos_core::document::DocumentNameError>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -159,19 +199,22 @@ pub struct MapDocument {
     name: DocumentName,
     grid: GridSettings,
     background: Color,
+    layers: Vec<Layer>,
 }
 
 impl MapDocument {
-    /// Mapa novo no esquema atual, com o grid padrão e o fundo pergaminho.
+    /// Mapa novo no esquema atual, com o grid padrão, o fundo pergaminho e
+    /// uma camada de Chão vazia ("Chão", [`LayerId::FIRST`]).
     ///
     /// # Examples
     ///
     /// ```
-    /// use daidalos_core::document::{DocumentName, GridSettings, MapDocument, MAP_BACKGROUND_DEFAULT};
+    /// use daidalos_core::document::{DocumentName, GridSettings, LayerId, MapDocument, MAP_BACKGROUND_DEFAULT};
     ///
     /// let map = MapDocument::new(DocumentName::new("Taverna")?);
     /// assert_eq!(map.grid(), GridSettings::default());
     /// assert_eq!(map.background(), MAP_BACKGROUND_DEFAULT);
+    /// assert_eq!(map.layers()[0].id(), LayerId::FIRST);
     /// # Ok::<(), daidalos_core::document::DocumentNameError>(())
     /// ```
     #[must_use]
@@ -181,6 +224,7 @@ impl MapDocument {
             name,
             grid: GridSettings::default(),
             background: MAP_BACKGROUND_DEFAULT,
+            layers: vec![Layer::first_floor()],
         }
     }
 
@@ -263,125 +307,112 @@ impl MapDocument {
     pub const fn background(&self) -> Color {
         self.background
     }
+
+    /// As camadas, de baixo para cima (a última é desenhada por cima).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::{DocumentName, MapDocument};
+    ///
+    /// let map = MapDocument::new(DocumentName::new("Taverna")?);
+    /// assert_eq!(map.layers()[0].name().as_str(), "Chão");
+    /// # Ok::<(), daidalos_core::document::DocumentNameError>(())
+    /// ```
+    #[must_use]
+    pub fn layers(&self) -> &[Layer] {
+        &self.layers
+    }
+
+    /// A camada com o id, se existe.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::{DocumentName, LayerId, MapDocument};
+    ///
+    /// let map = MapDocument::new(DocumentName::new("Taverna")?);
+    /// assert!(map.layer(LayerId::FIRST).is_some());
+    /// # Ok::<(), daidalos_core::document::DocumentNameError>(())
+    /// ```
+    #[must_use]
+    pub fn layer(&self, id: LayerId) -> Option<&Layer> {
+        self.layers.iter().find(|layer| layer.id() == id)
+    }
+
+    /// A caixa que junta as formas das camadas visíveis; `None` quando não
+    /// há forma visível ("Enquadrar tudo" sem o que enquadrar).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::{DocumentName, MapDocument};
+    ///
+    /// let map = MapDocument::new(DocumentName::new("Taverna")?);
+    /// assert_eq!(map.content_bounds(), None);
+    /// # Ok::<(), daidalos_core::document::DocumentNameError>(())
+    /// ```
+    #[must_use]
+    pub fn content_bounds(&self) -> Option<WorldRect> {
+        self.layers
+            .iter()
+            .filter(|layer| layer.visible())
+            .flat_map(Layer::shapes)
+            .map(AreaFill::bounds)
+            .reduce(WorldRect::union)
+    }
+}
+
+/// Mutação só para os comandos do core (undo/redo).
+#[allow(
+    dead_code,
+    reason = "os comandos de camada e de forma (crates/core/src/commands) chamam; até lá só os testes"
+)]
+impl MapDocument {
+    pub(crate) const fn layers_mut(&mut self) -> &mut Vec<Layer> {
+        &mut self.layers
+    }
+
+    pub(crate) fn layer_mut(&mut self, id: LayerId) -> Option<&mut Layer> {
+        self.layers.iter_mut().find(|layer| layer.id() == id)
+    }
 }
 
 impl TryFrom<RawMapDocument> for MapDocument {
-    type Error = MigrationError;
+    type Error = MapDocumentError;
 
     fn try_from(raw: RawMapDocument) -> Result<Self, Self::Error> {
-        let current = upgrade(raw)?;
+        let current: UpgradedDocument = upgrade(raw)?;
+        check_unique_ids(&current.layers)?;
         Ok(Self {
             schema_version: SchemaVersion::CURRENT,
             name: current.name,
             grid: current.grid,
             background: current.background,
+            layers: current.layers,
         })
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const REFERENCE_JSON: &str = r##"{"schema_version":1,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8"}"##;
-
-    fn crypt() -> MapDocument {
-        MapDocument::new(DocumentName::new("Cripta do Rei Afogado").unwrap())
-    }
-
-    #[test]
-    fn new_document_serializes_to_the_reference_json() {
-        assert_eq!(serde_json::to_string(&crypt()).unwrap(), REFERENCE_JSON);
-    }
-
-    #[test]
-    fn reference_json_reads_back_the_same_document() {
-        let read: MapDocument = serde_json::from_str(REFERENCE_JSON).unwrap();
-        assert_eq!(read, crypt());
-    }
-
-    #[test]
-    fn new_document_has_current_schema_default_grid_and_parchment() {
-        let map = crypt();
-        assert_eq!(map.schema_version().get(), 1);
-        assert_eq!(map.grid(), GridSettings::default());
-        assert_eq!(map.background(), MAP_BACKGROUND_DEFAULT);
-    }
-
-    #[test]
-    fn name_trims_the_ends() {
-        assert_eq!(
-            DocumentName::new("  Taverna  ").unwrap().as_str(),
-            "Taverna"
-        );
-    }
-
-    #[test]
-    fn empty_or_blank_name_refuses_with_length_zero() {
-        for text in ["", "   "] {
-            let refused = DocumentName::new(text).unwrap_err();
-            assert_eq!(refused, DocumentNameError::Length { length: 0 });
-            assert_eq!(
-                refused.to_string(),
-                "map name must have 1..=120 characters after trimming, got 0"
-            );
+/// Os comandos acham camada e forma pelo id: id repetido tornaria a edição
+/// ambígua, então o documento que o tem não abre.
+fn check_unique_ids(layers: &[Layer]) -> Result<(), MapDocumentError> {
+    let mut layer_ids = HashSet::new();
+    let mut shape_ids = HashSet::new();
+    for layer in layers {
+        if !layer_ids.insert(layer.id()) {
+            return Err(MapDocumentError::DuplicateLayerId { id: layer.id() });
+        }
+        let repeated = layer
+            .shapes()
+            .iter()
+            .find(|shape| !shape_ids.insert(shape.id()));
+        if let Some(shape) = repeated {
+            return Err(MapDocumentError::DuplicateShapeId { id: shape.id() });
         }
     }
-
-    #[test]
-    fn name_of_121_chars_refuses_citing_121() {
-        let refused = DocumentName::new(&"a".repeat(121)).unwrap_err();
-        assert_eq!(refused, DocumentNameError::Length { length: 121 });
-        assert!(refused.to_string().ends_with("got 121"), "{refused}");
-    }
-
-    #[test]
-    fn name_counts_chars_not_bytes() {
-        assert!(DocumentName::new(&"é".repeat(120)).is_ok());
-    }
-
-    #[test]
-    fn blank_name_in_json_is_refused() {
-        let json = REFERENCE_JSON.replace("Cripta do Rei Afogado", "  ");
-        let refused = serde_json::from_str::<MapDocument>(&json).unwrap_err();
-        assert!(refused.to_string().contains("got 0"), "{refused}");
-    }
-
-    #[test]
-    fn layers_field_is_refused() {
-        let json = REFERENCE_JSON.replace(r#""background""#, r#""layers":[],"background""#);
-        let refused = serde_json::from_str::<MapDocument>(&json).unwrap_err();
-        assert!(refused.to_string().contains("layers"), "{refused}");
-    }
-
-    #[test]
-    fn future_schema_version_in_json_is_refused_citing_it() {
-        let json = REFERENCE_JSON.replace(r#""schema_version":1"#, r#""schema_version":2"#);
-        let refused = serde_json::from_str::<MapDocument>(&json).unwrap_err();
-        assert!(
-            refused.to_string().contains("must be <= 1, got 2"),
-            "{refused}"
-        );
-    }
-
-    #[test]
-    fn schema_version_zero_in_json_is_refused() {
-        let json = REFERENCE_JSON.replace(r#""schema_version":1"#, r#""schema_version":0"#);
-        let refused = serde_json::from_str::<MapDocument>(&json).unwrap_err();
-        assert!(
-            refused.to_string().contains("must be 1..=1, got 0"),
-            "{refused}"
-        );
-    }
-
-    #[test]
-    fn rename_changes_only_the_name() {
-        let mut map = crypt();
-        map.rename(DocumentName::new("Taverna").unwrap());
-        let expected = MapDocument {
-            name: DocumentName::new("Taverna").unwrap(),
-            ..crypt()
-        };
-        assert_eq!(map, expected);
-    }
+    Ok(())
 }
+
+#[cfg(test)]
+mod tests;
