@@ -188,7 +188,7 @@ async fn create_starts_at_schema_1_and_version_1() {
     assert_eq!(created.doc_version, 1);
     let stored = fixture.stored(Uuid::parse_str(created.id.as_str()).unwrap());
     assert_eq!(stored.document.schema_version(), SchemaVersion::CURRENT);
-    assert_eq!(SchemaVersion::CURRENT.get(), 2);
+    assert_eq!(SchemaVersion::CURRENT.get(), 3);
     assert_eq!(stored.created_at, NOW);
 }
 

@@ -339,7 +339,7 @@ mod tests {
         AreaFill::new(
             ShapeId::from_uuid(Uuid::from_u128(id)),
             circle,
-            Color::rgb(0, 0, 0),
+            Some(Color::rgb(0, 0, 0)),
             None,
         )
     }

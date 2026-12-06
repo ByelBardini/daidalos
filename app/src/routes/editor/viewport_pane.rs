@@ -262,7 +262,8 @@ pub(super) fn use_cancel_gestures_on_change(
 /// redimensiona as formas da camada ativa de `editing`. Desenha as camadas
 /// de `document` (sem ele, só fundo e grid), a seleção e a prévia do traço.
 /// Com `overlay`, o estado da leitura no lugar do mapa; `notice` (o aviso do
-/// salvamento) fica no topo, por cima do mapa.
+/// salvamento) fica no topo, por cima do mapa, e `style_bar` (a barra de
+/// estilo) flutua centrada no topo, abaixo do aviso.
 #[component]
 pub(super) fn ViewportPane(
     view: ViewState,
@@ -271,6 +272,7 @@ pub(super) fn ViewportPane(
     look: MapLook,
     overlay: Option<Element>,
     #[props(default)] notice: Option<Element>,
+    #[props(default)] style_bar: Option<Element>,
     tool: EditorTool,
     drawing: DrawingState,
     snap_on: bool,
@@ -291,6 +293,11 @@ pub(super) fn ViewportPane(
         None => view.viewport_class(hand_tool).to_owned(),
     };
     let (document, selection) = selecting.shown(editing, document);
+    let dock = if notice.is_some() {
+        "style-bar-dock style-bar-dock--below-notice"
+    } else {
+        "style-bar-dock"
+    };
     rsx! {
         main {
             class,
@@ -370,6 +377,9 @@ pub(super) fn ViewportPane(
                 }
             },
             {notice}
+            if let Some(bar) = style_bar {
+                div { class: dock, {bar} }
+            }
             if let Some(overlay) = overlay {
                 div { class: "editor-state", {overlay} }
             } else {

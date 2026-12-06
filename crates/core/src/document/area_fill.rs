@@ -134,7 +134,7 @@ pub struct ShapeStroke {
 /// let fill = AreaFill::new(
 ///     ShapeId::from_uuid(Uuid::from_u128(1)),
 ///     ShapeGeometry::rect(rect)?,
-///     Color::rgb(0x8a, 0x82, 0x73),
+///     Some(Color::rgb(0x8a, 0x82, 0x73)),
 ///     None,
 /// );
 /// assert_eq!(fill.bounds(), rect);
@@ -145,7 +145,7 @@ pub struct ShapeStroke {
 pub struct AreaFill {
     id: ShapeId,
     geometry: ShapeGeometry,
-    fill: Color,
+    fill: Option<Color>,
     stroke: Option<ShapeStroke>,
 }
 
@@ -160,7 +160,7 @@ impl AreaFill {
     /// use uuid::Uuid;
     ///
     /// let circle = ShapeGeometry::ellipse(WorldPoint::new(0.0, 0.0)?, 1.0, 1.0)?;
-    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle, Color::rgb(0, 0, 0), None);
+    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle, Some(Color::rgb(0, 0, 0)), None);
     /// assert!(fill.stroke().is_none());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -168,7 +168,7 @@ impl AreaFill {
     pub const fn new(
         id: ShapeId,
         geometry: ShapeGeometry,
-        fill: Color,
+        fill: Option<Color>,
         stroke: Option<ShapeStroke>,
     ) -> Self {
         Self {
@@ -189,7 +189,7 @@ impl AreaFill {
     /// # use uuid::Uuid;
     /// # let circle = ShapeGeometry::ellipse(WorldPoint::new(0.0, 0.0)?, 1.0, 1.0)?;
     /// let id = ShapeId::from_uuid(Uuid::from_u128(5));
-    /// let fill = AreaFill::new(id, circle, Color::rgb(0, 0, 0), None);
+    /// let fill = AreaFill::new(id, circle, Some(Color::rgb(0, 0, 0)), None);
     /// assert_eq!(fill.id(), id);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -207,7 +207,7 @@ impl AreaFill {
     /// # use daidalos_core::geometry::{ShapeGeometry, WorldPoint};
     /// # use uuid::Uuid;
     /// let circle = ShapeGeometry::ellipse(WorldPoint::new(0.0, 0.0)?, 1.0, 1.0)?;
-    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle.clone(), Color::rgb(0, 0, 0), None);
+    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle.clone(), Some(Color::rgb(0, 0, 0)), None);
     /// assert_eq!(fill.geometry(), &circle);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -216,7 +216,8 @@ impl AreaFill {
         &self.geometry
     }
 
-    /// A cor de preenchimento.
+    /// A cor de preenchimento, se ligado (`None`: a forma é só contorno, ou
+    /// invisível sem ele).
     ///
     /// # Examples
     ///
@@ -226,12 +227,12 @@ impl AreaFill {
     /// # use uuid::Uuid;
     /// # let circle = ShapeGeometry::ellipse(WorldPoint::new(0.0, 0.0)?, 1.0, 1.0)?;
     /// let water = Color::rgb(0x4f, 0x6f, 0x7a);
-    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle, water, None);
-    /// assert_eq!(fill.fill(), water);
+    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle, Some(water), None);
+    /// assert_eq!(fill.fill(), Some(water));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    pub const fn fill(&self) -> Color {
+    pub const fn fill(&self) -> Option<Color> {
         self.fill
     }
 
@@ -245,7 +246,7 @@ impl AreaFill {
     /// # use uuid::Uuid;
     /// # let circle = ShapeGeometry::ellipse(WorldPoint::new(0.0, 0.0)?, 1.0, 1.0)?;
     /// let stroke = ShapeStroke { color: Color::rgb(0, 0, 0), width: StrokeWidth::DEFAULT };
-    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle, Color::rgb(9, 9, 9), Some(stroke));
+    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle, Some(Color::rgb(9, 9, 9)), Some(stroke));
     /// assert_eq!(fill.stroke(), Some(stroke));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -263,7 +264,7 @@ impl AreaFill {
     /// # use daidalos_core::geometry::{ShapeGeometry, WorldPoint};
     /// # use uuid::Uuid;
     /// let circle = ShapeGeometry::ellipse(WorldPoint::new(2.0, 2.0)?, 1.0, 1.0)?;
-    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle, Color::rgb(0, 0, 0), None);
+    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle, Some(Color::rgb(0, 0, 0)), None);
     /// assert_eq!(fill.bounds().min(), WorldPoint::new(1.0, 1.0)?);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -322,7 +323,15 @@ mod tests {
         let json = r##"{"id":"00000000-0000-0000-0000-000000000001","geometry":{"kind":"rect","min":[1.0,1.0],"max":[9.0,7.0]},"fill":"#8a8273","stroke":{"color":"#5b564d","width":0.1}}"##;
         let read: AreaFill = serde_json::from_str(json).unwrap();
         assert_eq!(read.id(), ShapeId::from_uuid(Uuid::from_u128(1)));
-        assert_eq!(read.fill(), Color::rgb(0x8a, 0x82, 0x73));
+        assert_eq!(read.fill(), Some(Color::rgb(0x8a, 0x82, 0x73)));
+        assert_eq!(serde_json::to_string(&read).unwrap(), json);
+    }
+
+    #[test]
+    fn outline_only_shape_writes_fill_as_null() {
+        let json = r##"{"id":"00000000-0000-0000-0000-000000000001","geometry":{"kind":"rect","min":[1.0,1.0],"max":[9.0,7.0]},"fill":null,"stroke":{"color":"#a0503a","width":0.1}}"##;
+        let read: AreaFill = serde_json::from_str(json).unwrap();
+        assert_eq!(read.fill(), None);
         assert_eq!(serde_json::to_string(&read).unwrap(), json);
     }
 

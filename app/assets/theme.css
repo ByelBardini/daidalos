@@ -81,6 +81,13 @@
   /* Fundo de trás do diálogo (design-system/interface.md): escurece sem desfocar */
   --color-backdrop: rgba(0, 0, 0, 0.7);
 
+  /* Seletor de cor (editor/frame/color_popover.rs): os extremos do quadrado
+     de saturação e brilho, a volta da matiz e o pino que segue o mouse */
+  --picker-white: #fff;
+  --picker-black: #000;
+  --picker-hue: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  --picker-knob-edge: rgba(0, 0, 0, 0.5);
+
   --radius: 4px;
 
   --font-brand: 'Cinzel', Georgia, serif;
@@ -413,41 +420,6 @@ kbd {
   color: var(--color-placeholder);
 }
 
-.property-list {
-  margin: 0;
-}
-
-.property-list__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 0;
-  border-top: 1px solid var(--color-divider);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-label);
-}
-
-.property-list__row:first-child {
-  border-top: 0;
-}
-
-.property-list__row dd {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--color-muted-foreground);
-}
-
-.color-swatch {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  margin-right: 6px;
-  vertical-align: -1px;
-  border: 1px solid var(--color-input);
-}
-
 /* Interruptor só de leitura: mostra o estado, não é controle */
 .switch-indicator {
   position: relative;
@@ -476,12 +448,6 @@ kbd {
 .switch-indicator[data-on='true']::after {
   left: auto;
   right: 3px;
-}
-
-.panel-note {
-  margin-top: 10px;
-  font-size: 12px;
-  color: var(--color-placeholder);
 }
 
 /* Painel Camadas (editor/frame/layers_panel.rs) */
@@ -596,80 +562,301 @@ kbd {
   color: var(--color-muted-foreground);
 }
 
-/* Painel Próxima forma (editor/frame/shape_style_panel.rs): paleta, hex,
-   interruptor e espessura do contorno. */
-.fill-field {
+/* Barra de estilo sobre o viewport (editor/frame/style_bar.rs): centrada no
+   topo com uma forma escolhida ou uma seleção; desce abaixo do aviso. */
+.style-bar-dock {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  right: 0;
+  z-index: 3;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 6px 0 10px;
+  justify-content: center;
+  pointer-events: none;
 }
 
-.fill-field__label {
+.style-bar-dock--below-notice {
+  top: 64px;
+}
+
+.style-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-label);
+  height: 42px;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--color-card);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  white-space: nowrap;
+  pointer-events: auto;
 }
 
-.fill-field__switch {
+.style-bar__title {
+  padding: 0 8px 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-muted-foreground);
+}
+
+.style-bar__divider {
+  width: 1px;
+  height: 24px;
+  background: var(--color-divider);
+}
+
+.style-bar__group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+}
+
+.style-bar__color {
+  position: relative;
+  display: flex;
+}
+
+/* Interruptor da parte: trilho de 32 × 18 e o nome ao lado, um botão só */
+.style-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 0;
   border: 0;
   background: none;
+  color: var(--color-label);
+  font: inherit;
+  font-size: 13px;
   cursor: pointer;
 }
 
-.fill-field__switch .switch-indicator {
-  transform: scale(0.75);
-  transform-origin: right center;
+.style-switch__track {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--color-input);
+  transition: background var(--transition-fast);
 }
 
-.fill-field--width .text-input {
-  height: 32px;
-  padding: 0 8px;
-  font-family: var(--font-mono);
-  font-size: 13px;
+.style-switch__track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-muted-foreground);
 }
 
-.swatch-row {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 4px;
+.style-switch[aria-checked='true'] .style-switch__track {
+  background: var(--color-primary);
 }
 
-.swatch {
-  height: 22px;
+.style-switch[aria-checked='true'] .style-switch__track::after {
+  left: auto;
+  right: 3px;
+  background: var(--color-primary-foreground);
+}
+
+.style-switch:focus-visible,
+.style-swatch:focus-visible,
+.stroke-widths__option:focus-visible,
+.color-popover__preset:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-primary);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* Amostra que abre o seletor (só com a parte ligada); várias cores, listrada */
+.style-swatch {
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 1px solid var(--color-input);
-  border-radius: 2px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
-.swatch[aria-pressed='true'] {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
+.style-swatch[aria-expanded='true'] {
+  border: 2px solid var(--color-primary);
 }
 
-.hex-input {
+.style-swatch--mixed {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-muted) 0 4px,
+    var(--color-input) 4px 8px
+  );
+}
+
+/* Espessuras do contorno: cada botão desenha o traço; o grupo tem os 28 px
+   da amostra, para a barra não crescer quando o contorno liga */
+.stroke-widths {
+  display: flex;
+  gap: 2px;
+  margin-left: 4px;
+  padding: 2px;
+  background: var(--color-background);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+}
+
+.stroke-widths__option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.stroke-widths__option:hover {
+  background: var(--color-muted);
+}
+
+.stroke-widths__option[aria-checked='true'] {
+  background: var(--color-muted);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.stroke-widths__line {
+  width: 18px;
+  border-radius: 4px;
+  background: var(--color-label);
+}
+
+.stroke-widths__option[aria-checked='true'] .stroke-widths__line {
+  background: var(--color-foreground);
+}
+
+/* Seletor de cor (editor/frame/color_popover.rs): 224 px de conteúdo, a
+   largura que o arraste usa na conta. */
+.color-popover__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+
+.color-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 250px;
+  padding: 12px;
+  background: var(--color-card);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  white-space: normal;
+}
+
+.color-popover:focus-visible {
+  outline: none;
+}
+
+.color-popover__square {
+  position: relative;
+  width: 224px;
+  height: 148px;
+  border-radius: 3px;
+  background-image:
+    linear-gradient(to top, var(--picker-black), transparent),
+    linear-gradient(to right, var(--picker-white), transparent);
+  cursor: crosshair;
+}
+
+.color-popover__knob,
+.color-popover__hue-knob {
+  position: absolute;
+  border: 2px solid var(--picker-white);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--picker-knob-edge);
+  pointer-events: none;
+}
+
+.color-popover__knob {
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+}
+
+.color-popover__hue {
+  position: relative;
+  width: 224px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--picker-hue);
+  cursor: ew-resize;
+}
+
+.color-popover__hue-knob {
+  top: -2px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+}
+
+.color-popover__capture {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  cursor: crosshair;
+}
+
+.color-popover__hex {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.hex-input .text-input {
+.color-popover__preview {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--color-input);
+  border-radius: 3px;
+}
+
+.color-popover__hex .text-input {
   height: 32px;
   padding: 0 8px;
   font-family: var(--font-mono);
   font-size: 13px;
 }
 
-.hex-input .color-swatch {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin-right: 0;
+.color-popover .form-message {
+  margin: 0;
+}
+
+.color-popover__presets {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+
+.color-popover__preset {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--color-input);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.color-popover__preset[aria-pressed='true'] {
+  border: 2px solid var(--color-primary);
 }
 
 /* Prévia do traço no viewport (editor/viewport/draft_overlay.rs): por cima
@@ -744,12 +931,6 @@ kbd {
   cursor: ns-resize;
 }
 
-/* Contagem da seleção no painel (editor/frame/side_panels.rs). */
-.selection-count {
-  margin: 0 0 6px;
-  font-size: 13px;
-  color: var(--color-muted-foreground);
-}
 /* Rodapé (editor/frame/status_bar.rs) */
 .status-bar {
   grid-column: 1 / -1;

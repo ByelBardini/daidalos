@@ -16,7 +16,12 @@ fn square_at(x: f32) -> ShapeGeometry {
 }
 
 fn square(n: u128) -> AreaFill {
-    AreaFill::new(shape_id(n), square_at(0.0), Color::rgb(10, 20, 30), None)
+    AreaFill::new(
+        shape_id(n),
+        square_at(0.0),
+        Some(Color::rgb(10, 20, 30)),
+        None,
+    )
 }
 
 /// A camada "Chão" com as formas `ids` (círculos pretos sem contorno).
@@ -117,18 +122,18 @@ fn outline(color: Color) -> ShapeStroke {
 fn set_style_on_two_differently_styled_shapes_and_inverse_restores_each_style() {
     let mut before = floor_with(&[1]);
     let red = Some(outline(Color::rgb(200, 0, 0)));
-    let outlined = AreaFill::new(shape_id(2), square_at(4.0), Color::rgb(1, 2, 3), red);
+    let outlined = AreaFill::new(shape_id(2), square_at(4.0), Some(Color::rgb(1, 2, 3)), red);
     before.layers_mut()[0].shapes_mut().push(outlined);
     let slate = Color::from_hex("#4f6f7a").unwrap();
     let restyle = EditCommand::SetShapeStyle {
         layer: LayerId::FIRST,
         ids: vec![shape_id(1), shape_id(2)],
-        fill: Some(slate),
+        fill: Some(Some(slate)),
         stroke: Some(None),
     };
     let after = apply_and_undo(&before, restyle);
     for shape in after.layers()[0].shapes() {
-        assert_eq!((shape.fill(), shape.stroke()), (slate, None));
+        assert_eq!((shape.fill(), shape.stroke()), (Some(slate), None));
     }
 }
 
@@ -143,8 +148,24 @@ fn set_style_with_none_keeps_the_untouched_part() {
     };
     keep_fill.apply(&mut document).unwrap();
     let shape = &document.layers()[0].shapes()[0];
-    assert_eq!(shape.fill(), Color::rgb(0, 0, 0));
+    assert_eq!(shape.fill(), Some(Color::rgb(0, 0, 0)));
     assert!(shape.stroke().is_some());
+}
+
+#[test]
+fn set_style_can_turn_the_fill_off_and_undo_turns_it_back_on() {
+    let before = floor_with(&[1]);
+    let outline_only = EditCommand::SetShapeStyle {
+        layer: LayerId::FIRST,
+        ids: vec![shape_id(1)],
+        fill: Some(None),
+        stroke: None,
+    };
+    let mut document = before.clone();
+    let inverse = outline_only.apply(&mut document).unwrap();
+    assert_eq!(document.layers()[0].shapes()[0].fill(), None);
+    inverse.apply(&mut document).unwrap();
+    assert_eq!(document, before);
 }
 
 /// Um comando de cada variante de forma, todos válidos em `floor_with(&[1])`.
@@ -177,12 +198,12 @@ fn edit_commands(layer: LayerId) -> [EditCommand; 3] {
         EditCommand::SetShapeStyle {
             layer,
             ids: vec![shape_id(1)],
-            fill: Some(white),
+            fill: Some(Some(white)),
             stroke: None,
         },
         EditCommand::RestoreStyles {
             layer,
-            styles: vec![(shape_id(1), white, None)],
+            styles: vec![(shape_id(1), Some(white), None)],
         },
     ]
 }
@@ -302,7 +323,7 @@ fn batch_of_replace_geometry_and_set_style_is_undone_in_one_step() {
         EditCommand::SetShapeStyle {
             layer: LayerId::FIRST,
             ids: vec![shape_id(1)],
-            fill: Some(Color::rgb(79, 111, 122)),
+            fill: Some(Some(Color::rgb(79, 111, 122))),
             stroke: None,
         },
     ]);

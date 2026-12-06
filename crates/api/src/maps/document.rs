@@ -71,7 +71,7 @@ mod tests {
 
     fn document_with(content: &str) -> String {
         format!(
-            r##"{{"schema_version":2,"name":"Cripta do Rei Afogado","grid":{{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true}},"background":"#d9cfb8","layers":[{{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{content}}}]}}"##
+            r##"{{"schema_version":3,"name":"Cripta do Rei Afogado","grid":{{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true}},"background":"#d9cfb8","layers":[{{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{content}}}]}}"##
         )
     }
 

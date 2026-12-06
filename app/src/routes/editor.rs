@@ -9,6 +9,7 @@ mod autosave;
 mod open_map;
 mod save_notice;
 mod stress;
+mod style_dock;
 #[cfg(test)]
 mod tests;
 mod view_state;
@@ -24,14 +25,15 @@ use dioxus::prelude::*;
 use self::autosave::{LeavePrompt, MapSaving, use_leave_guard, use_map_saving, use_opened_map};
 use self::save_notice::SaveNotice;
 use self::stress::{StressState, use_scene_mode};
+use self::style_dock::{selected_shapes, style_bar, use_selection_style};
 use self::view_state::{MapLook, ViewState};
 use self::viewport_pane::{
     DrawingState, SelectionState, ViewportPane, apply_selection_key, use_cancel_gestures_on_change,
     use_shape_commit,
 };
 use crate::editor::frame::{
-    LayerRow, LayersPanelEvent, SelectedShapes, ShapeStyle, SidePanels, StatusBar, StyleEdit,
-    TitleBar, TitleBarAccount, TitleBarHistory, TitleCrumb, ToolBar, next_layer_name,
+    LayerRow, LayersPanelEvent, ShapeStyle, SidePanels, StatusBar, TitleBar, TitleBarAccount,
+    TitleBarHistory, TitleCrumb, ToolBar, next_layer_name,
 };
 use crate::editor::history_keys::{HistoryAction, history_action};
 use crate::editor::map_editing::{LayerBlock, MapEditing};
@@ -220,30 +222,8 @@ fn status_hint(
     has_selection.then(|| translator.tr("editor-selection-hint"))
 }
 
-/// As formas selecionadas da camada ativa e o estilo delas; sem seleção,
-/// None.
-fn selected_shapes(state: &MapEditing) -> Option<SelectedShapes> {
-    let layer = state.document().layer(state.active_layer()?)?;
-    SelectedShapes::of(layer.shapes(), state.selection())
-}
-
-/// O painel "Seleção": cada mudança vira um `SetShapeStyle` nas
-/// selecionadas (um passo de undo); a recusa do core fica no log.
-fn use_selection_style(mut editing: Signal<Option<MapEditing>>) -> EventHandler<StyleEdit> {
-    use_callback(move |edit: StyleEdit| {
-        let mut guard = editing.write();
-        let Some(state) = guard.as_mut() else { return };
-        let (Some(layer), Some(shown)) = (state.active_layer(), selected_shapes(state)) else {
-            return;
-        };
-        if let Err(error) = state.execute(edit.command(shown.style, layer, shown.ids)) {
-            tracing::warn!(%error, "selection style refused");
-        }
-    })
-}
-
 /// A moldura do editor. Com `document`, o viewport desenha o fundo, as
-/// camadas visíveis e o grid dele, e o painel Grid mostra o grid; o documento
+/// camadas visíveis e o grid dele; o documento
 /// vira um [`MapEditing`] (refeito quando o `document` recebido muda), que
 /// Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z e os botões da barra de título desfazem e
 /// refazem. O painel Camadas cria, apaga, renomeia, reordena, oculta, trava e
@@ -252,12 +232,13 @@ fn use_selection_style(mut editing: Signal<Option<MapEditing>>) -> EventHandler<
 /// quadrado/círculo), o Polígono clique a clique (fecha no primeiro ponto, no
 /// duplo clique ou no Enter; Backspace tira o último ponto; Esc desiste), com
 /// o snap do rodapé invertido pelo Alt e a prévia no viewport; a forma entra
-/// na camada ativa por comando, com o estilo do painel "Próxima forma" e id
+/// na camada ativa por comando, com o estilo da barra de estilo (no topo
+/// do viewport enquanto uma forma está escolhida) e id
 /// da [`IdSource`]. Camada ativa travada, oculta ou ausente desabilita as
 /// formas e troca a dica do rodapé pelo motivo. A Selecionar pega formas da
 /// camada ativa (clique, Shift soma/tira, caixa), move, redimensiona pelas 8
-/// alças, Del apaga e Esc limpa, cada gesto um passo de undo, e o painel
-/// "Seleção" repinta as selecionadas. Com `save` (a rota), o mapa se salva
+/// alças, Del apaga e Esc limpa, cada gesto um passo de undo, e a barra de
+/// estilo da seleção repinta as selecionadas. Com `save` (a rota), o mapa se salva
 /// sozinho 2 s depois da última mudança: o estado na barra de título, o aviso
 /// no topo do viewport nas falhas, a edição travada no conflito e a saída pelo
 /// caminho ou pelo Sair segurada pelo "Sair sem salvar?" quando não salvou.
@@ -333,7 +314,7 @@ fn EditorFrame(
     let mut active = use_signal(EditorTool::default);
     let mut tip_shown = use_signal(|| false);
     let mut snap_on = use_signal(|| true);
-    let mut next_shape = use_signal(ShapeStyle::default);
+    let next_shape = use_signal(ShapeStyle::default);
     let drawing = DrawingState::use_new();
     let selecting = SelectionState::use_new();
     use_cancel_gestures_on_change((drawing, selecting), active, editing);
@@ -347,8 +328,9 @@ fn EditorFrame(
     let on_selection_style = use_selection_style(editing);
     let commit_shape = use_shape_commit(editing, next_shape);
     let on_shape = (map.is_some() && editable).then_some(commit_shape);
-    let set_next_shape = use_callback(move |style| next_shape.set(style));
-    let on_next_shape = map.is_some().then_some(set_next_shape);
+    let draws = on_shape.is_some() && active().is_shape();
+    let next_style = draws.then_some(next_shape);
+    let style_bar = style_bar(&translator, selected, on_selection_style, next_style);
     let mode = use_scene_mode();
     let view = ViewState::use_new(mode);
     let stress = StressState::use_new(mode);
@@ -439,6 +421,7 @@ fn EditorFrame(
                 look,
                 overlay,
                 notice,
+                style_bar,
                 tool: active(),
                 drawing,
                 snap_on: snap_on(),
@@ -448,15 +431,10 @@ fn EditorFrame(
                 selects,
             }
             SidePanels {
-                grid: look.grid,
                 layers,
                 active_layer,
                 layer_opacity,
                 on_layer_event,
-                next_shape: next_shape(),
-                on_next_shape,
-                selection: selected,
-                on_selection_style,
             }
             StatusBar {
                 tool: active(),

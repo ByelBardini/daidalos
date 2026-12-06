@@ -400,9 +400,6 @@ mod tests {
         let cursor =
             translator.tr_with("editor-cursor-cell", &[("x", 3.into()), ("y", (-1).into())]);
         assert_eq!(cursor, "x 3 · y \u{2212}1");
-        let thickness =
-            translator.tr_with("editor-grid-thickness-value", &[("cells", 0.02.into())]);
-        assert_eq!(thickness, "0,02 célula");
         let rate = translator.tr_with(
             "editor-frame-rate",
             &[("fps", 58.into()), ("frame-ms", 17.25.into())],

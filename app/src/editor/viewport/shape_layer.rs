@@ -5,7 +5,7 @@
 use std::fmt::Write as _;
 use std::rc::Rc;
 
-use daidalos_core::document::{AreaFill, LayerId, MapDocument, ShapeId};
+use daidalos_core::document::{AreaFill, Color, LayerId, MapDocument, ShapeId};
 use daidalos_core::geometry::{ShapeView, WorldPoint, WorldRect};
 use dioxus::prelude::*;
 
@@ -27,15 +27,15 @@ pub struct LayerSvg {
     pub shapes: Vec<ShapeSvg>,
 }
 
-/// Uma forma já na tela: o contorno geométrico em pixels, a cor de
-/// preenchimento (`#rrggbb`) e o contorno, se ligado.
+/// Uma forma já na tela: o contorno geométrico em pixels, o preenchimento
+/// (`#rrggbb` ou `none`) e o contorno, se ligado.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShapeSvg {
     /// A forma (a chave do `rsx!`).
     pub id: ShapeId,
     /// A geometria em pixels de tela.
     pub outline: ScreenShape,
-    /// A cor de preenchimento, `#rrggbb`.
+    /// A cor de preenchimento, `#rrggbb`, ou `none` (a forma é só contorno).
     pub fill: String,
     /// O contorno, se ligado.
     pub stroke: Option<SvgStroke>,
@@ -157,7 +157,7 @@ fn shape_svg(camera: Camera, fill: &AreaFill) -> Result<ShapeSvg, CameraError> {
     Ok(ShapeSvg {
         id: fill.id(),
         outline: screen_shape(camera, fill.geometry().view())?,
-        fill: fill.fill().to_hex(),
+        fill: fill.fill().map_or_else(|| "none".to_owned(), Color::to_hex),
         stroke,
     })
 }
@@ -277,7 +277,12 @@ mod tests {
     fn room(id: u128) -> AreaFill {
         let rect = WorldRect::from_corners(point(1.0, 1.0), point(9.0, 7.0));
         let geometry = ShapeGeometry::rect(rect).unwrap();
-        AreaFill::new(shape_id(id), geometry, Color::rgb(0x8a, 0x82, 0x73), None)
+        AreaFill::new(
+            shape_id(id),
+            geometry,
+            Some(Color::rgb(0x8a, 0x82, 0x73)),
+            None,
+        )
     }
 
     fn well(id: u128) -> AreaFill {
@@ -289,7 +294,7 @@ mod tests {
         AreaFill::new(
             shape_id(id),
             geometry,
-            Color::rgb(0x4f, 0x6f, 0x7a),
+            Some(Color::rgb(0x4f, 0x6f, 0x7a)),
             Some(stroke),
         )
     }
@@ -297,7 +302,7 @@ mod tests {
     fn far_away(id: u128) -> AreaFill {
         let rect = WorldRect::from_corners(point(100.0, 100.0), point(102.0, 102.0));
         let geometry = ShapeGeometry::rect(rect).unwrap();
-        AreaFill::new(shape_id(id), geometry, Color::rgb(0, 0, 0), None)
+        AreaFill::new(shape_id(id), geometry, Some(Color::rgb(0, 0, 0)), None)
     }
 
     fn crypt_with(shapes: Vec<AreaFill>) -> MapDocument {
@@ -349,6 +354,13 @@ mod tests {
     }
 
     #[test]
+    fn outline_only_shape_is_painted_without_fill() {
+        let outline_only = AreaFill::new(shape_id(1), room(1).geometry().clone(), None, None);
+        let shapes = only_shapes(&crypt_with(vec![outline_only]));
+        assert_eq!(shapes[0].fill, "none");
+    }
+
+    #[test]
     fn ellipse_goes_to_screen_with_its_stroke_scaled_by_the_zoom() {
         let shapes = only_shapes(&crypt_with(vec![well(1)]));
         let expected = ScreenShape::Ellipse {
@@ -370,7 +382,12 @@ mod tests {
             color: Color::rgb(0, 0, 0),
             width: StrokeWidth::new(0.01).unwrap(),
         };
-        let fill = AreaFill::new(shape_id(1), geometry, Color::rgb(1, 1, 1), Some(hairline));
+        let fill = AreaFill::new(
+            shape_id(1),
+            geometry,
+            Some(Color::rgb(1, 1, 1)),
+            Some(hairline),
+        );
         let camera = Camera::new(point(-1.0, -1.0), PixelsPerCell::new(10.0).unwrap());
         let size = ViewportSize::new(956.0, 718.0).unwrap();
         let map = crypt_with(vec![fill]);
@@ -383,7 +400,7 @@ mod tests {
         let triangle =
             ShapeGeometry::polygon(vec![point(9.0, 3.0), point(11.0, 3.0), point(11.0, 1.5)])
                 .unwrap();
-        let corridor = AreaFill::new(shape_id(1), triangle, Color::rgb(1, 2, 3), None);
+        let corridor = AreaFill::new(shape_id(1), triangle, Some(Color::rgb(1, 2, 3)), None);
         let shapes = only_shapes(&crypt_with(vec![corridor]));
         let expected = ScreenShape::Polygon {
             points: "700.0,280.0 840.0,280.0 840.0,175.0".to_owned(),
@@ -410,7 +427,7 @@ mod tests {
         let edge = AreaFill::new(
             shape_id(1),
             ShapeGeometry::rect(rect).unwrap(),
-            Color::rgb(1, 1, 1),
+            Some(Color::rgb(1, 1, 1)),
             Some(stroke),
         );
         assert_eq!(only_shapes(&crypt_with(vec![edge])).len(), 1);

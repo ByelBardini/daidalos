@@ -20,7 +20,7 @@ use crate::geometry::WorldRect;
 /// ```
 /// use daidalos_core::document::SchemaVersion;
 ///
-/// assert_eq!(SchemaVersion::CURRENT.get(), 2);
+/// assert_eq!(SchemaVersion::CURRENT.get(), 3);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(into = "u32")]
@@ -29,7 +29,7 @@ pub struct SchemaVersion(u32);
 impl SchemaVersion {
     /// A versão que este código escreve. Mudou a forma do documento: sobe
     /// este número e acrescenta o passo em `upgrade`.
-    pub const CURRENT: Self = Self(2);
+    pub const CURRENT: Self = Self(3);
 
     /// O número da versão.
     ///

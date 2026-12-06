@@ -131,9 +131,10 @@ pub(super) fn drag(
     pointer(dom, viewport, hand, ("mouseup", to));
 }
 
-pub(super) fn click(dom: &mut VirtualDom, viewport: ElementId, at: (f64, f64)) {
-    pointer(dom, viewport, Hand::LEFT, ("mousedown", at));
-    pointer(dom, viewport, Hand::LEFT, ("mouseup", at));
+/// Desce e sobe em `at`; devolve os ouvintes dos dois renders.
+pub(super) fn click(dom: &mut VirtualDom, viewport: ElementId, at: (f64, f64)) -> Listeners {
+    let pressed = pointer(dom, viewport, Hand::LEFT, ("mousedown", at));
+    pointer(dom, viewport, Hand::LEFT, ("mouseup", at)).and(pressed)
 }
 
 fn no_shapes() -> Vec<AreaFill> {
@@ -154,11 +155,17 @@ fn rectangle_drag_adds_the_room_with_the_chosen_fill_and_ctrl_z_takes_it_out() {
     let (mut dom, listeners, snapshot) = watched_frame();
     let viewport = listeners.with_attr("aria-label", "Viewport do mapa");
     let frame = listeners.of("keydown")[0];
-    let fill = listeners.with_attr("aria-label", "Preenchimento em hexadecimal");
-    type_text(&dom, fill, "#4f6f7a");
-    dom.render_immediate_to_vec();
     pan_one_cell(&mut dom, viewport);
-    press(&mut dom, frame, "r", Modifiers::empty());
+    let bar = press(&mut dom, frame, "r", Modifiers::empty());
+    let swatch = bar.with_attr("aria-label", "Cor do preenchimento: #8a8273");
+    mouse(&dom, "click", swatch);
+    let popover = rerender(&mut dom);
+    type_text(
+        &dom,
+        popover.with_attr("aria-label", "Cor em hexadecimal"),
+        "#4f6f7a",
+    );
+    dom.render_immediate_to_vec();
 
     drag(
         &mut dom,
@@ -170,7 +177,7 @@ fn rectangle_drag_adds_the_room_with_the_chosen_fill_and_ctrl_z_takes_it_out() {
     assert_eq!(shapes.len(), 1, "{shapes:?}");
     let room = WorldRect::from_corners(point(1.0, 1.0), point(9.0, 7.0));
     assert_eq!(shapes[0].geometry().view(), ShapeView::Rect(room));
-    assert_eq!(shapes[0].fill(), Color::rgb(0x4f, 0x6f, 0x7a));
+    assert_eq!(shapes[0].fill(), Some(Color::rgb(0x4f, 0x6f, 0x7a)));
     assert_eq!(shapes[0].stroke(), None);
 
     press(&mut dom, frame, "z", Modifiers::CONTROL);

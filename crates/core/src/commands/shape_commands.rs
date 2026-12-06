@@ -9,7 +9,11 @@ use crate::geometry::ShapeGeometry;
 
 /// O que o `SetShapeStyle` troca; `None` deixa o valor da forma como está.
 pub(super) struct StylePatch {
-    pub(super) fill: Option<Color>,
+    #[expect(
+        clippy::option_option,
+        reason = "espelha o fill do EditCommand::SetShapeStyle: None não mexe, Some(None) tira o preenchimento"
+    )]
+    pub(super) fill: Option<Option<Color>>,
     #[expect(
         clippy::option_option,
         reason = "espelha o stroke do EditCommand::SetShapeStyle: None não mexe, Some(None) tira o contorno"
@@ -110,7 +114,7 @@ pub(super) fn set_shape_style(
 pub(super) fn restore_styles(
     document: &mut MapDocument,
     layer: LayerId,
-    styles: Vec<(ShapeId, Color, Option<ShapeStroke>)>,
+    styles: Vec<(ShapeId, Option<Color>, Option<ShapeStroke>)>,
 ) -> Result<EditCommand, CommandError> {
     let changes = styles
         .into_iter()

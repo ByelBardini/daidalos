@@ -76,7 +76,7 @@ fn save_body(doc_version: u64, document: &Value) -> Value {
 
 fn document(name: &str, shapes: &Value) -> Value {
     json!({
-        "schema_version": 2,
+        "schema_version": 3,
         "name": name,
         "grid": {"color": "#000000", "opacity": 0.25, "thickness": 0.02, "style": "line", "visible": true},
         "background": "#d9cfb8",

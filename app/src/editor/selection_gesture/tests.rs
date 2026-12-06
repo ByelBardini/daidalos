@@ -18,7 +18,7 @@ fn id(n: u128) -> ShapeId {
 
 fn room(n: u128, bounds: WorldRect) -> AreaFill {
     let geometry = ShapeGeometry::rect(bounds).expect("valid rect");
-    AreaFill::new(id(n), geometry, Color::rgb(0x8a, 0x82, 0x73), None)
+    AreaFill::new(id(n), geometry, Some(Color::rgb(0x8a, 0x82, 0x73)), None)
 }
 
 fn layer<'a>(shapes: &'a [AreaFill], selected: &'a [ShapeId]) -> LayerSelection<'a> {

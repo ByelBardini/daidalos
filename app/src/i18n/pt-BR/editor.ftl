@@ -85,34 +85,28 @@ editor-layers-opacity-value = { $percent } %
 editor-layers-empty = Nenhuma camada.
 editor-layers-empty-detail = Crie uma camada para desenhar.
 
-## Painel Grid (só leitura nesta base)
+## Barra de estilo (próxima forma e seleção)
 
-editor-panel-grid = Grid
-editor-grid-visible = Grid visível
-editor-grid-on = Ligado
-editor-grid-off = Desligado
-editor-grid-color = Cor
-editor-grid-opacity = Opacidade
-editor-grid-opacity-value = { $percent } %
-editor-grid-thickness = Espessura
-editor-grid-thickness-value = { NUMBER($cells, minimumFractionDigits: 2, maximumFractionDigits: 2) } célula
-editor-grid-style = Estilo
-editor-grid-style-line = Linha
-editor-grid-style-dotted = Pontilhado
-editor-grid-read-only = Valores padrão do grid. A edição chega com o documento do mapa.
-
-## Painel Próxima forma (e Seleção)
-
-editor-next-shape = Próxima forma
+editor-style-bar = Estilo da forma
 editor-shape-fill = Preenchimento
 editor-shape-stroke = Contorno
-editor-shape-stroke-on = Contorno ligado
-editor-shape-stroke-off = Contorno desligado
-editor-shape-hex = { $field } em hexadecimal
-editor-shape-hex-invalid = Use #rrggbb, como #8a8273.
-editor-shape-hex-mixed = várias
+editor-shape-fill-color = Cor do preenchimento: { $hex }
+editor-shape-stroke-color = Cor do contorno: { $hex }
+editor-shape-color-mixed = várias
+editor-shape-fill-picker = Cor do preenchimento
+editor-shape-stroke-picker = Cor do contorno
 editor-shape-stroke-width = Espessura do contorno
-editor-shape-stroke-width-invalid = Use de 0,05 a 1,00 célula.
+editor-stroke-thin = Fina
+editor-stroke-medium = Média
+editor-stroke-thick = Grossa
+editor-stroke-heavy = Muito grossa
+
+## Seletor de cor
+
+editor-color-square = Saturação e brilho
+editor-color-hue = Matiz
+editor-color-hex = Cor em hexadecimal
+editor-shape-hex-invalid = Use #rrggbb, como #8a8273.
 editor-color-stone = Pedra
 editor-color-dark-stone = Pedra escura
 editor-color-wood = Madeira
@@ -124,7 +118,6 @@ editor-color-brick = Tijolo
 
 ## Seleção (ferramenta Selecionar)
 
-editor-selection = Seleção
 editor-selection-count = { $count ->
     [one] 1 forma selecionada
    *[other] { $count } formas selecionadas

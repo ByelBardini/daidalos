@@ -207,7 +207,7 @@ mod map_layers {
 
     fn fill(id: u128, geometry: ShapeGeometry) -> AreaFill {
         let id = ShapeId::from_uuid(Uuid::from_u128(id));
-        AreaFill::new(id, geometry, Color::rgb(0x8a, 0x82, 0x73), None)
+        AreaFill::new(id, geometry, Some(Color::rgb(0x8a, 0x82, 0x73)), None)
     }
 
     /// Sala (retângulo), poço (elipse) e corredor (polígono) na camada Chão.

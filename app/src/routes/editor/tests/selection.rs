@@ -1,6 +1,6 @@
 //! A ferramenta Selecionar na moldura: clique, Shift e caixa, mover e
-//! redimensionar viram um comando só (um Ctrl+Z), Del apaga, Esc limpa e o
-//! painel "Seleção" repinta as selecionadas.
+//! redimensionar viram um comando só (um Ctrl+Z), Del apaga, Esc limpa e a
+//! barra de estilo da seleção repinta as selecionadas.
 
 use daidalos_core::document::{AreaFill, Color};
 use daidalos_core::geometry::{ShapeView, WorldRect};
@@ -11,7 +11,7 @@ use dioxus::prelude::*;
 
 use super::drawing::{Hand, Snapshot, click, drag, pan_one_cell, point, pointer, watched_frame};
 use super::map_editing::press;
-use crate::routes::library::fixtures::dom_events::{Listeners, mouse, type_text};
+use crate::routes::library::fixtures::dom_events::{Listeners, mouse, rerender, type_text};
 
 const SHIFT_LEFT: Hand = Hand {
     button: MouseButton::Primary,
@@ -60,14 +60,15 @@ fn boxes(shapes: &[AreaFill]) -> Vec<WorldRect> {
         .collect()
 }
 
-/// Clica na sala e soma o nicho com Shift; devolve os ouvintes do painel
-/// "Seleção" (remontado a cada mudança da seleção).
+/// Clica na sala e soma o nicho com Shift; devolve os ouvintes de todos os
+/// renders (a barra de estilo nasce no primeiro clique).
 fn select_both(dom: &mut VirtualDom, listeners: &Listeners) -> Listeners {
     let target = viewport(listeners);
-    click(dom, target, (420.0, 350.0));
-    let panel = pointer(dom, target, SHIFT_LEFT, ("mousedown", (840.0, 210.0)));
-    pointer(dom, target, SHIFT_LEFT, ("mouseup", (840.0, 210.0)));
-    panel
+    let first = click(dom, target, (420.0, 350.0));
+    let pressed = pointer(dom, target, SHIFT_LEFT, ("mousedown", (840.0, 210.0)));
+    pointer(dom, target, SHIFT_LEFT, ("mouseup", (840.0, 210.0)))
+        .and(pressed)
+        .and(first)
 }
 
 #[test]
@@ -141,7 +142,7 @@ fn box_selection_picks_what_it_touches_and_delete_removes_it() {
 }
 
 #[test]
-fn escape_clears_the_selection_and_the_next_shape_panel_returns() {
+fn escape_clears_the_selection_and_its_style_bar() {
     let (mut dom, listeners, snapshot) = two_rooms();
     click(&mut dom, viewport(&listeners), (420.0, 350.0));
     press(
@@ -152,7 +153,7 @@ fn escape_clears_the_selection_and_the_next_shape_panel_returns() {
     );
     let html = dioxus_ssr::render(&dom);
     assert!(!html.contains("selecionada"), "{html}");
-    assert!(html.contains("Próxima forma"), "{html}");
+    assert!(!html.contains("Estilo da forma"), "{html}");
     press(
         &mut dom,
         listeners.of("keydown")[0],
@@ -163,14 +164,23 @@ fn escape_clears_the_selection_and_the_next_shape_panel_returns() {
 }
 
 #[test]
-fn panel_repaints_the_selected_shapes_in_one_step() {
+fn style_bar_repaints_the_selected_shapes_in_one_step() {
     let (mut dom, listeners, snapshot) = two_rooms();
-    let panel = select_both(&mut dom, &listeners);
-    let fill = panel.with_attr("aria-label", "Preenchimento em hexadecimal");
-    type_text(&dom, fill, "#a0503a");
+    let bar = select_both(&mut dom, &listeners);
+    mouse(
+        &dom,
+        "click",
+        bar.with_attr("aria-label", "Cor do preenchimento: #8a8273"),
+    );
+    let popover = rerender(&mut dom);
+    type_text(
+        &dom,
+        popover.with_attr("aria-label", "Cor em hexadecimal"),
+        "#a0503a",
+    );
     dom.render_immediate_to_vec();
-    let brick = Color::rgb(0xa0, 0x50, 0x3a);
-    let fills: Vec<Color> = snapshot.shapes().iter().map(AreaFill::fill).collect();
+    let brick = Some(Color::rgb(0xa0, 0x50, 0x3a));
+    let fills: Vec<Option<Color>> = snapshot.shapes().iter().map(AreaFill::fill).collect();
     assert_eq!(fills, vec![brick, brick]);
 
     press(
@@ -179,7 +189,7 @@ fn panel_repaints_the_selected_shapes_in_one_step() {
         "z",
         Modifiers::CONTROL,
     );
-    let fills: Vec<Color> = snapshot.shapes().iter().map(AreaFill::fill).collect();
+    let fills: Vec<Option<Color>> = snapshot.shapes().iter().map(AreaFill::fill).collect();
     assert!(fills.iter().all(|fill| *fill != brick), "{fills:?}");
 }
 

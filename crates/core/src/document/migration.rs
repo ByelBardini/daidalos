@@ -16,7 +16,7 @@ use super::map_document::{DocumentName, SchemaVersion};
 ///
 /// assert_eq!(
 ///     MigrationError::FromTheFuture { found: 9 }.to_string(),
-///     "map document schema_version must be <= 2, got 9",
+///     "map document schema_version must be <= 3, got 9",
 /// );
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -46,7 +46,8 @@ pub enum MigrationError {
 }
 
 /// O documento como está gravado, em qualquer versão conhecida: o schema 1
-/// não tem `layers`, o 2 tem.
+/// não tem `layers`, o 2 e o 3 têm; o 2 sempre traz o `fill` das formas, o 3
+/// grava `null` na forma sem preenchimento.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawMapDocument {
@@ -69,7 +70,9 @@ pub(super) struct UpgradedDocument {
 }
 
 /// Aplica os passos de migração até [`SchemaVersion::CURRENT`]. 1 → 2: o mapa
-/// ganha a camada inicial "Chão" ([`Layer::first_floor`]).
+/// ganha a camada inicial "Chão" ([`Layer::first_floor`]). 2 → 3: o
+/// preenchimento das formas virou opcional; o `fill` que o schema 2 sempre
+/// grava é lido como ligado, então a passagem não muda nenhum valor.
 pub(super) fn upgrade(raw: RawMapDocument) -> Result<UpgradedDocument, MigrationError> {
     let layers = upgraded_layers(raw.schema_version, raw.layers)?;
     Ok(UpgradedDocument {
@@ -155,11 +158,11 @@ mod tests {
 
     #[test]
     fn future_version_refuses_citing_it() {
-        let refused = upgrade(raw_at(3, Some(Vec::new()))).unwrap_err();
-        assert_eq!(refused, MigrationError::FromTheFuture { found: 3 });
+        let refused = upgrade(raw_at(4, Some(Vec::new()))).unwrap_err();
+        assert_eq!(refused, MigrationError::FromTheFuture { found: 4 });
         assert_eq!(
             refused.to_string(),
-            "map document schema_version must be <= 2, got 3"
+            "map document schema_version must be <= 3, got 4"
         );
     }
 
@@ -169,7 +172,7 @@ mod tests {
         assert_eq!(refused, MigrationError::Unknown { found: 0 });
         assert_eq!(
             refused.to_string(),
-            "map document schema_version must be 1..=2, got 0"
+            "map document schema_version must be 1..=3, got 0"
         );
     }
 }

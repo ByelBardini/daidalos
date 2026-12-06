@@ -162,6 +162,7 @@ mod map_editing {
     use super::super::{EditorFrame, EditorScreen};
     use crate::editor::map_editing::MapEditing;
     use crate::i18n::Translator;
+    use crate::routes::library::fixtures::dom_events::{Listeners, rerender};
 
     fn crypt() -> MapDocument {
         MapDocument::new(DocumentName::new("Cripta").expect("valid name"))
@@ -174,7 +175,7 @@ mod map_editing {
         let shape = AreaFill::new(
             ShapeId::from_uuid(Uuid::from_u128(1)),
             ShapeGeometry::rect(bounds).expect("valid rect"),
-            Color::rgb(0x8a, 0x82, 0x73),
+            Some(Color::rgb(0x8a, 0x82, 0x73)),
             None,
         );
         EditCommand::AddShape {
@@ -225,7 +226,12 @@ mod map_editing {
             .expect("the frame listens to keydown")
     }
 
-    pub(super) fn press(dom: &mut VirtualDom, target: ElementId, key: &str, modifiers: Modifiers) {
+    pub(super) fn press(
+        dom: &mut VirtualDom,
+        target: ElementId,
+        key: &str,
+        modifiers: Modifiers,
+    ) -> Listeners {
         set_event_converter(Box::new(SerializedHtmlEventConverter));
         let data = SerializedKeyboardData::new(
             Key::Character(key.to_owned()),
@@ -238,7 +244,7 @@ mod map_editing {
         let event = PlatformEventData::new(Box::new(data));
         dom.runtime()
             .handle_event("keydown", Event::new(Rc::new(event), true), target);
-        dom.render_immediate_to_vec();
+        rerender(dom)
     }
 
     fn button<'html>(html: &'html str, label: &str) -> &'html str {
