@@ -10,8 +10,8 @@ Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a 
 | `EditorTool` e atalhos, a moldura (`EditorScreen`/`EditorFrame`, teclado, barra de título, onde mora cada parte) e a rota `/maps/:id` | [`moldura.md`](editor/moldura.md) |
 | `Viewport` (fundo, camadas, grid, culling) e o gesto de pan e zoom | [`viewport.md`](editor/viewport.md) |
 | `MapEditing` (histórico, revisão, camada ativa, seleção, bloqueio), Ctrl+Z/Y e o painel Camadas | [`edicao.md`](editor/edicao.md) |
-| Retângulo, Elipse e Polígono: snap XOR Alt, prévia, painel "Próxima forma" | [`desenho.md`](editor/desenho.md) |
-| Selecionar: clique, Shift, caixa, mover, 8 alças, Del, painel "Seleção" | [`selecao.md`](editor/selecao.md) |
+| Retângulo, Elipse e Polígono: snap XOR Alt, prévia, barra de estilo e seletor de cor | [`desenho.md`](editor/desenho.md) |
+| Selecionar: clique, Shift, caixa, mover, 8 alças, Del, estilo da seleção | [`selecao.md`](editor/selecao.md) |
 | Autosave: `MapAutosave`, `MapSaveDriver`, avisos, só leitura, guarda da saída | [`salvamento.md`](editor/salvamento.md) |
 | Cena de carga `--stress-scene` e o medidor de fps | [`cena-de-carga.md`](editor/cena-de-carga.md) |
 | Spike do SVG: protocolo, números e decisão (o SVG fica) | [`spike-svg.md`](editor/spike-svg.md) |

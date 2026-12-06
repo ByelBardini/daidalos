@@ -52,7 +52,7 @@ O que já estava na lixeira antes fica com a marca própria. Restaurar e apagar 
 | Rota | Sucesso | Recusas |
 | ---- | ------- | ------- |
 | `GET /maps?…` | 200 `MapListResponse`: mapas **vivos** do dono no escopo, na ordem pedida | query inválida (`MapListQuery::from_query_pairs`) → 400 `INVALID_BODY`; pasta não viva ou tag de outro dono → 404 |
-| `POST /maps` `CreateMapRequest` | 201 `MapSummary`: `MapDocument::new(name)` (schema 2, com a camada "Chão"), `doc_version` 1, sem tags | pasta não viva do dono → 404 |
+| `POST /maps` `CreateMapRequest` | 201 `MapSummary`: `MapDocument::new(name)` (schema 3, com a camada "Chão"), `doc_version` 1, sem tags | pasta não viva do dono → 404 |
 | `GET /maps/{id}` | 200 `MapResponse { summary, document }`, documento lido (e migrado) pelo core | não vivo do dono → 404; documento ilegível → 500 `UNEXPECTED` (`CorruptRow` cita o id e o erro do serde) |
 | `PATCH /maps/{id}` `RenameMapRequest` | 200 `MapSummary`: coluna `name` e `document.name` mudam juntas, `doc_version + 1`, `updated_at` = agora | não vivo do dono → 404; `doc_version` diferente do banco → 409 `DOC_VERSION_CONFLICT` |
 | `PUT /maps/{id}/document` `SaveMapDocumentRequest` | 200 `MapSummary`: documento inteiro trocado, coluna `name` = `document.name`, `doc_version + 1`, `updated_at` = agora (o autosave) | não vivo do dono (outro dono, lixeira) → 404; versão diferente → 409 e nada muda; corpo > `MAX_MAP_DOCUMENT_BYTES` (8 MiB) → 413 `DOCUMENT_TOO_LARGE`; documento que o core recusa → 400 `INVALID_BODY` |

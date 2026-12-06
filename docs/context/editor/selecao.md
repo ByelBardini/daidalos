@@ -4,7 +4,7 @@ A ferramenta Selecionar (V) pega formas da camada ativa, move, redimensiona pela
 
 ## Regras
 
-- Só a **camada ativa**: o gesto lê `layer(active_layer).shapes()` e a seleção do `MapEditing`. Camada travada, oculta ou ausente: o `ViewportPane` recebe `selects = false` (nenhum gesto) e a seleção é limpa. Sair da Selecionar também limpa a seleção (o painel volta a "Próxima forma").
+- Só a **camada ativa**: o gesto lê `layer(active_layer).shapes()` e a seleção do `MapEditing`. Camada travada, oculta ou ausente: o `ViewportPane` recebe `selects = false` (nenhum gesto) e a seleção é limpa. Sair da Selecionar também limpa a seleção (a barra de estilo some, ou vira "Próxima forma" com uma forma escolhida).
 - Clique: a forma **de cima** sob o ponto (`ShapeGeometry::contains`, de trás para a frente). Sem Shift, a forma que não estava selecionada vira a única (já selecionada: a seleção fica, para mover todas); com Shift, entra ou sai. Depois do clique numa forma o gesto é **mover**.
 - Clique no vazio: sem Shift limpa a seleção; o arraste vira **caixa de seleção**, que pega as formas cuja caixa (`bounds`) toca o retângulo, borda encostando conta (`WorldRect::intersects`); com Shift soma. Caixa de um ponto só (clique sem arrastar) não seleciona nada.
 - Alça: a até `HANDLE_REACH_PX` = 6 px **de tela** do centro de uma das 8 alças da caixa da seleção (a união das caixas das selecionadas) → **redimensionar**. A distância sai da `Camera`.
@@ -32,19 +32,19 @@ A ferramenta Selecionar (V) pega formas da camada ativa, move, redimensiona pela
 
 - `Viewport { selection: Option<SelectionView { bounds, marquee }> }` desenha `g.selection-overlay` depois do grid e da cruz de origem e antes da prévia do traço: `rect.selection-box` (tracejado 1,5 px em `--color-selection`, preenchimento a 8 %), 8 `rect.selection-handle` de 8 px (`--color-card` com borda em `--color-selection`) e `rect.selection-marquee` (a caixa em arraste, mesmo traço). `(1,1)-(12,5; 7)` a 70 px com origem `(−1,−1)` → `x=140 y=140 width=805 height=420`.
 
-## Painel "Seleção"
+## Barra de estilo da seleção (`routes/editor/style_dock.rs`)
 
-- `SidePanels { selection: Option<SelectedShapes>, on_selection_style: Option<EventHandler<StyleEdit>> }`: com os dois, o painel "Seleção" no lugar de "Próxima forma", com `p.selection-count` ("1 forma selecionada" / "<n> formas selecionadas", plural do Fluent). O painel é remontado (`key` = os ids) quando a seleção muda.
-- `SelectedShapes::of(shapes, selected)`: `ids` na ordem de desenho, `style` = o da primeira, `mixed: MixedStyle { fill, outline }` (o que difere). A parte mista não mostra cor: nenhuma amostra pressionada, hex vazio com o exemplo "várias".
-- `ShapeStylePanel` emite `StyleEdit::{Fill, OutlineColor, OutlineOn, OutlineWidth}`; `ShapeStyle::edited(edit)` (a "Próxima forma") e `StyleEdit::command(shown, layer, ids)`: o preenchimento vira `SetShapeStyle { fill: Some, stroke: None }` (contornos ficam); mexer no contorno põe o contorno mostrado editado em todas (`stroke: Some(...)`). Um passo de undo por mudança.
+- Com seleção, a barra do topo do viewport ([`desenho.md`](desenho.md)) mostra "1 forma selecionada" / "<n> formas selecionadas" (plural do Fluent) no lugar de "Próxima forma", e cada mudança vira `StyleEdit::command(shown, layer, ids)` em `MapEditing::execute` (um passo de undo).
+- `SelectedShapes::of(shapes, selected)`: `ids` na ordem de desenho, `style` = o da primeira (parte desligada com a cor padrão), `mixed: MixedStyle { fill, outline }` (cor, espessura **ou** ligado diferem). Parte mista: amostra listrada "várias", nenhuma espessura marcada, popover com hex vazio.
+- `command`: mexer no preenchimento manda `SetShapeStyle { fill: Some(edited.fill_color()), stroke: None }` (`Some(None)` desliga); mexer no contorno, `stroke: Some(edited.stroke())`, com `fill: None` (a outra parte de cada forma fica).
 - Rodapé com seleção (e camada livre): "Arraste uma alça para redimensionar · Shift soma à seleção · Del apaga" (`editor-selection-hint`).
 
 ## Testes
 
 - `cargo test -p daidalos-app editor::selection_gesture`: forma de cima, outra camada, Shift, caixa encostando na borda, Shift na caixa, mover com e sem snap, alça de canto e Shift, alça de lado, travar em 0,5, várias formas no `fitted`, alça a 6 px, cursor, teclas (sem UI; testes em `selection_gesture/tests.rs`).
-- `editor::viewport::selection_overlay`, `editor::frame::shape_style_panel` e `editor::frame::side_panels`: SVG e painel por `dioxus-ssr` (caixa e alças nos pixels da tela `#editor-formas`, estilos mistos, contagem).
-- `routes::editor::tests::selection`: a moldura com mouse serializado — mover duas formas com snap e um Ctrl+Z volta tudo, alça de canto, caixa + Del, Esc, repintar duas formas num passo, camada travada não seleciona.
+- `editor::viewport::selection_overlay` e `editor::frame::shape_style`: SVG por `dioxus-ssr` (caixa e alças nos pixels da tela `#editor-formas`) e o estilo da seleção sem UI (primeira forma, partes mistas, preenchida × só contorno).
+- `routes::editor::tests::selection`: a moldura com mouse serializado — mover duas formas com snap e um Ctrl+Z volta tudo, alça de canto, caixa + Del, Esc tira a barra, repintar duas formas pelo popover num passo, camada travada não seleciona.
 
 ## Armadilhas
 
-- O painel trocado (Próxima forma → Seleção) e a remontagem pela `key` criam elementos novos: os ids de ouvinte do `mount` do teste ficam velhos. `pointer` (em `tests/drawing.rs`) devolve os `Listeners` do render; pegue os do evento que mudou a seleção (o `mousedown`).
+- A barra nasce no render do clique que seleciona: os ids de ouvinte do `mount` do teste não a têm. `click` e `pointer` (em `tests/drawing.rs`) devolvem os `Listeners` do render; `select_both` junta os de todos os renders com `Listeners::and`.
