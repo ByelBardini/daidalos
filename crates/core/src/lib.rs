@@ -5,6 +5,7 @@
 //! sem rede, sem relógio e sem sorteio global. Tempo, ids e sementes chegam por
 //! parâmetro, então a mesma entrada dá sempre a mesma saída no app e no servidor.
 
+pub mod commands;
 pub mod document;
 pub mod geometry;
 pub mod library;
