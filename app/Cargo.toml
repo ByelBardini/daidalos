@@ -25,6 +25,9 @@ keyring.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
 time = { workspace = true, features = ["local-offset"] }
 uuid.workspace = true
+rfd.workspace = true
+dirs.workspace = true
+base64.workspace = true
 
 [dev-dependencies]
 dioxus-ssr.workspace = true
