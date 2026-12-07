@@ -76,18 +76,33 @@ fn save_body(doc_version: u64, document: &Value) -> Value {
 
 fn document(name: &str, shapes: &Value) -> Value {
     json!({
-        "schema_version": 4,
+        "schema_version": 5,
         "name": name,
         "grid": {"color": "#000000", "opacity": 0.25, "thickness": 0.02, "style": "line", "visible": true},
         "background": "#d9cfb8",
-        "layers": [{
-            "id": "00000000-0000-7000-8000-000000000001",
-            "name": "Chão",
-            "visible": true,
-            "locked": false,
-            "opacity": 1.0,
-            "content": {"kind": "floor", "shapes": shapes}
-        }]
+        "layers": [floor_layer(shapes), walls_layer(&json!([]))]
+    })
+}
+
+fn floor_layer(shapes: &Value) -> Value {
+    json!({
+        "id": "00000000-0000-7000-8000-000000000001",
+        "name": "Chão",
+        "visible": true,
+        "locked": false,
+        "opacity": 1.0,
+        "content": {"kind": "floor", "shapes": shapes}
+    })
+}
+
+fn walls_layer(walls: &Value) -> Value {
+    json!({
+        "id": "00000000-0000-7000-8000-000000000002",
+        "name": "Paredes",
+        "visible": true,
+        "locked": false,
+        "opacity": 1.0,
+        "content": {"kind": "walls", "walls": walls}
     })
 }
 
@@ -343,7 +358,7 @@ async fn textured_document_is_saved_and_opened_unchanged(pool: PgPool) -> TestRe
 }
 
 #[sqlx::test]
-async fn schema_3_document_from_an_old_app_is_accepted_and_returns_as_schema_4(
+async fn schema_3_document_from_an_old_app_is_accepted_and_returns_as_schema_5(
     pool: PgPool,
 ) -> TestResult {
     let library = library(&pool).await?;
@@ -356,6 +371,7 @@ async fn schema_3_document_from_an_old_app_is_accepted_and_returns_as_schema_4(
     });
     let mut old = document("Cripta", &json!([old_shape]));
     old["schema_version"] = json!(3);
+    old["layers"] = json!([floor_layer(&json!([old_shape]))]);
 
     let saved = library
         .save(&map, &library.owners.token_a, save_body(1, &old))
@@ -363,7 +379,7 @@ async fn schema_3_document_from_an_old_app_is_accepted_and_returns_as_schema_4(
 
     assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
     let opened = library.open(&map).await?;
-    assert_eq!(opened["document"]["schema_version"], 4);
+    assert_eq!(opened["document"]["schema_version"], 5);
     let shape = &opened["document"]["layers"][0]["content"]["shapes"][0];
     assert_eq!(shape["fill"], json!({"kind": "color", "color": "#8a8273"}));
     assert_eq!(

@@ -7,12 +7,14 @@ mod error;
 mod history;
 mod layer_commands;
 mod shape_commands;
+mod wall_commands;
 
 pub use error::CommandError;
 pub use history::{HISTORY_LIMIT, History};
 
 use crate::document::{
-    AreaFill, Layer, LayerId, LayerName, MapDocument, Opacity, Paint, ShapeId, ShapeStroke,
+    AreaFill, Layer, LayerId, LayerName, MapDocument, Opacity, Paint, ShapeId, ShapeStroke, Wall,
+    WallId,
 };
 use crate::geometry::ShapeGeometry;
 use shape_commands::StylePatch;
@@ -138,6 +140,40 @@ pub enum EditCommand {
         /// `(forma, preenchimento, contorno)`.
         styles: Vec<(ShapeId, Option<Paint>, Option<ShapeStroke>)>,
     },
+    /// Põe a parede no topo da camada de Paredes. Inverso:
+    /// [`EditCommand::RemoveWalls`]. Recusa camada de Chão, camada travada e
+    /// id de parede ou de abertura que já existe no documento.
+    AddWall {
+        /// A camada de Paredes.
+        layer: LayerId,
+        /// A parede, com os ids novos.
+        wall: Wall,
+    },
+    /// Tira as paredes da camada. Inverso: [`EditCommand::RestoreWalls`] com
+    /// cada parede inteira (aberturas incluídas) e o índice de antes.
+    RemoveWalls {
+        /// A camada de Paredes.
+        layer: LayerId,
+        /// As paredes; todas precisam estar na camada.
+        ids: Vec<WallId>,
+    },
+    /// Devolve paredes tiradas, cada uma no seu índice (em ordem crescente).
+    /// Inverso: [`EditCommand::RemoveWalls`].
+    RestoreWalls {
+        /// A camada de Paredes.
+        layer: LayerId,
+        /// `(índice, parede)`, do menor índice para o maior.
+        walls: Vec<(usize, Wall)>,
+    },
+    /// Troca, por id e mantendo a ordem, paredes que já estão na camada
+    /// (mover, editar vértices e aberturas, estilo): um passo para várias.
+    /// Inverso: o mesmo comando com as paredes de antes.
+    ReplaceWalls {
+        /// A camada de Paredes.
+        layer: LayerId,
+        /// As paredes novas, cada uma com o id da que substitui.
+        walls: Vec<Wall>,
+    },
     /// Vários comandos como um passo só: aplica em ordem e, se um falha,
     /// desfaz os já aplicados (atômico). Inverso: `Batch` dos inversos, do
     /// último para o primeiro.
@@ -169,6 +205,9 @@ impl EditCommand {
         reason = "um braço por variante: só despacha, a regra mora em layer_commands e shape_commands"
     )]
     pub fn apply(self, document: &mut MapDocument) -> Result<Self, CommandError> {
+        if let Some(layer) = self.shape_layer() {
+            wall_commands::ensure_floor(document, layer)?;
+        }
         match self {
             Self::AddLayer { layer, index } => layer_commands::add_layer(document, layer, index),
             Self::RemoveLayer { id } => layer_commands::remove_layer(document, id),
@@ -204,7 +243,28 @@ impl EditCommand {
             Self::RestoreStyles { layer, styles } => {
                 shape_commands::restore_styles(document, layer, styles)
             }
+            Self::AddWall { layer, wall } => wall_commands::add_wall(document, layer, wall),
+            Self::RemoveWalls { layer, ids } => wall_commands::remove_walls(document, layer, &ids),
+            Self::RestoreWalls { layer, walls } => {
+                wall_commands::restore_walls(document, layer, walls)
+            }
+            Self::ReplaceWalls { layer, walls } => {
+                wall_commands::replace_walls(document, layer, walls)
+            }
             Self::Batch(commands) => apply_batch(document, commands),
+        }
+    }
+
+    /// A camada de um comando de forma; esses só valem na camada de Chão.
+    const fn shape_layer(&self) -> Option<LayerId> {
+        match self {
+            Self::AddShape { layer, .. }
+            | Self::RemoveShapes { layer, .. }
+            | Self::RestoreShapes { layer, .. }
+            | Self::ReplaceGeometry { layer, .. }
+            | Self::SetShapeStyle { layer, .. }
+            | Self::RestoreStyles { layer, .. } => Some(*layer),
+            _ => None,
         }
     }
 }
@@ -259,6 +319,7 @@ mod fixtures {
     /// A camada "Chão" de sempre embaixo e as camadas 2..=`count` por cima.
     pub(super) fn document_with_layers(count: u128) -> MapDocument {
         let mut document = MapDocument::new(DocumentName::new("Cripta").unwrap());
+        document.layers_mut().truncate(1);
         document.layers_mut().extend((2..=count).map(layer));
         document
     }

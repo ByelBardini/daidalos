@@ -199,6 +199,14 @@ impl IdSource for SequentialIdSource {
     fn shape_id(&self) -> ShapeId {
         ShapeId::from_uuid(self.next_uuid())
     }
+
+    fn wall_id(&self) -> daidalos_core::document::WallId {
+        daidalos_core::document::WallId::from_uuid(self.next_uuid())
+    }
+
+    fn opening_id(&self) -> daidalos_core::document::OpeningId {
+        daidalos_core::document::OpeningId::from_uuid(self.next_uuid())
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

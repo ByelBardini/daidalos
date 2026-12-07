@@ -300,7 +300,11 @@ fn picked(selected: &[ShapeId], hit: ShapeId, shift: bool) -> Option<Vec<ShapeId
 
 /// O deslocamento de `start` a `point`; com snap, arredondado a 0,5 célula
 /// pela mesma régua do snap dos pontos.
-fn moved_delta(start: WorldPoint, point: WorldPoint, snap: bool) -> Result<(f32, f32), WorldError> {
+pub(super) fn moved_delta(
+    start: WorldPoint,
+    point: WorldPoint,
+    snap: bool,
+) -> Result<(f32, f32), WorldError> {
     let raw = WorldPoint::new(point.x() - start.x(), point.y() - start.y())?;
     let delta = if snap { snap_to_grid(raw)? } else { raw };
     Ok((delta.x(), delta.y()))

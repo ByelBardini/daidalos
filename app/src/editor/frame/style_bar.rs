@@ -12,6 +12,15 @@ use super::texture_tab::{paint_background, provide_texture_session, use_missing_
 use crate::i18n::{MessageArg, Translator, use_translator};
 use crate::services::TexturePack;
 
+/// As chaves Fluent de uma amostra: o rótulo com a cor, com a textura e o
+/// nome do seletor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct SwatchKeys {
+    pub(super) color: &'static str,
+    pub(super) texture: &'static str,
+    pub(super) picker: &'static str,
+}
+
 /// A parte do estilo que uma amostra pinta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StylePart {
@@ -27,29 +36,19 @@ impl StylePart {
         }
     }
 
-    const fn swatch_key(self) -> &'static str {
+    const fn keys(self) -> SwatchKeys {
         match self {
-            Self::Fill => "editor-shape-fill-color",
-            Self::Outline => "editor-shape-stroke-color",
+            Self::Fill => SwatchKeys {
+                color: "editor-shape-fill-color",
+                texture: "editor-shape-fill-texture",
+                picker: "editor-shape-fill-picker",
+            },
+            Self::Outline => SwatchKeys {
+                color: "editor-shape-stroke-color",
+                texture: "editor-shape-stroke-texture",
+                picker: "editor-shape-stroke-picker",
+            },
         }
-    }
-
-    const fn texture_key(self) -> &'static str {
-        match self {
-            Self::Fill => "editor-shape-fill-texture",
-            Self::Outline => "editor-shape-stroke-texture",
-        }
-    }
-
-    const fn picker_key(self) -> &'static str {
-        match self {
-            Self::Fill => "editor-shape-fill-picker",
-            Self::Outline => "editor-shape-stroke-picker",
-        }
-    }
-
-    fn color_edit(self, color: Color) -> StyleEdit {
-        self.paint_edit(Paint::Solid(color))
     }
 
     const fn paint_edit(self, paint: Paint) -> StyleEdit {
@@ -114,14 +113,14 @@ pub fn StyleBar(
             div { class: "style-bar__group",
                 PartSwitch { part: StylePart::Fill, on: style.fill_on, open, on_change }
                 if style.fill_on {
-                    ColorSwatch { part: StylePart::Fill, paint: style.fill.clone(), known: known.clone(), mixed: mixed.fill, open, on_change }
+                    PartSwatch { part: StylePart::Fill, paint: style.fill.clone(), known: known.clone(), mixed: mixed.fill, open, on_change }
                 }
             }
             span { class: "style-bar__divider" }
             div { class: "style-bar__group",
                 PartSwitch { part: StylePart::Outline, on: style.outline_on, open, on_change }
                 if style.outline_on {
-                    ColorSwatch { part: StylePart::Outline, paint: style.outline.paint.clone(), known, mixed: mixed.outline, open, on_change }
+                    PartSwatch { part: StylePart::Outline, paint: style.outline.paint.clone(), known, mixed: mixed.outline, open, on_change }
                     StrokeWidths { style, mixed: mixed.outline, on_change }
                 }
             }
@@ -158,9 +157,9 @@ fn PartSwitch(
     }
 }
 
-/// A amostra da cor da parte; aberta, o seletor fica embaixo dela.
+/// A amostra da parte da forma, ligada ao seletor aberto da barra.
 #[component]
-fn ColorSwatch(
+fn PartSwatch(
     part: StylePart,
     paint: Paint,
     known: Vec<Paint>,
@@ -168,11 +167,34 @@ fn ColorSwatch(
     open: Signal<Option<StylePart>>,
     on_change: EventHandler<StyleEdit>,
 ) -> Element {
-    let translator = use_translator();
     let mut open = open;
-    let expanded = open() == Some(part);
+    rsx! {
+        ColorSwatch {
+            keys: part.keys(),
+            paint,
+            known,
+            mixed,
+            expanded: open() == Some(part),
+            on_open: move |next: bool| open.set(next.then_some(part)),
+            on_paint: move |picked| on_change.call(part.paint_edit(picked)),
+        }
+    }
+}
+
+/// A amostra de uma pintura; aberta, o seletor fica embaixo dela.
+#[component]
+pub(super) fn ColorSwatch(
+    keys: SwatchKeys,
+    paint: Paint,
+    known: Vec<Paint>,
+    #[props(default)] mixed: bool,
+    expanded: bool,
+    on_open: EventHandler<bool>,
+    on_paint: EventHandler<Paint>,
+) -> Element {
+    let translator = use_translator();
     let missing = use_missing_upload((!mixed).then_some(&paint)).is_some();
-    let label = swatch_label(&translator, part, &paint, mixed);
+    let label = swatch_label(&translator, keys, &paint, mixed);
     rsx! {
         span { class: "style-bar__color",
             button {
@@ -182,18 +204,18 @@ fn ColorSwatch(
                 aria_label: label,
                 aria_haspopup: "dialog",
                 aria_expanded: expanded.to_string(),
-                onclick: move |_| open.set(if expanded { None } else { Some(part) }),
+                onclick: move |_| on_open.call(!expanded),
             }
             if expanded {
                 ColorPopover {
-                    label: translator.tr(part.picker_key()),
+                    label: translator.tr(keys.picker),
                     color: paint.fallback_color(),
                     mixed,
                     paint: Some(paint.clone()),
                     known,
-                    on_paint: move |picked| on_change.call(part.paint_edit(picked)),
-                    on_pick: move |picked| on_change.call(part.color_edit(picked)),
-                    on_close: move |()| open.set(None),
+                    on_paint,
+                    on_pick: move |picked: Color| on_paint.call(Paint::Solid(picked)),
+                    on_close: move |()| on_open.call(false),
                 }
             }
         }
@@ -210,18 +232,17 @@ const fn swatch_class(mixed: bool, missing: bool) -> &'static str {
 
 /// "Cor do preenchimento: #8a8273" ou, numa textura, "Textura do
 /// preenchimento: Pedra lisa".
-fn swatch_label(translator: &Translator, part: StylePart, paint: &Paint, mixed: bool) -> String {
+fn swatch_label(translator: &Translator, keys: SwatchKeys, paint: &Paint, mixed: bool) -> String {
     if mixed {
         let hex = translator.tr("editor-shape-color-mixed");
-        return translator.tr_with(part.swatch_key(), &[("hex", MessageArg::from(hex))]);
+        return translator.tr_with(keys.color, &[("hex", MessageArg::from(hex))]);
     }
     match paint {
-        Paint::Solid(color) => translator.tr_with(
-            part.swatch_key(),
-            &[("hex", MessageArg::from(color.to_hex()))],
-        ),
+        Paint::Solid(color) => {
+            translator.tr_with(keys.color, &[("hex", MessageArg::from(color.to_hex()))])
+        }
         Paint::Texture { texture, .. } => translator.tr_with(
-            part.texture_key(),
+            keys.texture,
             &[("name", MessageArg::from(texture_name(translator, texture)))],
         ),
     }

@@ -6,9 +6,10 @@ use thiserror::Error;
 use super::area_fill::AreaFill;
 use super::color::Color;
 use super::grid::{GridSettings, MAP_BACKGROUND_DEFAULT};
-use super::ids::{LayerId, ShapeId};
+use super::ids::{LayerId, OpeningId, ShapeId, WallId};
 use super::layer::Layer;
 use super::migration::{MigrationError, RawMapDocument, UpgradedDocument, upgrade};
+use super::wall::Wall;
 use crate::geometry::WorldRect;
 
 /// Versão do esquema do documento do mapa. Só o caminho de leitura
@@ -20,7 +21,7 @@ use crate::geometry::WorldRect;
 /// ```
 /// use daidalos_core::document::SchemaVersion;
 ///
-/// assert_eq!(SchemaVersion::CURRENT.get(), 4);
+/// assert_eq!(SchemaVersion::CURRENT.get(), 5);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(into = "u32")]
@@ -29,7 +30,7 @@ pub struct SchemaVersion(u32);
 impl SchemaVersion {
     /// A versão que este código escreve. Mudou a forma do documento: sobe
     /// este número e acrescenta o passo em `upgrade`.
-    pub const CURRENT: Self = Self(4);
+    pub const CURRENT: Self = Self(5);
 
     /// O número da versão.
     ///
@@ -175,9 +176,21 @@ pub enum MapDocumentError {
         /// O id repetido.
         id: ShapeId,
     },
+    /// Duas paredes com o mesmo id, na mesma camada ou em camadas diferentes.
+    #[error("map document has duplicate wall id {id}")]
+    DuplicateWallId {
+        /// O id repetido.
+        id: WallId,
+    },
+    /// Duas portas ou janelas com o mesmo id, na mesma parede ou em outra.
+    #[error("map document has duplicate opening id {id}")]
+    DuplicateOpeningId {
+        /// O id repetido.
+        id: OpeningId,
+    },
 }
 
-/// O documento do mapa (schema 4): nome, grid, fundo e camadas de baixo para
+/// O documento do mapa (schema 5): nome, grid, fundo e camadas de baixo para
 /// cima. Lê por um único caminho que conhece a versão do esquema e escreve
 /// sempre a atual. Fora do crate é só leitura: a edição passa pelos comandos.
 ///
@@ -189,7 +202,7 @@ pub enum MapDocumentError {
 /// let map = MapDocument::new(DocumentName::new("Cripta do Rei Afogado")?);
 /// assert_eq!(map.schema_version(), SchemaVersion::CURRENT);
 /// assert_eq!(map.name().as_str(), "Cripta do Rei Afogado");
-/// assert_eq!(map.layers().len(), 1);
+/// assert_eq!(map.layers().len(), 2);
 /// # Ok::<(), daidalos_core::document::DocumentNameError>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -204,7 +217,8 @@ pub struct MapDocument {
 
 impl MapDocument {
     /// Mapa novo no esquema atual, com o grid padrão, o fundo pergaminho e
-    /// uma camada de Chão vazia ("Chão", [`LayerId::FIRST`]).
+    /// duas camadas vazias: "Chão" ([`LayerId::FIRST`]) embaixo e "Paredes"
+    /// ([`LayerId::SECOND`]) em cima.
     ///
     /// # Examples
     ///
@@ -224,7 +238,7 @@ impl MapDocument {
             name,
             grid: GridSettings::default(),
             background: MAP_BACKGROUND_DEFAULT,
-            layers: vec![Layer::first_floor()],
+            layers: vec![Layer::first_floor(), Layer::first_walls()],
         }
     }
 
@@ -340,8 +354,8 @@ impl MapDocument {
         self.layers.iter().find(|layer| layer.id() == id)
     }
 
-    /// A caixa que junta as formas das camadas visíveis; `None` quando não
-    /// há forma visível ("Enquadrar tudo" sem o que enquadrar).
+    /// A caixa que junta as formas e os pontos das paredes (sem a espessura)
+    /// das camadas visíveis; `None` quando não há o que enquadrar ("Enquadrar tudo" sem o que enquadrar).
     ///
     /// # Examples
     ///
@@ -354,11 +368,12 @@ impl MapDocument {
     /// ```
     #[must_use]
     pub fn content_bounds(&self) -> Option<WorldRect> {
-        self.layers
-            .iter()
-            .filter(|layer| layer.visible())
-            .flat_map(Layer::shapes)
-            .map(AreaFill::bounds)
+        let visible = self.layers.iter().filter(|layer| layer.visible());
+        visible
+            .flat_map(|layer| {
+                let shapes = layer.shapes().iter().map(AreaFill::bounds);
+                shapes.chain(layer.walls().iter().filter_map(wall_bounds))
+            })
             .reduce(WorldRect::union)
     }
 }
@@ -394,11 +409,21 @@ impl TryFrom<RawMapDocument> for MapDocument {
     }
 }
 
-/// Os comandos acham camada e forma pelo id: id repetido tornaria a edição
-/// ambígua, então o documento que o tem não abre.
+fn wall_bounds(wall: &Wall) -> Option<WorldRect> {
+    let first = *wall.points().first()?;
+    wall.points()
+        .iter()
+        .map(|point| WorldRect::from_corners(first, *point))
+        .reduce(WorldRect::union)
+}
+
+/// Os comandos acham camada, forma e parede pelo id: id repetido tornaria a
+/// edição ambígua, então o documento que o tem não abre.
 fn check_unique_ids(layers: &[Layer]) -> Result<(), MapDocumentError> {
     let mut layer_ids = HashSet::new();
     let mut shape_ids = HashSet::new();
+    let mut wall_ids = HashSet::new();
+    let mut opening_ids = HashSet::new();
     for layer in layers {
         if !layer_ids.insert(layer.id()) {
             return Err(MapDocumentError::DuplicateLayerId { id: layer.id() });
@@ -409,6 +434,27 @@ fn check_unique_ids(layers: &[Layer]) -> Result<(), MapDocumentError> {
             .find(|shape| !shape_ids.insert(shape.id()));
         if let Some(shape) = repeated {
             return Err(MapDocumentError::DuplicateShapeId { id: shape.id() });
+        }
+        check_unique_walls(layer.walls(), &mut wall_ids, &mut opening_ids)?;
+    }
+    Ok(())
+}
+
+fn check_unique_walls(
+    walls: &[Wall],
+    wall_ids: &mut HashSet<WallId>,
+    opening_ids: &mut HashSet<OpeningId>,
+) -> Result<(), MapDocumentError> {
+    for wall in walls {
+        if !wall_ids.insert(wall.id()) {
+            return Err(MapDocumentError::DuplicateWallId { id: wall.id() });
+        }
+        let repeated = wall
+            .openings()
+            .iter()
+            .find(|opening| !opening_ids.insert(opening.id));
+        if let Some(opening) = repeated {
+            return Err(MapDocumentError::DuplicateOpeningId { id: opening.id });
         }
     }
     Ok(())

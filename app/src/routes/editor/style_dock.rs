@@ -1,57 +1,222 @@
 //! A barra de estilo sobre o viewport ligada à tela: a da seleção, que
-//! repinta as selecionadas por comando, ou a da próxima forma.
+//! repinta as selecionadas por comando, ou a da próxima forma, parede ou
+//! abertura.
 
+use daidalos_core::commands::EditCommand;
+use daidalos_core::document::{Opening, OpeningKind};
 use dioxus::prelude::*;
 
-use crate::editor::frame::{SelectedShapes, ShapeStyle, StyleBar, StyleEdit};
+use crate::editor::frame::{
+    OpeningStyleBar, SelectedShapes, ShapeStyle, StyleBar, StyleEdit, WallStyle, WallStyleBar,
+    WallStyleEdit,
+};
 use crate::editor::map_editing::MapEditing;
+use crate::editor::opening_editing::{handled_opening, with_kind};
+use crate::editor::tool::EditorTool;
+use crate::editor::wall_selection::SelectedWalls;
 use crate::i18n::{MessageArg, Translator};
+
+/// O que está selecionado na camada ativa: formas, paredes ou só aberturas.
+pub(super) enum Selected {
+    Shapes(SelectedShapes),
+    Walls(SelectedWalls),
+    Opening(Opening),
+    Openings,
+}
+
+impl Selected {
+    /// A seleção de `state`; sem seleção, `None`.
+    pub(super) fn of(state: &MapEditing) -> Option<Self> {
+        if let Some(shapes) = selected_shapes(state) {
+            return Some(Self::Shapes(shapes));
+        }
+        let chosen = state.wall_selection();
+        if let Some(walls) = SelectedWalls::of(state.active_walls(), chosen) {
+            return Some(Self::Walls(walls));
+        }
+        if let Some((_, opening)) = handled_opening(state.active_walls(), chosen) {
+            return Some(Self::Opening(opening.clone()));
+        }
+        (!chosen.openings.is_empty()).then_some(Self::Openings)
+    }
+
+    /// A chave Fluent da dica do rodapé.
+    pub(super) const fn hint_key(&self) -> &'static str {
+        match self {
+            Self::Shapes(_) => "editor-selection-hint",
+            Self::Walls(_) | Self::Openings => "editor-wall-selection-hint",
+            Self::Opening(_) => "editor-opening-selection-hint",
+        }
+    }
+}
 
 /// As formas selecionadas da camada ativa e o estilo delas; sem seleção,
 /// None.
-pub(super) fn selected_shapes(state: &MapEditing) -> Option<SelectedShapes> {
+fn selected_shapes(state: &MapEditing) -> Option<SelectedShapes> {
     let layer = state.document().layer(state.active_layer()?)?;
     SelectedShapes::of(layer.shapes(), state.selection())
 }
 
+/// O estilo da próxima coisa que a ferramenta ativa desenha.
+#[derive(Clone, Copy)]
+pub(super) enum NextStyle {
+    Shape(Signal<ShapeStyle>),
+    Wall(Signal<WallStyle>),
+    Opening(Signal<OpeningKind>),
+}
+
+impl NextStyle {
+    /// O da ferramenta `tool`; as que não desenham não têm.
+    pub(super) fn of(
+        tool: EditorTool,
+        shape: Signal<ShapeStyle>,
+        wall: Signal<WallStyle>,
+        opening: Signal<OpeningKind>,
+    ) -> Option<Self> {
+        match tool {
+            EditorTool::Wall => Some(Self::Wall(wall)),
+            EditorTool::OpeningTool => Some(Self::Opening(opening)),
+            _ => tool.is_shape().then_some(Self::Shape(shape)),
+        }
+    }
+}
+
+/// Os tratadores da barra de estilo da seleção.
+#[derive(Clone, Copy)]
+pub(super) struct SelectionStyle {
+    shapes: EventHandler<StyleEdit>,
+    walls: EventHandler<WallStyleEdit>,
+    opening: EventHandler<OpeningKind>,
+}
+
 /// A barra de estilo: a da seleção ("2 formas selecionadas"), se houver;
-/// senão, com `next_shape` (há uma forma escolhida numa camada que aceita
-/// desenho), a da próxima forma (sem título), guardada nele.
+/// senão, a de `next` (a ferramenta desenha numa camada que a aceita): a da
+/// próxima forma (sem título) ou a da próxima parede, guardada no sinal.
 pub(super) fn style_bar(
     translator: &Translator,
-    selected: Option<SelectedShapes>,
-    on_selection_style: EventHandler<StyleEdit>,
-    next_shape: Option<Signal<ShapeStyle>>,
+    selected: Option<Selected>,
+    on_selection: SelectionStyle,
+    next: Option<NextStyle>,
 ) -> Option<Element> {
-    if let Some(selection) = selected {
-        let count = u32::try_from(selection.ids.len()).unwrap_or(u32::MAX);
-        let title = translator.tr_with(
-            "editor-selection-count",
-            &[("count", MessageArg::from(count))],
-        );
-        let (style, mixed) = (selection.style, selection.mixed);
-        return Some(rsx! { StyleBar { title, style, mixed, on_change: on_selection_style } });
-    }
-    let mut next_shape = next_shape?;
-    Some({
-        rsx! {
-            StyleBar {
-                style: next_shape(),
-                on_change: move |edit| {
-                    let next = next_shape().edited(edit);
-                    next_shape.set(next);
-                },
-            }
+    match selected {
+        Some(Selected::Shapes(shapes)) => {
+            return Some(shape_selection_bar(translator, shapes, on_selection.shapes));
         }
+        Some(Selected::Walls(walls)) => {
+            return Some(wall_selection_bar(translator, walls, on_selection.walls));
+        }
+        Some(Selected::Opening(opening)) => {
+            return Some(opening_selection_bar(
+                translator,
+                &opening,
+                on_selection.opening,
+            ));
+        }
+        Some(Selected::Openings) => return None,
+        None => {}
+    }
+    Some(match next? {
+        NextStyle::Shape(next_shape) => next_shape_bar(next_shape),
+        NextStyle::Wall(next_wall) => next_wall_bar(translator, next_wall),
+        NextStyle::Opening(next_kind) => next_opening_bar(translator, next_kind),
     })
 }
 
-/// A barra de estilo da seleção: cada mudança vira um `SetShapeStyle` nas
+fn counted(translator: &Translator, key: &str, count: usize) -> String {
+    let count = u32::try_from(count).unwrap_or(u32::MAX);
+    translator.tr_with(key, &[("count", MessageArg::from(count))])
+}
+
+fn shape_selection_bar(
+    translator: &Translator,
+    selection: SelectedShapes,
+    on_change: EventHandler<StyleEdit>,
+) -> Element {
+    let title = counted(translator, "editor-selection-count", selection.ids.len());
+    let (style, mixed) = (selection.style, selection.mixed);
+    rsx! { StyleBar { title, style, mixed, on_change } }
+}
+
+fn wall_selection_bar(
+    translator: &Translator,
+    selection: SelectedWalls,
+    on_change: EventHandler<WallStyleEdit>,
+) -> Element {
+    let title = counted(
+        translator,
+        "editor-wall-selection-count",
+        selection.walls.len(),
+    );
+    rsx! {
+        WallStyleBar {
+            title,
+            style: selection.style,
+            mixed_thickness: selection.mixed_thickness,
+            mixed_paint: selection.mixed_paint,
+            on_change,
+        }
+    }
+}
+
+fn opening_selection_bar(
+    translator: &Translator,
+    opening: &Opening,
+    on_change: EventHandler<OpeningKind>,
+) -> Element {
+    let title = counted(translator, "editor-opening-selection-count", 1);
+    rsx! { OpeningStyleBar { title, kind: opening.kind, on_change } }
+}
+
+/// Troca o tipo da abertura selecionada num passo de undo.
+fn swap_kind(state: &mut MapEditing, kind: OpeningKind) {
+    let chosen = handled_opening(state.active_walls(), state.wall_selection());
+    let wall = chosen.and_then(|(_, opening)| with_kind(state.active_walls(), opening.id, kind));
+    let (Some(layer), Some(wall)) = (state.active_layer(), wall) else {
+        return;
+    };
+    let walls = vec![wall];
+    if let Err(error) = state.execute(EditCommand::ReplaceWalls { layer, walls }) {
+        tracing::warn!(%error, "opening kind refused");
+    }
+}
+
+fn next_shape_bar(mut next_shape: Signal<ShapeStyle>) -> Element {
+    rsx! {
+        StyleBar {
+            style: next_shape(),
+            on_change: move |edit| {
+                let next = next_shape().edited(edit);
+                next_shape.set(next);
+            },
+        }
+    }
+}
+
+fn next_opening_bar(translator: &Translator, mut next_kind: Signal<OpeningKind>) -> Element {
+    let title = translator.tr("editor-opening-next");
+    rsx! {
+        OpeningStyleBar { title, kind: next_kind(), on_change: move |kind| next_kind.set(kind) }
+    }
+}
+
+fn next_wall_bar(translator: &Translator, mut next_wall: Signal<WallStyle>) -> Element {
+    let title = translator.tr("editor-wall-next");
+    rsx! {
+        WallStyleBar {
+            title,
+            style: next_wall(),
+            on_change: move |edit| {
+                let next = next_wall().edited(edit);
+                next_wall.set(next);
+            },
+        }
+    }
+}
+
+/// A barra de estilo da seleção: cada mudança vira um comando nas
 /// selecionadas (um passo de undo); a recusa do core fica no log.
-pub(super) fn use_selection_style(
-    mut editing: Signal<Option<MapEditing>>,
-) -> EventHandler<StyleEdit> {
-    use_callback(move |edit: StyleEdit| {
+pub(super) fn use_selection_style(mut editing: Signal<Option<MapEditing>>) -> SelectionStyle {
+    let shapes = use_callback(move |edit: StyleEdit| {
         let mut guard = editing.write();
         let Some(state) = guard.as_mut() else { return };
         let (Some(layer), Some(shown)) = (state.active_layer(), selected_shapes(state)) else {
@@ -60,5 +225,26 @@ pub(super) fn use_selection_style(
         if let Err(error) = state.execute(edit.command(shown.style, layer, shown.ids)) {
             tracing::warn!(%error, "selection style refused");
         }
-    })
+    });
+    let walls = use_callback(move |edit: WallStyleEdit| {
+        let mut guard = editing.write();
+        let Some(state) = guard.as_mut() else { return };
+        let shown = SelectedWalls::of(state.active_walls(), state.wall_selection());
+        let command = state
+            .active_layer()
+            .and_then(|layer| shown?.restyle(layer, &edit));
+        if let Some(Err(error)) = command.map(|command| state.execute(command)) {
+            tracing::warn!(%error, "wall selection style refused");
+        }
+    });
+    let opening = use_callback(move |kind: OpeningKind| {
+        if let Some(state) = editing.write().as_mut() {
+            swap_kind(state, kind);
+        }
+    });
+    SelectionStyle {
+        shapes,
+        walls,
+        opening,
+    }
 }

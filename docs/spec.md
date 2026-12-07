@@ -143,10 +143,10 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 - Textura com escala, rotação e deslocamento do padrão
 
 **Paredes (`Walls`)**
-- `Wall`: lista de pontos, aberta ou fechada, espessura, textura, cor, estilo das juntas
-- `Opening`: porta ou janela presa a uma parede
-  - referência à parede, segmento e posição ao longo dele (0.0–1.0), largura
-  - tipo (`Door` | `Window`), asset do sprite, espelhamento
+- `Wall`: lista de pontos, aberta ou fechada, espessura, `Paint` (cor ou textura), estilo das juntas, e as suas aberturas (`Wall { openings }`)
+- `Opening`: porta ou janela que **vive dentro da parede** (nunca solta; apagar a parede leva as aberturas)
+  - segmento da parede e posição do centro ao longo dele (0.0–1.0), largura de 0,5 a 4 células
+  - tipo (`Door` | `Window`); asset do sprite e espelhamento voltam em outro schema
   - **abre um vão** na parede: o trecho coberto não é desenhado
   - se a parede é movida ou editada, a abertura acompanha
   - na iluminação (fase 3): porta bloqueia luz, janela deixa passar
@@ -181,7 +181,7 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 | Preenchimento | Desenha um polígono (ou retângulo) e preenche com textura |
 | Borracha | Apaga célula, traço ou área conforme a camada ativa |
 | Parede | Clica ponto a ponto; duplo clique encerra; fechar no primeiro ponto cria polígono |
-| Porta/Janela | Passa o mouse sobre uma parede, mostra a prévia encaixada e clica para colocar |
+| Porta/Janela | Passa o mouse sobre uma parede, mostra a prévia encaixada; clique coloca 1 célula e arraste escolhe a largura |
 | Objeto | Escolhe na biblioteca e clica para posicionar |
 | Dispersão | Pincel que espalha objetos de um conjunto escolhido |
 | Luz | Posiciona luzes (fase 3) |

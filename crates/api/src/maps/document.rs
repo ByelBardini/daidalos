@@ -71,7 +71,7 @@ mod tests {
 
     fn document_with(content: &str) -> String {
         format!(
-            r##"{{"schema_version":4,"name":"Cripta do Rei Afogado","grid":{{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true}},"background":"#d9cfb8","layers":[{{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{content}}}]}}"##
+            r##"{{"schema_version":5,"name":"Cripta do Rei Afogado","grid":{{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true}},"background":"#d9cfb8","layers":[{{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{content}}}]}}"##
         )
     }
 
@@ -158,5 +158,29 @@ mod tests {
         let request: SaveMapDocumentRequest = serde_json::from_str(&json).unwrap();
         let again = serde_json::to_string(&request).unwrap();
         assert!(again.contains(fill), "{again}");
+    }
+
+    const WALLS_LAYER: &str = r##"{"kind":"walls","walls":[{"id":"00000000-0000-7000-8000-0000000000d1","points":[[2.0,2.0],[4.0,2.0]],"closed":false,"thickness":0.2,"paint":{"kind":"color","color":"#5b564d"},"openings":[{"id":"00000000-0000-7000-8000-0000000000e1","kind":"door","segment":0,"center":0.5,"width":WIDTH}]}]}"##;
+
+    fn walls_error(width: &str) -> String {
+        let json = request_json("", &WALLS_LAYER.replace("WIDTH", width));
+        serde_json::from_str::<SaveMapDocumentRequest>(&json)
+            .unwrap_err()
+            .to_string()
+    }
+
+    #[test]
+    fn request_refuses_an_opening_wider_than_its_segment_citing_the_numbers() {
+        let message = walls_error("3.0");
+        assert!(
+            message.contains("opening does not fit: segment 0 is 2 cells long, opening needs 3"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn request_accepts_a_wall_with_a_door_that_fits() {
+        let json = request_json("", &WALLS_LAYER.replace("WIDTH", "1.0"));
+        assert!(serde_json::from_str::<SaveMapDocumentRequest>(&json).is_ok());
     }
 }

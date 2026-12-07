@@ -1,12 +1,15 @@
 //! Painel Camadas: a lista de cima para baixo com alça, nome (clique ativa,
 //! duplo clique renomeia no lugar), olho e cadeado; apagar e criar no título;
-//! a opacidade da ativa embaixo. O painel só emite [`LayersPanelEvent`]: quem
+//! a opacidade da ativa embaixo; o "+" pergunta o tipo da camada. O painel só emite [`LayersPanelEvent`]: quem
 //! o monta traduz em comando do core (undo/redo).
 
 use daidalos_core::document::{LayerId, LayerName, Opacity};
 use dioxus::prelude::*;
 
-use crate::components::{Icon, IconButton, IconButtonSize, IconName, PanelSection};
+use crate::components::{
+    ActionMenu, ActionMenuItem, Icon, IconButton, IconButtonSize, IconName, PanelSection,
+};
+use crate::editor::map_editing::LayerKind;
 use crate::i18n::{MessageArg, Translator, use_translator};
 
 /// Uma linha do painel: o que a lista mostra de uma camada.
@@ -15,9 +18,10 @@ use crate::i18n::{MessageArg, Translator, use_translator};
 ///
 /// ```
 /// use daidalos_app::editor::frame::LayerRow;
+/// use daidalos_app::editor::map_editing::LayerKind;
 /// use daidalos_core::document::{LayerId, LayerName};
 ///
-/// let row = LayerRow { id: LayerId::FIRST, name: LayerName::new("Chão")?, visible: true, locked: false };
+/// let row = LayerRow { id: LayerId::FIRST, name: LayerName::new("Chão")?, kind: LayerKind::Floor, visible: true, locked: false };
 /// assert!(row.visible && !row.locked);
 /// # Ok::<(), daidalos_core::document::LayerNameError>(())
 /// ```
@@ -27,6 +31,8 @@ pub struct LayerRow {
     pub id: LayerId,
     /// O nome mostrado.
     pub name: LayerName,
+    /// O tipo da camada, mostrado na linha.
+    pub kind: LayerKind,
     /// Se aparece no mapa.
     pub visible: bool,
     /// Se recusa desenho e seleção.
@@ -40,16 +46,19 @@ pub struct LayerRow {
 ///
 /// ```
 /// use daidalos_app::editor::frame::LayersPanelEvent;
+/// use daidalos_app::editor::map_editing::LayerKind;
 /// use daidalos_core::document::LayerId;
 ///
-/// assert_ne!(LayersPanelEvent::Create, LayersPanelEvent::Delete(LayerId::FIRST));
+/// let create = LayersPanelEvent::Create(LayerKind::Walls);
+/// assert_ne!(create, LayersPanelEvent::Delete(LayerId::FIRST));
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub enum LayersPanelEvent {
     /// Torna a camada ativa.
     Activate(LayerId),
-    /// Cria uma camada acima da ativa (no topo, sem ativa).
-    Create,
+    /// Cria uma camada do tipo escolhido no "+", acima da ativa (no topo, sem
+    /// ativa).
+    Create(LayerKind),
     /// Apaga a camada.
     Delete(LayerId),
     /// Troca o nome da camada (já validado e diferente do atual).
@@ -142,13 +151,7 @@ pub fn LayersPanel(
                     if !layers.is_empty() {
                         DeleteLayerButton { active_row: active_row.clone(), on_event: emit }
                     }
-                    IconButton {
-                        icon: IconName::Plus,
-                        aria_label: translator.tr("editor-layers-new"),
-                        disabled: on_event.is_none(),
-                        size: IconButtonSize::Small,
-                        onclick: move |_| emit(LayersPanelEvent::Create),
-                    }
+                    NewLayerButton { disabled: on_event.is_none(), on_event: emit }
                 }
             },
             if layers.is_empty() {
@@ -158,6 +161,46 @@ pub fn LayersPanel(
                 LayerList { layers, active, on_event: emit }
                 if let (Some(row), Some(percent)) = (active_row, opacity) {
                     OpacityControl { row, percent, on_event: emit }
+                }
+            }
+        }
+    }
+}
+
+/// O "+" do título: abre o menu "Camada de chão" / "Camada de paredes"; Esc ou
+/// o clique fora fecham sem criar.
+#[component]
+fn NewLayerButton(disabled: bool, on_event: EventHandler<LayersPanelEvent>) -> Element {
+    let translator = use_translator();
+    let mut open = use_signal(|| false);
+    let item = |key: &str, kind: LayerKind| ActionMenuItem {
+        label: translator.tr(key),
+        shortcut: None,
+        destructive: false,
+        on_select: EventHandler::new(move |()| {
+            open.set(false);
+            on_event.call(LayersPanelEvent::Create(kind));
+        }),
+    };
+    let items = vec![
+        item("editor-layers-new-floor", LayerKind::Floor),
+        item("editor-layers-new-walls", LayerKind::Walls),
+    ];
+    rsx! {
+        span { class: "layers-new",
+            IconButton {
+                icon: IconName::Plus,
+                aria_label: translator.tr("editor-layers-new"),
+                disabled,
+                size: IconButtonSize::Small,
+                onclick: move |_| open.toggle(),
+            }
+            if open() {
+                div { class: "menu-dismiss", onclick: move |_| open.set(false) }
+                ActionMenu {
+                    label: translator.tr("editor-layers-new-menu"),
+                    items,
+                    on_close: move |()| open.set(false),
                 }
             }
         }
@@ -266,9 +309,21 @@ fn LayerItem(
                     ondoubleclick: move |_| on_rename.call(true),
                     {row.name.as_str().to_owned()}
                 }
+                span {
+                    class: "layer-row__kind",
+                    style: "font-size: 11px; color: var(--color-placeholder)",
+                    {translator.tr(kind_key(row.kind))}
+                }
                 LayerToggles { row: row.clone(), on_event }
             }
         }
+    }
+}
+
+const fn kind_key(kind: LayerKind) -> &'static str {
+    match kind {
+        LayerKind::Floor => "editor-layers-kind-floor",
+        LayerKind::Walls => "editor-layers-kind-walls",
     }
 }
 
@@ -295,6 +350,7 @@ fn LayerToggles(row: LayerRow, on_event: EventHandler<LayersPanelEvent>) -> Elem
         name,
         visible,
         locked,
+        ..
     } = row;
     let (eye, eye_key) = if visible {
         (IconName::Eye, "editor-layers-hide")

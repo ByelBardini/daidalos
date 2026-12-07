@@ -1,4 +1,4 @@
-# Seleção das formas
+# Seleção das formas e das paredes
 
 A ferramenta Selecionar (V) pega formas da camada ativa, move, redimensiona pelas 8 alças, apaga e repinta; cada gesto é um passo de undo. Hub: [`../editor.md`](../editor.md). Componentes e classes: [`../app/interface.md`](../app/interface.md). Desenho das formas: [`desenho.md`](desenho.md).
 
@@ -26,11 +26,11 @@ A ferramenta Selecionar (V) pega formas da camada ativa, move, redimensiona pela
 - `SelectionState` (`Copy`, sinais do gesto e do cursor parado): `use_new`, `cancel`, `press`, `track`, `release`, `cursor_class`, `shown`. O `ViewportPane` recebe `editing`, `selecting` e `selects`; com `selects` o botão esquerdo é da seleção (o pan pelo meio/direito/espaço vem antes).
 - Prévia: durante mover/redimensionar o viewport desenha um **clone do documento** com o `ReplaceGeometry` aplicado (a forma original some até soltar, a ordem de desenho fica); a caixa da seleção segue a prévia.
 - Cursor: a classe do gesto em curso ou do cursor parado vai junto da do `main`, menos quando o pan manda (Mão, espaço, arraste).
-- `use_cancel_gestures_on_change((drawing, selecting), tool, editing)`: trocar ferramenta ou camada ativa (ou a camada passar a recusar) desiste do traço e do gesto; fora da Selecionar ou com a camada recusando, limpa a seleção. `apply_selection_key(editing, key, editable)`.
+- `use_cancel_gestures_on_change(drawing, selecting, tool, editing)`: trocar ferramenta ou camada ativa (ou a camada passar a recusar) desiste do traço e do gesto; fora da Selecionar ou com a camada recusando, limpa a seleção. `SelectionState::key(editing, key, editable)`.
 
 ## Overlay (`app/src/editor/viewport/selection_overlay.rs`)
 
-- `Viewport { selection: Option<SelectionView { bounds, marquee }> }` desenha `g.selection-overlay` depois do grid e da cruz de origem e antes da prévia do traço: `rect.selection-box` (tracejado 1,5 px em `--color-selection`, preenchimento a 8 %), 8 `rect.selection-handle` de 8 px (`--color-card` com borda em `--color-selection`) e `rect.selection-marquee` (a caixa em arraste, mesmo traço). `(1,1)-(12,5; 7)` a 70 px com origem `(−1,−1)` → `x=140 y=140 width=805 height=420`.
+- `Viewport { selection: Option<SelectionView { bounds, marquee, resizable, vertices, midpoints, picked, ends }> }` (as 8 alças só com `resizable`; `rect.vertex-handle` e `circle.midpoint-handle` na parede com alças) desenha `g.selection-overlay` depois do grid e da cruz de origem e antes da prévia do traço: `rect.selection-box` (tracejado 1,5 px em `--color-selection`, preenchimento a 8 %), 8 `rect.selection-handle` de 8 px (`--color-card` com borda em `--color-selection`) e `rect.selection-marquee` (a caixa em arraste, mesmo traço). `(1,1)-(12,5; 7)` a 70 px com origem `(−1,−1)` → `x=140 y=140 width=805 height=420`.
 
 ## Barra de estilo da seleção (`routes/editor/style_dock.rs`)
 
@@ -38,6 +38,18 @@ A ferramenta Selecionar (V) pega formas da camada ativa, move, redimensiona pela
 - `SelectedShapes::of(shapes, selected)`: `ids` na ordem de desenho, `style` = o da primeira (parte desligada com a cor padrão), `mixed: MixedStyle { fill, outline }` (cor, espessura **ou** ligado diferem). Parte mista: amostra listrada "várias", nenhuma espessura marcada, popover com hex vazio. Mista inclui cor × textura ou texturas diferentes (a comparação é a da `Paint` inteira, escala incluída): o popover abre na aba Cor e a aba Textura não marca nenhuma textura; escolher uma textura (ou mudar a escala de uma textura única) vira **um** `SetShapeStyle` para todas as selecionadas, um passo de undo.
 - `command`: mexer no preenchimento manda `SetShapeStyle { fill: Some(edited.fill_color()), stroke: None }` (`Some(None)` desliga); mexer no contorno, `stroke: Some(edited.stroke())`, com `fill: None` (a outra parte de cada forma fica).
 - Rodapé com seleção (e camada livre): "Arraste uma alça para redimensionar · Shift soma à seleção · Del apaga" (`editor-selection-hint`).
+
+## Paredes e aberturas
+
+Numa camada de Paredes a Selecionar usa outro gesto; a seleção é `WallSelection { walls, openings }`, separada da de formas (nunca as duas: cada uma só guarda o que existe na camada ativa).
+
+- Puro em `app/src/editor/wall_selection.rs`: `pick_at(walls, point, margem)` (distância ≤ meia espessura + `WALL_REACH_PX` = 6 px de tela; a abertura sob o ponto vence a parede), `WallGesture::{Idle, Moving, Boxing}`, `selection_bounds`, `remove_wall_selection`, `SelectedWalls::{of, restyle}`.
+- Clique, Shift e clique no vazio como nas formas; a caixa pega só **paredes** (a caixa delas, com meia espessura, toca o retângulo). Arrastar uma abertura a desliza, e as pontas mudam a largura ([`paredes.md`](paredes.md)). Com uma só parede selecionada há alças de vértice, que vencem o mover ([`paredes.md`](paredes.md)).
+- Mover: o mesmo deslocamento com snap das formas, um `ReplaceWalls`; as aberturas mantêm `segment` e `center`.
+- Del: `RemoveWalls` e, para aberturas de paredes que ficam, `ReplaceWalls` sem elas; com os dois, um `Batch` (um passo de undo).
+- Barra: "<n> paredes selecionadas" (`WallStyleBar` com `mixed_thickness` / `mixed_paint`); cada mudança troca só aquela parte em todas, num `ReplaceWalls`. Uma abertura só: barra Porta | Janela; várias aberturas sem parede: sem barra. Rodapé: `editor-wall-selection-hint`.
+- Na tela: `viewport_pane/wall_gesture.rs` (`WallPointer`), chamado pelo `SelectionState`; a caixa não tem alças.
+- Testes: `editor::wall_selection`, `routes::editor::tests::wall_selection`.
 
 ## Testes
 

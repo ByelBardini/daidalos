@@ -3,7 +3,7 @@
 //! seleção em arraste. As cores vêm do `theme.css` (`--color-selection`,
 //! `--color-card`); toda posição de tela sai da [`Camera`].
 
-use daidalos_core::geometry::WorldRect;
+use daidalos_core::geometry::{WorldPoint, WorldRect};
 use dioxus::prelude::*;
 
 use crate::editor::camera::{Camera, CameraError, ScreenPoint};
@@ -21,12 +21,22 @@ const HANDLE_PX: f32 = 8.0;
 ///
 /// assert_eq!(SelectionView::default().bounds, None);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct SelectionView {
     /// A caixa da seleção (com a prévia de mover/redimensionar), se há.
     pub bounds: Option<WorldRect>,
     /// A caixa de seleção em arraste, se há.
     pub marquee: Option<WorldRect>,
+    /// A caixa tem as 8 alças (formas; paredes não se redimensionam).
+    pub resizable: bool,
+    /// Os vértices da parede com alças.
+    pub vertices: Vec<WorldPoint>,
+    /// Os meios dos segmentos dela.
+    pub midpoints: Vec<WorldPoint>,
+    /// O vértice clicado.
+    pub picked: Option<usize>,
+    /// As pontas da abertura selecionada.
+    pub ends: Vec<WorldPoint>,
 }
 
 /// Uma caixa já na tela.
@@ -66,12 +76,20 @@ pub(super) fn SelectionOverlay(camera: Camera, selection: SelectionView) -> Elem
         .and_then(|bounds| screen_box(camera, bounds).inspect_err(warn).ok());
     let handles = selection
         .bounds
+        .filter(|_| selection.resizable)
         .and_then(|bounds| handle_centers(camera, bounds).inspect_err(warn).ok())
         .unwrap_or_default();
     let marquee = selection
         .marquee
         .and_then(|area| screen_box(camera, area).inspect_err(warn).ok());
     let half = HANDLE_PX / 2.0;
+    let on_screen = |points: &[WorldPoint]| -> Vec<ScreenPoint> {
+        let found = points.iter().map(|point| camera.world_to_screen(*point));
+        found.filter_map(|at| at.inspect_err(warn).ok()).collect()
+    };
+    let vertices = on_screen(&selection.vertices);
+    let midpoints = on_screen(&selection.midpoints);
+    let ends = on_screen(&selection.ends);
     rsx! {
         g { class: "selection-overlay",
             if let Some(frame) = frame {
@@ -80,6 +98,27 @@ pub(super) fn SelectionOverlay(camera: Camera, selection: SelectionView) -> Elem
             for at in handles {
                 rect {
                     class: "selection-handle",
+                    x: "{at.x() - half}",
+                    y: "{at.y() - half}",
+                    width: "{HANDLE_PX}",
+                    height: "{HANDLE_PX}",
+                }
+            }
+            for at in midpoints {
+                circle { class: "midpoint-handle", cx: "{at.x()}", cy: "{at.y()}", r: "3.5" }
+            }
+            for (index, at) in vertices.into_iter().enumerate() {
+                rect {
+                    class: if selection.picked == Some(index) { "vertex-handle vertex-handle--picked" } else { "vertex-handle" },
+                    x: "{at.x() - half}",
+                    y: "{at.y() - half}",
+                    width: "{HANDLE_PX}",
+                    height: "{HANDLE_PX}",
+                }
+            }
+            for at in ends {
+                rect {
+                    class: "opening-handle",
                     x: "{at.x() - half}",
                     y: "{at.y() - half}",
                     width: "{HANDLE_PX}",
@@ -130,6 +169,8 @@ mod tests {
         let html = render(SelectionView {
             bounds: Some(bounds),
             marquee: None,
+            resizable: true,
+            ..SelectionView::default()
         });
         assert!(
             html.contains(
@@ -158,6 +199,8 @@ mod tests {
         let html = render(SelectionView {
             bounds: None,
             marquee: Some(area),
+            resizable: true,
+            ..SelectionView::default()
         });
         assert!(
             html.contains(

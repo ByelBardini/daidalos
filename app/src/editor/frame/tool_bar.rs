@@ -9,7 +9,8 @@ use crate::i18n::{MessageArg, Translator, use_translator};
 
 /// Barra das ferramentas. Só `active` sai com `aria-pressed="true"`;
 /// `show_tip` deixa o tooltip da ativa aberto (escolhida pelo atalho);
-/// `shapes_disabled` desabilita as três formas (sem camada onde desenhar).
+/// `unavailable` lista as ferramentas desabilitadas (sem camada onde agir ou
+/// camada de outro tipo).
 ///
 /// # Examples
 ///
@@ -31,7 +32,7 @@ use crate::i18n::{MessageArg, Translator, use_translator};
 pub fn ToolBar(
     active: EditorTool,
     show_tip: bool,
-    #[props(default)] shapes_disabled: bool,
+    #[props(default)] unavailable: Vec<EditorTool>,
     on_select: EventHandler<EditorTool>,
 ) -> Element {
     let translator = use_translator();
@@ -50,7 +51,7 @@ pub fn ToolBar(
                         tool,
                         pressed: tool == active,
                         tip_shown: show_tip && tool == active,
-                        disabled: shapes_disabled && tool.is_shape(),
+                        disabled: unavailable.contains(&tool),
                         on_select,
                     }
                 }
@@ -114,15 +115,19 @@ mod tests {
 
     /// O `EventHandler` só nasce dentro do runtime do Dioxus: a raiz do teste o cria.
     #[component]
-    fn BarWithoutAction(active: EditorTool, show_tip: bool, shapes_disabled: bool) -> Element {
-        rsx! { ToolBar { active, show_tip, shapes_disabled, on_select: |_| {} } }
+    fn BarWithoutAction(
+        active: EditorTool,
+        show_tip: bool,
+        unavailable: Vec<EditorTool>,
+    ) -> Element {
+        rsx! { ToolBar { active, show_tip, unavailable, on_select: |_| {} } }
     }
 
     fn render_bar(active: EditorTool, show_tip: bool) -> String {
         render_props(BarWithoutActionProps {
             active,
             show_tip,
-            shapes_disabled: false,
+            unavailable: Vec::new(),
         })
     }
 
@@ -156,9 +161,9 @@ mod tests {
     }
 
     #[test]
-    fn renders_five_tool_buttons_in_order_in_a_vertical_toolbar() {
+    fn renders_seven_tool_buttons_in_order_in_a_vertical_toolbar() {
         let html = render_bar(EditorTool::Select, false);
-        assert_eq!(html.matches("<button").count(), 5, "{html}");
+        assert_eq!(html.matches("<button").count(), 7, "{html}");
         assert!(html.contains("role=\"toolbar\""), "{html}");
         assert!(html.contains("aria-label=\"Ferramentas\""), "{html}");
         let labels = [
@@ -167,6 +172,8 @@ mod tests {
             "Retângulo (R)",
             "Elipse (L)",
             "Polígono (P)",
+            "Parede (W)",
+            "Porta/Janela (D)",
         ];
         let at: Vec<usize> = labels
             .iter()
@@ -176,14 +183,24 @@ mod tests {
     }
 
     #[test]
-    fn one_separator_splits_navigation_from_shapes() {
+    fn two_separators_split_navigation_shapes_and_walls() {
         let html = render_bar(EditorTool::Select, false);
         let order: Vec<&str> = html
             .split("<div class=\"tool-bar__")
             .skip(1)
             .map(|piece| piece.split('"').next().unwrap_or_default())
             .collect();
-        let expected = ["item", "item", "separator", "item", "item", "item"];
+        let expected = [
+            "item",
+            "item",
+            "separator",
+            "item",
+            "item",
+            "item",
+            "separator",
+            "item",
+            "item",
+        ];
         assert_eq!(order, expected, "{html}");
     }
 
@@ -192,7 +209,11 @@ mod tests {
         let html = render_props(BarWithoutActionProps {
             active: EditorTool::Select,
             show_tip: false,
-            shapes_disabled: true,
+            unavailable: vec![
+                EditorTool::Rectangle,
+                EditorTool::Ellipse,
+                EditorTool::Polygon,
+            ],
         });
         for label in ["Retângulo (R)", "Elipse (L)", "Polígono (P)"] {
             assert!(
@@ -200,7 +221,12 @@ mod tests {
                 "{label}: {html}"
             );
         }
-        for label in ["Selecionar (V)", "Mão (H)"] {
+        for label in [
+            "Selecionar (V)",
+            "Mão (H)",
+            "Parede (W)",
+            "Porta/Janela (D)",
+        ] {
             assert!(
                 !button_tag(&html, label).contains("disabled"),
                 "{label}: {html}"
@@ -209,7 +235,26 @@ mod tests {
     }
 
     #[test]
-    fn shapes_are_enabled_by_default() {
+    fn disabled_wall_tools_leave_the_shapes_enabled() {
+        let html = render_props(BarWithoutActionProps {
+            active: EditorTool::Select,
+            show_tip: false,
+            unavailable: vec![EditorTool::Wall, EditorTool::OpeningTool],
+        });
+        for label in ["Parede (W)", "Porta/Janela (D)"] {
+            assert!(
+                button_tag(&html, label).contains(" disabled"),
+                "{label}: {html}"
+            );
+        }
+        assert!(
+            !button_tag(&html, "Retângulo (R)").contains("disabled"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn tools_are_enabled_by_default() {
         let html = render_bar(EditorTool::Select, false);
         assert!(!html.contains("disabled"), "{html}");
     }

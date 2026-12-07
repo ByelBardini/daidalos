@@ -1,6 +1,6 @@
 # editor
 
-Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a moldura, o viewport SVG (grid, pan e zoom), o estado de edição (documento, histórico, camada ativa, seleção), o desenho das formas, a seleção e o autosave. A tela que junta tudo é `app/src/routes/editor.rs` (rota `/maps/:id`); os componentes da moldura (props e HTML) estão em [`app/interface-moldura.md`](app/interface-moldura.md). Composição do app, tema e i18n: [`app.md`](app.md). Valores do mundo, formas, documento e comandos: [`core.md`](core.md).
+Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a moldura, o viewport SVG (grid, pan e zoom), o estado de edição (documento, histórico, camada ativa, seleção), o desenho das formas e das paredes (com portas e janelas), a seleção e o autosave. A tela que junta tudo é `app/src/routes/editor.rs` (rota `/maps/:id`); os componentes da moldura (props e HTML) estão em [`app/interface-moldura.md`](app/interface-moldura.md). Composição do app, tema e i18n: [`app.md`](app.md). Valores do mundo, formas, documento e comandos: [`core.md`](core.md).
 
 > **Detalhe por assunto em [`editor/`](editor/) — abra só o arquivo da tarefa.** Este hub guarda as regras que valem para o editor inteiro.
 
@@ -9,9 +9,10 @@ Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a 
 | `Camera` (mundo ↔ tela, pan, zoom, `fit`, `centered_on`) e a navegação pelo teclado e pelo rodapé | [`camera.md`](editor/camera.md) |
 | `EditorTool` e atalhos, a moldura (`EditorScreen`/`EditorFrame`, teclado, barra de título, onde mora cada parte) e a rota `/maps/:id` | [`moldura.md`](editor/moldura.md) |
 | `Viewport` (fundo, camadas, grid, culling) e o gesto de pan e zoom | [`viewport.md`](editor/viewport.md) |
+| Paredes, portas e janelas: ferramentas, seleção, vértices, edição da abertura e o SVG | [`paredes.md`](editor/paredes.md) |
 | `MapEditing` (histórico, revisão, camada ativa, seleção, bloqueio), Ctrl+Z/Y e o painel Camadas | [`edicao.md`](editor/edicao.md) |
 | Retângulo, Elipse e Polígono: snap XOR Alt, prévia, barra de estilo e seletor de cor | [`desenho.md`](editor/desenho.md) |
-| Selecionar: clique, Shift, caixa, mover, 8 alças, Del, estilo da seleção | [`selecao.md`](editor/selecao.md) |
+| Selecionar (formas e paredes): clique, Shift, caixa, mover, alças, Del, estilo da seleção | [`selecao.md`](editor/selecao.md) |
 | Autosave: `MapAutosave`, `MapSaveDriver`, avisos, só leitura, guarda da saída | [`salvamento.md`](editor/salvamento.md) |
 | Cena de carga `--stress-scene` e o medidor de fps | [`cena-de-carga.md`](editor/cena-de-carga.md) |
 | Spike do SVG: protocolo, números e decisão (o SVG fica) | [`spike-svg.md`](editor/spike-svg.md) |
@@ -23,6 +24,6 @@ Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a 
 - O mundo é medido em células (unidade do mundo = 1 célula); a tela, em pixels a partir do canto superior esquerdo do viewport.
 - Zoom: `PixelsPerCell` do core, faixa **10..=400** px por célula; **100 % = 70 px** (`PixelsPerCell::DEFAULT`).
 - O desenho do mapa sai sempre do documento (`MapEditing::document()`); a edição passa só por `EditCommand` do core via `MapEditing::execute`, então tudo entra no undo/redo e sobe a `revision()` que o autosave vigia. Nunca mexa no `MapDocument` direto.
-- Ids de camada e forma vêm do `Arc<dyn IdSource>` do contexto (`UuidV7IdSource`, posto pelo `main.rs`; nos testes, `SequentialIdSource`); sem ele, criar camada ou forma só loga.
+- Ids de camada, forma, parede e abertura vêm do `Arc<dyn IdSource>` do contexto (`UuidV7IdSource`, posto pelo `main.rs`; nos testes, `SequentialIdSource`); sem ele, criar camada ou forma só loga.
 - Lógica do editor nasce pura (sem UI) em `app/src/editor/` e é testada sem Dioxus; `routes/editor/` só liga sinais, eventos e componentes. Itens dos submódulos de `routes/editor/` são `pub(super)`.
-- Camada ativa travada, oculta ou ausente, ou salvamento parado: as ferramentas de forma ficam desabilitadas, a seleção é limpa e o rodapé mostra o motivo.
+- Camada ativa travada, oculta ou ausente, ou salvamento parado: as ferramentas de forma e de parede ficam desabilitadas (cada uma só no seu tipo de camada), a seleção é limpa e o rodapé mostra o motivo.

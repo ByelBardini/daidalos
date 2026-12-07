@@ -6,7 +6,9 @@ use uuid::Uuid;
 
 use super::*;
 use crate::components::key_events::press_key;
-use crate::routes::library::fixtures::dom_events::{Listeners, mount, mouse, type_text};
+use crate::routes::library::fixtures::dom_events::{Listeners, mount, mouse, rerender, type_text};
+
+const TYPE_MENU: &str = "Tipo da nova camada";
 
 fn layer_id(n: u128) -> LayerId {
     LayerId::from_uuid(Uuid::from_u128(n))
@@ -16,6 +18,7 @@ fn row(n: u128, name: &str, visible: bool, locked: bool) -> LayerRow {
     LayerRow {
         id: layer_id(n),
         name: LayerName::new(name).expect("valid name"),
+        kind: LayerKind::Floor,
         visible,
         locked,
     }
@@ -162,7 +165,7 @@ fn eye_and_lock_of_the_active_row_emit_their_toggle() {
 }
 
 #[test]
-fn click_on_a_name_activates_and_the_title_buttons_create_and_delete() {
+fn click_on_a_name_activates_and_the_title_buttons_choose_a_kind_and_delete() {
     let log = EventLog::default();
     let mut dom = panel_dom(&log, crypt_rows());
     let listeners = mount(&mut dom);
@@ -172,16 +175,76 @@ fn click_on_a_name_activates_and_the_title_buttons_create_and_delete() {
         "click",
         listeners.with_attr("aria-label", "Nova camada"),
     );
+    let menu = rerender(&mut dom).with_attr("aria-label", TYPE_MENU);
+    press_key(&dom, menu, Key::Enter);
     let trash = listeners.with_attr("aria-label", "Apagar a camada “Chão de pedra”");
     mouse(&dom, "click", trash);
     assert_eq!(
         log.events(),
         vec![
             LayersPanelEvent::Activate(layer_id(3)),
-            LayersPanelEvent::Create,
+            LayersPanelEvent::Create(LayerKind::Floor),
             LayersPanelEvent::Delete(layer_id(2)),
         ]
     );
+}
+
+/// Abre o menu do "+" e devolve o `ul` dele.
+fn open_kind_menu(dom: &mut VirtualDom) -> ElementId {
+    let listeners = mount(dom);
+    mouse(
+        dom,
+        "click",
+        listeners.with_attr("aria-label", "Nova camada"),
+    );
+    rerender(dom).with_attr("aria-label", TYPE_MENU)
+}
+
+#[test]
+fn the_plus_opens_a_menu_with_the_two_layer_kinds_and_nothing_is_created() {
+    let log = EventLog::default();
+    let mut dom = panel_dom(&log, crypt_rows());
+    open_kind_menu(&mut dom);
+    let html = dioxus_ssr::render(&dom);
+    let floor = html.find("Camada de chão").expect("floor item");
+    let walls = html.find("Camada de paredes").expect("walls item");
+    assert!(floor < walls, "{html}");
+    assert_eq!(log.events(), Vec::new());
+}
+
+#[test]
+fn arrow_down_then_enter_creates_a_walls_layer_and_closes_the_menu() {
+    let log = EventLog::default();
+    let mut dom = panel_dom(&log, crypt_rows());
+    let menu = open_kind_menu(&mut dom);
+    press_key(&dom, menu, Key::ArrowDown);
+    press_key(&dom, menu, Key::Enter);
+    assert_eq!(
+        log.events(),
+        vec![LayersPanelEvent::Create(LayerKind::Walls)]
+    );
+    dom.render_immediate_to_vec();
+    assert!(!dioxus_ssr::render(&dom).contains("role=\"menu\""));
+}
+
+#[test]
+fn escape_closes_the_menu_without_creating() {
+    let log = EventLog::default();
+    let mut dom = panel_dom(&log, crypt_rows());
+    let menu = open_kind_menu(&mut dom);
+    press_key(&dom, menu, Key::Escape);
+    dom.render_immediate_to_vec();
+    assert!(!dioxus_ssr::render(&dom).contains("role=\"menu\""));
+    assert_eq!(log.events(), Vec::new());
+}
+
+#[test]
+fn each_row_shows_its_layer_kind() {
+    let mut walls = row(4, "Muros", true, false);
+    walls.kind = LayerKind::Walls;
+    let html = render(vec![walls, row(2, "Chão de pedra", true, false)]);
+    assert!(html.contains("layer-row__kind\" style=\"font-size: 11px; color: var(--color-placeholder)\">Paredes</span>"), "{html}");
+    assert!(html.contains(">Chão</span>"), "{html}");
 }
 
 #[test]
@@ -335,4 +398,17 @@ fn percent_parsing_refuses_out_of_range() {
     assert_eq!(parse_percent("40"), Some(40));
     assert_eq!(parse_percent("101"), None);
     assert_eq!(parse_percent("x"), None);
+}
+
+#[test]
+fn new_layer_menu_is_anchored_to_the_right_so_it_stays_inside_the_window() {
+    // Regressão: sem âncora, o menu crescia para fora da borda direita.
+    let theme = include_str!("../../../../assets/theme.css").replace('\r', "");
+    assert!(theme.contains(".layers-new .menu {\n  top: 100%;\n  right: 0;\n}"));
+}
+
+#[test]
+fn new_layer_menu_does_not_inherit_the_uppercase_of_the_panel_title() {
+    let theme = include_str!("../../../../assets/theme.css").replace('\r', "");
+    assert!(theme.contains("letter-spacing: normal;\n  text-transform: none;\n}"));
 }

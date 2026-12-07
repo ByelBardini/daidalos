@@ -77,6 +77,8 @@
   --color-guide: #8fb39a;            /* snap, guias, cotas, borda da área de exportação */
   --color-note: #a9d1b4;             /* notas do mestre */
   --color-selection: var(--color-primary);
+  --color-map-door: #8b6a46;         /* folha da porta no mapa */
+  --color-map-glass: #9fc4cf;        /* vidro da janela no mapa */
 
   /* Fundo de trás do diálogo (design-system/interface.md): escurece sem desfocar */
   --color-backdrop: rgba(0, 0, 0, 0.7);
@@ -306,6 +308,21 @@ kbd {
   pointer-events: none;
 }
 
+/* Porta e janela (editor/viewport/wall_layer.rs): o contorno é a cor da
+   parede, posta no próprio elemento. */
+.wall-door,
+.wall-window {
+  stroke-width: 1.5px;
+}
+
+.wall-door {
+  fill: var(--color-map-door);
+}
+
+.wall-window {
+  fill: var(--color-map-glass);
+}
+
 .origin-cross {
   fill: none;
   stroke: var(--color-guide);
@@ -455,6 +472,24 @@ kbd {
   display: flex;
   gap: 2px;
   margin-left: auto;
+}
+
+/* O "+" fica na borda direita da janela: o menu abre para a esquerda. */
+.layers-new {
+  position: relative;
+  display: inline-flex;
+}
+
+.layers-new .menu {
+  top: 100%;
+  right: 0;
+}
+
+/* O menu mora no título do painel: sem isto herda as maiúsculas espaçadas. */
+.layers-new .menu {
+  font: 400 15px/1.5 var(--font-sans);
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .layer-list {
@@ -612,6 +647,64 @@ kbd {
   align-items: center;
   gap: 8px;
   padding: 0 8px;
+}
+
+.style-bar__label {
+  font-size: 13px;
+  color: var(--color-label);
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.segmented__option {
+  height: 28px;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+}
+
+.segmented__option + .segmented__option {
+  border-left: 1px solid var(--color-input);
+}
+
+.segmented__option[aria-checked='true'] {
+  background: var(--color-muted);
+  color: var(--color-foreground);
+  box-shadow: inset 0 -2px 0 var(--color-primary);
+}
+
+.segmented__option:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-primary);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+/* Prévia da porta e da janela (editor/viewport/draft_overlay.rs) */
+.draft-opening {
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-width: 2px;
+  stroke-dasharray: 5 4;
+}
+
+/* Contorno escuro: o rótulo cai sobre parede, chão e grade. */
+.draft-label {
+  fill: var(--color-foreground);
+  stroke: var(--color-panel);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
 }
 
 .style-bar__color {
@@ -1006,10 +1099,21 @@ kbd {
   stroke-dasharray: 6 4;
 }
 
-.selection-handle {
+.selection-handle,
+.vertex-handle,
+.midpoint-handle,
+.opening-handle {
   fill: var(--color-card);
   stroke: var(--color-selection);
   stroke-width: 1.5px;
+}
+
+.vertex-handle--picked {
+  fill: var(--color-selection);
+}
+
+.status-bar__hint--warn {
+  color: var(--color-destructive-text);
 }
 
 /* Cursor da ferramenta Selecionar (editor/selection_gesture.rs). */
