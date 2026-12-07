@@ -12,11 +12,11 @@ Hub do assunto no app: desenho da parede, porta e janela, seleção, vértices, 
 
 ## Porta e janela por arraste
 
-- `app/src/editor/opening_placing.rs`: `OpeningDraft::{Idle, Hover, Dragging}` puro sobre `nearest_segment` (alcance 0,5 célula) e `OpeningSpan::from_drag`. `moved(walls, point, snap)`, `press`, `release -> Option<OpeningPlacement { wall, span }>`, `preview`. Arraste menor que 0,25 célula é clique (1 célula centrada); o segmento do início vale até soltar; vão sobre outro ou segmento curto → sem prévia e nada entra.
+- `app/src/editor/opening_placing.rs`: `OpeningDraft::{Idle, Hover, Dragging}` puro sobre `nearest_segment` (alcance 0,5 célula) e `OpeningSpan::from_drag`. `moved(walls, point, snap)`, `press`, `release -> Option<OpeningPlacement { wall, span }>`, `preview`. O cursor parado mostra (e o clique coloca) a meia célula sob ele; arrastando, o vão cresce de 0,5 em 0,5 a partir dela; o segmento do início vale até soltar; vão sobre outro ou segmento curto → sem prévia e nada entra.
 - O ponto vai **sem** o snap do grid; o snap (interruptor XOR Alt) encaixa em meias células ao longo do segmento.
 - Barra `OpeningStyleBar` (`frame/opening_style.rs`, `.segmented` Porta | Janela); o tipo fica num sinal da moldura.
 - Ligação: `viewport_pane/drawing.rs` (`DrawingState::aim`, `Drawn::Opening`) troca a parede por `with_opening_added` num `ReplaceWalls`; id de `IdSource::opening_id`. Esc ou sair do viewport desiste. `DrawingState::opening_hint` dá o texto do rodapé.
-- Prévia: `DraftShape::Opening` (`rect.draft-opening` e, arrastando, `text.draft-label` "<n> células").
+- Prévia: `DraftShape::Opening` (`rect.draft-opening` e, arrastando, `text.draft-label` "<n> células", claro com contorno escuro para ler sobre parede e chão).
 - Testes: `editor::opening_placing`, `editor::frame::opening_style`, `routes::editor::tests::openings`.
 
 ## Selecionar, mover e apagar
