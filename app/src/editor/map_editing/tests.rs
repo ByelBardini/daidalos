@@ -13,7 +13,12 @@ fn square(ids: &SequentialIdSource) -> AreaFill {
     let corner = |at: f32| WorldPoint::new(at, at).unwrap();
     let bounds = WorldRect::from_corners(corner(0.0), corner(2.0));
     let geometry = ShapeGeometry::rect(bounds).unwrap();
-    AreaFill::new(ids.shape_id(), geometry, Some(Paint::Solid(Color::rgb(90, 80, 70))), None)
+    AreaFill::new(
+        ids.shape_id(),
+        geometry,
+        Some(Paint::Solid(Color::rgb(90, 80, 70))),
+        None,
+    )
 }
 
 fn add_square(editing: &mut MapEditing, ids: &SequentialIdSource) -> ShapeId {
