@@ -10,6 +10,7 @@ mod shape_style;
 mod side_panels;
 mod status_bar;
 mod style_bar;
+mod texture_tab;
 mod title_bar;
 mod tool_bar;
 

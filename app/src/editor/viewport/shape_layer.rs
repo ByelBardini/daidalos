@@ -4,13 +4,16 @@
 
 use std::fmt::Write as _;
 use std::rc::Rc;
+use std::sync::Arc;
 
-use daidalos_core::document::{AreaFill, Color, LayerId, MapDocument, ShapeId};
+use daidalos_core::document::{AreaFill, LayerId, MapDocument, ShapeId};
 use daidalos_core::geometry::{ShapeView, WorldPoint, WorldRect};
 use dioxus::prelude::*;
 
 use super::narrow_to_f32;
+use super::texture_defs::{PatternSvg, TextureDataCache, TextureDefs};
 use crate::editor::camera::{Camera, CameraError, ViewportSize};
+use crate::services::TextureStore;
 
 /// Espessura mínima do contorno na tela: abaixo disso ele some.
 const MIN_SHAPE_STROKE_PX: f32 = 0.5;
@@ -35,10 +38,14 @@ pub struct ShapeSvg {
     pub id: ShapeId,
     /// A geometria em pixels de tela.
     pub outline: ScreenShape,
-    /// A cor de preenchimento, `#rrggbb`, ou `none` (a forma é só contorno).
+    /// A cor de preenchimento, `#rrggbb`, `url(#padrão)` ou `none` (a forma é
+    /// só contorno).
     pub fill: String,
     /// O contorno, se ligado.
     pub stroke: Option<SvgStroke>,
+    /// O preenchimento ou o contorno é textura que não está disponível e saiu
+    /// pela cor de reserva.
+    pub texture_missing: bool,
 }
 
 /// A geometria de uma forma em pixels de tela, já no formato do elemento SVG.
@@ -73,7 +80,8 @@ pub enum ScreenShape {
     },
 }
 
-/// O contorno na tela: cor `#rrggbb` e espessura em pixels.
+/// O contorno na tela: cor `#rrggbb` (ou `url(#padrão)`) e espessura em
+/// pixels.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SvgStroke {
     /// A cor da linha.
@@ -110,13 +118,39 @@ pub fn layer_shapes(
     size: ViewportSize,
     document: &MapDocument,
 ) -> Result<Vec<LayerSvg>, CameraError> {
+    let mut defs = TextureDefs::fallback_only(camera);
+    map_layers(camera, size, document, &mut defs)
+}
+
+/// As camadas com as texturas desenhadas: os padrões usados (sem repetir) e
+/// as formas que pintam por `url(#padrão)`.
+///
+/// # Errors
+///
+/// [`CameraError::World`] como em [`layer_shapes`].
+pub(super) fn textured_layers(
+    camera: Camera,
+    size: ViewportSize,
+    document: &MapDocument,
+    mut defs: TextureDefs<'_>,
+) -> Result<(Vec<LayerSvg>, Vec<PatternSvg>), CameraError> {
+    let layers = map_layers(camera, size, document, &mut defs)?;
+    Ok((layers, defs.into_patterns()))
+}
+
+fn map_layers(
+    camera: Camera,
+    size: ViewportSize,
+    document: &MapDocument,
+    defs: &mut TextureDefs<'_>,
+) -> Result<Vec<LayerSvg>, CameraError> {
     let view = visible_world(camera, size)?;
     let mut layers = Vec::new();
     for layer in document.layers().iter().filter(|layer| layer.visible()) {
         let mut shapes = Vec::new();
         for fill in layer.shapes() {
             if touches_view(fill, view)? {
-                shapes.push(shape_svg(camera, fill)?);
+                shapes.push(shape_svg(camera, fill, defs)?);
             }
         }
         let opacity = layer.opacity().get();
@@ -149,16 +183,37 @@ fn touches_view(fill: &AreaFill, view: WorldRect) -> Result<bool, CameraError> {
     Ok(WorldRect::from_corners(min, max).intersects(view))
 }
 
-fn shape_svg(camera: Camera, fill: &AreaFill) -> Result<ShapeSvg, CameraError> {
-    let stroke = fill.stroke().map(|stroke| SvgStroke {
-        color: stroke.color.to_hex(),
-        width: (stroke.width.get() * camera.zoom().get()).max(MIN_SHAPE_STROKE_PX),
-    });
+fn shape_svg(
+    camera: Camera,
+    fill: &AreaFill,
+    defs: &mut TextureDefs<'_>,
+) -> Result<ShapeSvg, CameraError> {
+    let mut texture_missing = false;
+    let stroke = match fill.stroke() {
+        Some(stroke) => {
+            let painted = defs.paint(&stroke.paint)?;
+            texture_missing |= painted.missing;
+            Some(SvgStroke {
+                color: painted.value,
+                width: (stroke.width.get() * camera.zoom().get()).max(MIN_SHAPE_STROKE_PX),
+            })
+        }
+        None => None,
+    };
+    let fill_color = match fill.fill() {
+        Some(paint) => {
+            let painted = defs.paint(paint)?;
+            texture_missing |= painted.missing;
+            painted.value
+        }
+        None => "none".to_owned(),
+    };
     Ok(ShapeSvg {
         id: fill.id(),
         outline: screen_shape(camera, fill.geometry().view())?,
-        fill: fill.fill().map_or_else(|| "none".to_owned(), Color::to_hex),
+        fill: fill_color,
         stroke,
+        texture_missing,
     })
 }
 
@@ -205,14 +260,27 @@ pub(super) fn polygon_points(
     Ok(ScreenShape::Polygon { points: text })
 }
 
-/// As camadas do documento na tela. Erro da câmera desenha nenhuma camada.
+/// As camadas do documento na tela, com as texturas lidas do `TextureStore`
+/// do contexto (sem ele só o pacote inicial aparece). Erro da câmera desenha
+/// nenhuma camada.
 #[component]
 pub(super) fn MapLayers(camera: Camera, size: ViewportSize, document: Rc<MapDocument>) -> Element {
-    let layers = layer_shapes(camera, size, &document).unwrap_or_else(|error| {
-        tracing::warn!(%error, "map layers outside the representable world");
-        Vec::new()
-    });
+    let cache = use_hook(TextureDataCache::default);
+    let store = try_consume_context::<Arc<dyn TextureStore>>();
+    let defs = TextureDefs::new(camera, store.as_deref(), &cache);
+    let (layers, patterns) =
+        textured_layers(camera, size, &document, defs).unwrap_or_else(|error| {
+            tracing::warn!(%error, "map layers outside the representable world");
+            (Vec::new(), Vec::new())
+        });
     rsx! {
+        if !patterns.is_empty() {
+            defs {
+                for pattern in patterns {
+                    TexturePattern { key: "{pattern.id}", pattern }
+                }
+            }
+        }
         for layer in layers {
             g {
                 key: "{layer.id}",
@@ -226,6 +294,30 @@ pub(super) fn MapLayers(camera: Camera, size: ViewportSize, document: Rc<MapDocu
     }
 }
 
+/// Um ladrilho de textura em pixels de tela, ancorado na origem do mundo.
+#[component]
+fn TexturePattern(pattern: PatternSvg) -> Element {
+    let PatternSvg {
+        id,
+        x,
+        y,
+        size,
+        href,
+    } = pattern;
+    let href = href.to_string();
+    rsx! {
+        pattern {
+            id,
+            "patternUnits": "userSpaceOnUse",
+            x: "{x}",
+            y: "{y}",
+            width: "{size}",
+            height: "{size}",
+            image { href, width: "{size}", height: "{size}", "preserveAspectRatio": "none" }
+        }
+    }
+}
+
 /// Uma forma: `rect`, `ellipse` ou `polygon` (even-odd), com o contorno.
 #[component]
 fn MapShape(shape: ShapeSvg) -> Element {
@@ -233,10 +325,12 @@ fn MapShape(shape: ShapeSvg) -> Element {
         outline,
         fill,
         stroke,
+        texture_missing,
         ..
     } = shape;
     let stroke_color = stroke.as_ref().map(|stroke| stroke.color.clone());
     let stroke_width = stroke.map(|stroke| stroke.width.to_string());
+    let missing = texture_missing.then_some("true");
     match outline {
         ScreenShape::Rect {
             x,
@@ -244,236 +338,16 @@ fn MapShape(shape: ShapeSvg) -> Element {
             width,
             height,
         } => rsx! {
-            rect { x: "{x}", y: "{y}", width: "{width}", height: "{height}", fill, stroke: stroke_color, stroke_width }
+            rect { x: "{x}", y: "{y}", width: "{width}", height: "{height}", fill, stroke: stroke_color, stroke_width, "data-texture-missing": missing }
         },
         ScreenShape::Ellipse { cx, cy, rx, ry } => rsx! {
-            ellipse { cx: "{cx}", cy: "{cy}", rx: "{rx}", ry: "{ry}", fill, stroke: stroke_color, stroke_width }
+            ellipse { cx: "{cx}", cy: "{cy}", rx: "{rx}", ry: "{ry}", fill, stroke: stroke_color, stroke_width, "data-texture-missing": missing }
         },
         ScreenShape::Polygon { points } => rsx! {
-            polygon { points, "fill-rule": "evenodd", fill, stroke: stroke_color, stroke_width }
+            polygon { points, "fill-rule": "evenodd", fill, stroke: stroke_color, stroke_width, "data-texture-missing": missing }
         },
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use daidalos_core::commands::EditCommand;
-    use daidalos_core::document::{
-        Color, DocumentName, Layer, LayerName, Opacity, ShapeStroke, StrokeWidth,
-    };
-    use daidalos_core::geometry::{PixelsPerCell, ShapeGeometry};
-    use uuid::Uuid;
-
-    use super::*;
-
-    fn point(x: f32, y: f32) -> WorldPoint {
-        WorldPoint::new(x, y).unwrap()
-    }
-
-    fn shape_id(n: u128) -> ShapeId {
-        ShapeId::from_uuid(Uuid::from_u128(n))
-    }
-
-    fn room(id: u128) -> AreaFill {
-        let rect = WorldRect::from_corners(point(1.0, 1.0), point(9.0, 7.0));
-        let geometry = ShapeGeometry::rect(rect).unwrap();
-        AreaFill::new(
-            shape_id(id),
-            geometry,
-            Some(Color::rgb(0x8a, 0x82, 0x73)),
-            None,
-        )
-    }
-
-    fn well(id: u128) -> AreaFill {
-        let geometry = ShapeGeometry::ellipse(point(5.0, 4.0), 1.5, 1.5).unwrap();
-        let stroke = ShapeStroke {
-            color: Color::rgb(0x5b, 0x56, 0x4d),
-            width: StrokeWidth::new(0.1).unwrap(),
-        };
-        AreaFill::new(
-            shape_id(id),
-            geometry,
-            Some(Color::rgb(0x4f, 0x6f, 0x7a)),
-            Some(stroke),
-        )
-    }
-
-    fn far_away(id: u128) -> AreaFill {
-        let rect = WorldRect::from_corners(point(100.0, 100.0), point(102.0, 102.0));
-        let geometry = ShapeGeometry::rect(rect).unwrap();
-        AreaFill::new(shape_id(id), geometry, Some(Color::rgb(0, 0, 0)), None)
-    }
-
-    fn crypt_with(shapes: Vec<AreaFill>) -> MapDocument {
-        let mut map = MapDocument::new(DocumentName::new("Cripta").unwrap());
-        for shape in shapes {
-            EditCommand::AddShape {
-                layer: LayerId::FIRST,
-                shape,
-            }
-            .apply(&mut map)
-            .unwrap();
-        }
-        map
-    }
-
-    fn add_layer(map: &mut MapDocument, id: u128, name: &str) -> LayerId {
-        let layer_id = LayerId::from_uuid(Uuid::from_u128(id));
-        let layer = Layer::floor(layer_id, LayerName::new(name).unwrap());
-        let index = map.layers().len();
-        EditCommand::AddLayer { layer, index }.apply(map).unwrap();
-        layer_id
-    }
-
-    /// 70 px por célula, origem em (−1, −1), a tela da fase.
-    fn view() -> (Camera, ViewportSize) {
-        let camera = Camera::new(point(-1.0, -1.0), PixelsPerCell::DEFAULT);
-        (camera, ViewportSize::new(956.0, 718.0).unwrap())
-    }
-
-    fn only_shapes(map: &MapDocument) -> Vec<ShapeSvg> {
-        let (camera, size) = view();
-        let mut layers = layer_shapes(camera, size, map).unwrap();
-        assert_eq!(layers.len(), 1, "{layers:?}");
-        layers.remove(0).shapes
-    }
-
-    #[test]
-    fn rectangle_goes_to_screen_pixels_through_the_camera() {
-        let shapes = only_shapes(&crypt_with(vec![room(1)]));
-        let expected = ScreenShape::Rect {
-            x: 140.0,
-            y: 140.0,
-            width: 560.0,
-            height: 420.0,
-        };
-        assert_eq!(shapes[0].outline, expected);
-        assert_eq!(shapes[0].fill, "#8a8273");
-        assert_eq!(shapes[0].stroke, None);
-    }
-
-    #[test]
-    fn outline_only_shape_is_painted_without_fill() {
-        let outline_only = AreaFill::new(shape_id(1), room(1).geometry().clone(), None, None);
-        let shapes = only_shapes(&crypt_with(vec![outline_only]));
-        assert_eq!(shapes[0].fill, "none");
-    }
-
-    #[test]
-    fn ellipse_goes_to_screen_with_its_stroke_scaled_by_the_zoom() {
-        let shapes = only_shapes(&crypt_with(vec![well(1)]));
-        let expected = ScreenShape::Ellipse {
-            cx: 420.0,
-            cy: 350.0,
-            rx: 105.0,
-            ry: 105.0,
-        };
-        assert_eq!(shapes[0].outline, expected);
-        let stroke = shapes[0].stroke.clone().unwrap();
-        assert_eq!(stroke.color, "#5b564d");
-        assert!((stroke.width - 7.0).abs() < 1e-4, "{stroke:?}");
-    }
-
-    #[test]
-    fn thin_stroke_far_out_keeps_half_a_pixel() {
-        let geometry = ShapeGeometry::ellipse(point(5.0, 4.0), 1.5, 1.5).unwrap();
-        let hairline = ShapeStroke {
-            color: Color::rgb(0, 0, 0),
-            width: StrokeWidth::new(0.01).unwrap(),
-        };
-        let fill = AreaFill::new(
-            shape_id(1),
-            geometry,
-            Some(Color::rgb(1, 1, 1)),
-            Some(hairline),
-        );
-        let camera = Camera::new(point(-1.0, -1.0), PixelsPerCell::new(10.0).unwrap());
-        let size = ViewportSize::new(956.0, 718.0).unwrap();
-        let map = crypt_with(vec![fill]);
-        let shapes = layer_shapes(camera, size, &map).unwrap().remove(0).shapes;
-        assert!((shapes[0].stroke.clone().unwrap().width - 0.5).abs() < 1e-6);
-    }
-
-    #[test]
-    fn polygon_points_are_screen_pairs_in_order() {
-        let triangle =
-            ShapeGeometry::polygon(vec![point(9.0, 3.0), point(11.0, 3.0), point(11.0, 1.5)])
-                .unwrap();
-        let corridor = AreaFill::new(shape_id(1), triangle, Some(Color::rgb(1, 2, 3)), None);
-        let shapes = only_shapes(&crypt_with(vec![corridor]));
-        let expected = ScreenShape::Polygon {
-            points: "700.0,280.0 840.0,280.0 840.0,175.0".to_owned(),
-        };
-        assert_eq!(shapes[0].outline, expected);
-    }
-
-    #[test]
-    fn shapes_outside_the_view_are_culled() {
-        let shapes = only_shapes(&crypt_with(vec![room(1), far_away(2), well(3)]));
-        let ids: Vec<ShapeId> = shapes.iter().map(|shape| shape.id).collect();
-        assert_eq!(ids, vec![shape_id(1), shape_id(3)]);
-    }
-
-    #[test]
-    fn stroke_reaching_into_the_view_keeps_the_shape() {
-        // A caixa acaba em x = −1,05 (fora da vista em −1); o contorno de 0,2
-        // célula entra 0,05.
-        let rect = WorldRect::from_corners(point(-3.0, 0.0), point(-1.05, 2.0));
-        let stroke = ShapeStroke {
-            color: Color::rgb(0, 0, 0),
-            width: StrokeWidth::new(0.2).unwrap(),
-        };
-        let edge = AreaFill::new(
-            shape_id(1),
-            ShapeGeometry::rect(rect).unwrap(),
-            Some(Color::rgb(1, 1, 1)),
-            Some(stroke),
-        );
-        assert_eq!(only_shapes(&crypt_with(vec![edge])).len(), 1);
-    }
-
-    #[test]
-    fn layers_come_bottom_up_and_hidden_ones_are_left_out() {
-        let mut map = crypt_with(vec![room(1)]);
-        let hidden = add_layer(&mut map, 10, "Rascunho");
-        let top = add_layer(&mut map, 11, "Topo");
-        EditCommand::SetLayerVisible {
-            id: hidden,
-            visible: false,
-        }
-        .apply(&mut map)
-        .unwrap();
-        let (camera, size) = view();
-        let ids: Vec<LayerId> = layer_shapes(camera, size, &map)
-            .unwrap()
-            .iter()
-            .map(|layer| layer.id)
-            .collect();
-        assert_eq!(ids, vec![LayerId::FIRST, top]);
-    }
-
-    #[test]
-    fn layer_carries_its_opacity() {
-        let mut map = crypt_with(vec![room(1)]);
-        EditCommand::SetLayerOpacity {
-            id: LayerId::FIRST,
-            opacity: Opacity::new(0.4).unwrap(),
-        }
-        .apply(&mut map)
-        .unwrap();
-        let (camera, size) = view();
-        let layers = layer_shapes(camera, size, &map).unwrap();
-        assert!((layers[0].opacity - 0.4).abs() < 1e-6, "{layers:?}");
-    }
-
-    #[test]
-    fn document_without_layers_draws_nothing() {
-        let mut map = crypt_with(vec![]);
-        EditCommand::RemoveLayer { id: LayerId::FIRST }
-            .apply(&mut map)
-            .unwrap();
-        let (camera, size) = view();
-        assert_eq!(layer_shapes(camera, size, &map).unwrap(), Vec::new());
-    }
-}
+mod tests;

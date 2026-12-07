@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use daidalos_core::document::{AreaFill, Color, DocumentName, LayerId, MapDocument};
+use daidalos_core::document::{AreaFill, Color, DocumentName, LayerId, MapDocument, Paint};
 use daidalos_core::geometry::{ShapeView, WorldPoint, WorldRect};
 use dioxus::core::ElementId;
 use dioxus::html::geometry::{ClientPoint, Coordinates, ElementPoint, PagePoint, ScreenPoint};
@@ -177,7 +177,10 @@ fn rectangle_drag_adds_the_room_with_the_chosen_fill_and_ctrl_z_takes_it_out() {
     assert_eq!(shapes.len(), 1, "{shapes:?}");
     let room = WorldRect::from_corners(point(1.0, 1.0), point(9.0, 7.0));
     assert_eq!(shapes[0].geometry().view(), ShapeView::Rect(room));
-    assert_eq!(shapes[0].fill(), Some(Color::rgb(0x4f, 0x6f, 0x7a)));
+    assert_eq!(
+        shapes[0].fill(),
+        Some(&Paint::Solid(Color::rgb(0x4f, 0x6f, 0x7a)))
+    );
     assert_eq!(shapes[0].stroke(), None);
 
     press(&mut dom, frame, "z", Modifiers::CONTROL);

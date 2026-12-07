@@ -1,6 +1,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use daidalos_core::document::{ContentHash, TextureId, TextureScale};
+
 use super::*;
 use crate::editor::frame::MAP_PALETTE;
 use crate::i18n::Translator;
@@ -18,7 +20,7 @@ impl PartialEq for Seen {
 
 impl Seen {
     fn style(&self) -> Option<ShapeStyle> {
-        *self.0.borrow()
+        self.0.borrow().clone()
     }
 }
 
@@ -32,7 +34,7 @@ fn Styled(start: ShapeStyle, mixed: MixedStyle, seen: Seen) -> Element {
             mixed,
             on_change: move |edit| {
                 let next = style().edited(edit);
-                seen.0.replace(Some(next));
+                seen.0.replace(Some(next.clone()));
                 style.set(next);
             },
         }
@@ -119,7 +121,7 @@ fn fill_and_outline_can_both_be_switched_off_and_hide_their_controls() {
     );
     dom.render_immediate_to_vec();
     let style = seen.style().expect("the switch changed the style");
-    assert_eq!((style.fill_color(), style.stroke()), (None, None));
+    assert_eq!((style.fill_paint(), style.stroke()), (None, None));
     let html = dioxus_ssr::render(&dom);
     assert!(
         button(&html, "Preenchimento").contains("aria-checked=\"false\""),
@@ -180,7 +182,10 @@ fn swatch_opens_the_picker_below_it_and_a_pick_reaches_the_style() {
     );
     dom.render_immediate_to_vec();
     let stroke = seen.style().and_then(|style| style.stroke());
-    assert_eq!(stroke.map(|stroke| stroke.color), Some(MAP_PALETTE[7].0));
+    assert_eq!(
+        stroke.map(|stroke| stroke.paint),
+        Some(Paint::Solid(MAP_PALETTE[7].0))
+    );
 }
 
 #[test]
@@ -230,4 +235,120 @@ fn mixed_parts_show_a_striped_swatch_and_no_width() {
         !button(&html, "Média").contains("aria-checked=\"true\""),
         "{html}"
     );
+}
+
+fn pedra_lisa() -> Paint {
+    let texture = TexturePack::find("pedra-lisa").expect("the pack has it");
+    Paint::Texture {
+        texture: TextureRef::Builtin {
+            id: TextureId::new(texture.id).expect("valid id"),
+        },
+        scale: TextureScale::DEFAULT,
+        fallback: texture.fallback,
+    }
+}
+
+fn missing_upload() -> Paint {
+    let hash = ContentHash::from_hex(&"ab".repeat(32)).expect("64 hex digits");
+    Paint::Texture {
+        texture: TextureRef::Upload { hash },
+        scale: TextureScale::DEFAULT,
+        fallback: Color::rgb(0x7b, 0x5a, 0x3c),
+    }
+}
+
+fn textured(fill: Paint) -> ShapeStyle {
+    ShapeStyle {
+        fill,
+        ..ShapeStyle::default()
+    }
+}
+
+/// Abre o seletor da amostra `swatch` e passa para a aba Textura.
+fn open_texture_tab(dom: &mut VirtualDom, listeners: &Listeners, swatch: &str) -> Listeners {
+    mouse(dom, "click", listeners.with_attr("aria-label", swatch));
+    let opened = rerender(dom);
+    mouse(dom, "click", opened.with_attr("aria-selected", "false"));
+    rerender(dom)
+}
+
+#[test]
+fn a_textured_fill_shows_its_thumbnail_and_the_texture_name() {
+    let (dom, _, _) = bar_with(textured(pedra_lisa()), MixedStyle::default());
+    let html = dioxus_ssr::render(&dom);
+    let swatch = button(&html, "Textura do preenchimento: Pedra lisa");
+    assert!(
+        swatch.contains("background-image: url(data:image/png;base64,"),
+        "{swatch}"
+    );
+    assert!(!swatch.contains("style-swatch--missing"), "{swatch}");
+}
+
+#[test]
+fn an_upload_missing_from_this_computer_marks_the_swatch() {
+    let (dom, _, _) = bar_with(textured(missing_upload()), MixedStyle::default());
+    let html = dioxus_ssr::render(&dom);
+    let swatch = button(&html, "Textura do preenchimento: Textura importada");
+    assert!(swatch.contains("style-swatch--missing"), "{swatch}");
+    assert!(swatch.contains("background-color: #7b5a3c"), "{swatch}");
+}
+
+#[test]
+fn a_mixed_fill_is_striped_even_with_textures_in_the_selection() {
+    let mixed = MixedStyle {
+        fill: true,
+        outline: false,
+    };
+    let (dom, _, _) = bar_with(textured(pedra_lisa()), mixed);
+    let html = dioxus_ssr::render(&dom);
+    let swatch = button(&html, "Cor do preenchimento: várias");
+    assert!(swatch.contains("style-swatch--mixed"), "{swatch}");
+}
+
+#[test]
+fn choosing_a_pack_texture_for_the_fill_edits_the_fill_and_turns_it_on() {
+    let off = ShapeStyle {
+        fill_on: false,
+        ..ShapeStyle::default()
+    };
+    let (mut dom, listeners, seen) = bar_with(off, MixedStyle::default());
+    mouse(
+        &dom,
+        "click",
+        listeners.with_attr("aria-label", "Preenchimento"),
+    );
+    let listeners = rerender(&mut dom);
+    let tab = open_texture_tab(&mut dom, &listeners, "Cor do preenchimento: #8a8273");
+    mouse(&dom, "click", tab.with_attr("aria-label", "Pedra lisa"));
+    rerender(&mut dom);
+    let style = seen.style().expect("the choice changed the style");
+    assert_eq!(style.fill_paint(), Some(pedra_lisa()));
+}
+
+#[test]
+fn choosing_a_pack_texture_for_the_outline_leaves_the_fill_alone() {
+    let (mut dom, listeners, seen) = bar_with(outlined(), MixedStyle::default());
+    let tab = open_texture_tab(&mut dom, &listeners, "Cor do contorno: #5b564d");
+    mouse(&dom, "click", tab.with_attr("aria-label", "Pedra lisa"));
+    rerender(&mut dom);
+    let style = seen.style().expect("the choice changed the style");
+    assert_eq!(style.outline.paint, pedra_lisa());
+    assert_eq!(style.fill, ShapeStyle::default().fill);
+}
+
+#[test]
+fn picking_a_color_over_a_texture_replaces_it() {
+    let (mut dom, listeners, seen) = bar_with(textured(pedra_lisa()), MixedStyle::default());
+    mouse(
+        &dom,
+        "click",
+        listeners.with_attr("aria-label", "Textura do preenchimento: Pedra lisa"),
+    );
+    let opened = rerender(&mut dom);
+    mouse(&dom, "click", opened.with_attr("aria-selected", "false"));
+    let on_color = rerender(&mut dom);
+    mouse(&dom, "click", on_color.with_attr("aria-label", "Tijolo"));
+    rerender(&mut dom);
+    let style = seen.style().expect("the color changed the style");
+    assert_eq!(style.fill, Paint::Solid(MAP_PALETTE[7].0));
 }

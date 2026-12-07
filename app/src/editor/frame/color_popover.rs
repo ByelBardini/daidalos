@@ -1,12 +1,14 @@
 //! O seletor de cor que abre sob a amostra da barra de estilo: o quadrado de
 //! saturação e brilho e a barra de matiz (arrastáveis), o campo `#rrggbb` e
-//! as 8 cores de mapa. Fecha no Esc ou num clique fora.
+//! as 8 cores de mapa. Com a pintura da parte (`paint`), ganha as abas
+//! Cor | Textura. Fecha no Esc ou num clique fora.
 
-use daidalos_core::document::Color;
+use daidalos_core::document::{Color, Paint};
 use dioxus::prelude::*;
 
 use super::hsv::{Hsv, track_fraction};
 use super::shape_style::MAP_PALETTE;
+use super::texture_tab::{PaintTab, PaintTabs, TextureTab};
 use crate::components::{FormMessage, FormMessageTone};
 use crate::i18n::use_translator;
 
@@ -47,8 +49,10 @@ impl TrackDrag {
 /// O popover da cor `color`, com o nome `label` ("Cor do preenchimento").
 /// Arrastar no quadrado ou na barra mostra a cor ao vivo e a entrega a
 /// `on_pick` ao soltar; o hex válido e as cores de mapa entregam na hora.
-/// Com `mixed`, o hex começa vazio ("várias"). Esc ou um clique fora chamam
-/// `on_close`.
+/// Com `mixed`, o hex começa vazio ("várias"). Com `paint` (a pintura
+/// mostrada), as abas Cor | Textura aparecem e a escolha de textura vai a
+/// `on_paint`; `known` são as pinturas da forma, de onde saem as texturas
+/// importadas. Esc ou um clique fora chamam `on_close`.
 ///
 /// # Examples
 ///
@@ -78,12 +82,17 @@ pub fn ColorPopover(
     #[props(into)] label: String,
     color: Color,
     #[props(default)] mixed: bool,
+    #[props(default)] paint: Option<Paint>,
+    #[props(default)] known: Vec<Paint>,
+    #[props(default)] on_paint: EventHandler<Paint>,
     on_pick: EventHandler<Color>,
     on_close: EventHandler<()>,
 ) -> Element {
     let shown = use_signal(|| Hsv::of(color));
     let drag = use_signal(|| None::<TrackDrag>);
     let picked = use_signal(|| !mixed);
+    let tab = use_signal(|| PaintTab::opening(paint.as_ref(), mixed));
+    let on_texture = tab() == PaintTab::Texture;
     let pick = use_callback(move |color: Color| {
         let (mut shown, mut picked) = (shown, picked);
         shown.set(Hsv::of(color));
@@ -100,7 +109,7 @@ pub fn ColorPopover(
             },
         }
         div {
-            class: "color-popover",
+            class: if on_texture { "color-popover texture-popover" } else { "color-popover" },
             role: "dialog",
             aria_label: label,
             tabindex: "-1",
@@ -117,9 +126,16 @@ pub fn ColorPopover(
                     on_close.call(());
                 }
             },
-            ColorTracks { shown, drag, picked }
-            HexRow { shown: shown().to_color(), blank: !picked(), on_pick: pick }
-            PresetGrid { current: picked().then(|| shown().to_color()), on_pick: pick }
+            if paint.is_some() {
+                PaintTabs { tab }
+            }
+            if on_texture {
+                TextureTab { paint: paint.filter(|_| !mixed), known, on_paint }
+            } else {
+                ColorTracks { shown, drag, picked }
+                HexRow { shown: shown().to_color(), blank: !picked(), on_pick: pick }
+                PresetGrid { current: picked().then(|| shown().to_color()), on_pick: pick }
+            }
         }
         if drag().is_some() {
             DragCapture { shown, drag, on_pick }

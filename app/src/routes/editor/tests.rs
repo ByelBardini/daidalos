@@ -149,7 +149,9 @@ mod map_editing {
     use std::rc::Rc;
 
     use daidalos_core::commands::EditCommand;
-    use daidalos_core::document::{AreaFill, Color, DocumentName, LayerId, MapDocument, ShapeId};
+    use daidalos_core::document::{
+        AreaFill, Color, DocumentName, LayerId, MapDocument, Paint, ShapeId,
+    };
     use daidalos_core::geometry::{ShapeGeometry, WorldPoint, WorldRect};
     use dioxus::core::{ElementId, Mutation};
     use dioxus::html::{
@@ -175,7 +177,7 @@ mod map_editing {
         let shape = AreaFill::new(
             ShapeId::from_uuid(Uuid::from_u128(1)),
             ShapeGeometry::rect(bounds).expect("valid rect"),
-            Some(Color::rgb(0x8a, 0x82, 0x73)),
+            Some(Paint::Solid(Color::rgb(0x8a, 0x82, 0x73))),
             None,
         );
         EditCommand::AddShape {

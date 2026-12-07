@@ -139,3 +139,40 @@ editor-zoom-percent = { $value } %
 editor-frame-rate = { $fps } fps · { NUMBER($frame-ms, minimumFractionDigits: 1, maximumFractionDigits: 1) } ms
 editor-frame-rate-waiting = — fps
 editor-stress-scene-hint = Cena de carga: arraste com o botão do meio e use a roda para medir
+
+texture-pedra-lisa = Pedra lisa
+texture-pedra-musgosa = Pedra musgosa
+texture-laje-escura = Laje escura
+texture-tabua-de-carvalho = Tábua de carvalho
+texture-terra-batida = Terra batida
+texture-grama-curta = Grama curta
+texture-areia-fina = Areia fina
+texture-agua-rasa = Água rasa
+texture-tijolo-velho = Tijolo velho
+texture-cascalho = Cascalho
+
+## Aba Textura do seletor de pintura
+
+editor-paint-tabs = Tipo de pintura
+editor-paint-tab-color = Cor
+editor-paint-tab-texture = Textura
+editor-shape-fill-texture = Textura do preenchimento: { $name }
+editor-shape-stroke-texture = Textura do contorno: { $name }
+texture-pack-title = Pacote inicial
+texture-pack-grid = Texturas do pacote
+texture-uploads-title = Suas texturas
+texture-uploads-grid = Texturas importadas
+texture-uploads-empty = Nenhuma textura importada. Aceita PNG, WebP e JPG até 4 MB.
+texture-upload-unnamed = Textura importada
+texture-import = Importar textura…
+texture-importing = Importando…
+texture-scale-label = Escala
+texture-scale-one = 1 célula
+texture-scale-many = { $cells } células
+texture-missing = A textura “{ $name }” não está neste computador. A forma usa a cor média até você importar o arquivo de novo.
+texture-error-too-large = A imagem tem { $width } × { $height } px; use até { $max } × { $max } px.
+texture-error-too-heavy = O arquivo tem { $size } MB; use até 4 MB.
+texture-error-format = Use um arquivo PNG, WebP ou JPG.
+texture-error-decode = Não foi possível ler a imagem. Tente outro arquivo.
+texture-error-read = Não foi possível ler o arquivo escolhido.
+texture-error-store = Não foi possível guardar a textura neste computador.
