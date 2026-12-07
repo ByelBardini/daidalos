@@ -4,9 +4,13 @@ use thiserror::Error;
 use super::area_fill::AreaFill;
 use super::grid::Opacity;
 use super::ids::LayerId;
+use super::wall::Wall;
 
 /// O nome da camada inicial; cabe em 1..=80 sem espaço nas pontas.
 const FIRST_LAYER_NAME: &str = "Chão";
+
+/// O nome da camada de Paredes do mapa novo.
+const WALLS_LAYER_NAME: &str = "Paredes";
 
 /// Nome da camada: sem espaço nas pontas, com 1..=80 caracteres.
 ///
@@ -99,7 +103,7 @@ impl From<LayerName> for String {
     }
 }
 
-/// O que a camada guarda, pelo tipo dela. Hoje só o Chão; os outros tipos
+/// O que a camada guarda, pelo tipo dela: Chão e Paredes; os outros tipos
 /// entram com as ferramentas deles (e outro schema).
 ///
 /// # Examples
@@ -118,6 +122,11 @@ pub enum LayerContent {
     Floor {
         /// As formas, de baixo para cima.
         shapes: Vec<AreaFill>,
+    },
+    /// Paredes, cada uma com as portas e janelas dela, na ordem do vetor.
+    Walls {
+        /// As paredes, de baixo para cima.
+        walls: Vec<Wall>,
     },
 }
 
@@ -142,6 +151,10 @@ pub struct Layer {
     locked: bool,
     opacity: Opacity,
     content: LayerContent,
+    /// Vazio sempre: dá o que devolver a `shapes_mut` numa camada de Paredes
+    /// sem entrar no JSON.
+    #[serde(skip)]
+    no_shapes: Vec<AreaFill>,
 }
 
 impl Layer {
@@ -165,6 +178,26 @@ impl Layer {
             locked: false,
             opacity: opaque(),
             content: LayerContent::Floor { shapes: Vec::new() },
+            no_shapes: Vec::new(),
+        }
+    }
+
+    /// Camada de Paredes vazia: visível, destravada, opacidade 1.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::{Layer, LayerId, LayerName};
+    ///
+    /// let walls = Layer::walls_layer(LayerId::SECOND, LayerName::new("Paredes")?);
+    /// assert!(walls.walls().is_empty() && walls.shapes().is_empty());
+    /// # Ok::<(), daidalos_core::document::LayerNameError>(())
+    /// ```
+    #[must_use]
+    pub fn walls_layer(id: LayerId, name: LayerName) -> Self {
+        Self {
+            content: LayerContent::Walls { walls: Vec::new() },
+            ..Self::floor(id, name)
         }
     }
 
@@ -172,6 +205,11 @@ impl Layer {
     /// Chão vazio "Chão", id [`LayerId::FIRST`].
     pub(crate) fn first_floor() -> Self {
         Self::floor(LayerId::FIRST, LayerName(FIRST_LAYER_NAME.to_owned()))
+    }
+
+    /// A camada "Paredes" do mapa novo, id [`LayerId::SECOND`].
+    pub(crate) fn first_walls() -> Self {
+        Self::walls_layer(LayerId::SECOND, LayerName(WALLS_LAYER_NAME.to_owned()))
     }
 
     /// O id da camada.
@@ -266,7 +304,7 @@ impl Layer {
         &self.content
     }
 
-    /// As formas da camada, de baixo para cima.
+    /// As formas da camada, de baixo para cima; vazio numa camada de Paredes.
     ///
     /// # Examples
     ///
@@ -280,6 +318,25 @@ impl Layer {
     pub fn shapes(&self) -> &[AreaFill] {
         match &self.content {
             LayerContent::Floor { shapes } => shapes,
+            LayerContent::Walls { .. } => &[],
+        }
+    }
+
+    /// As paredes da camada, de baixo para cima; vazio numa camada de Chão.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::{Layer, LayerId, LayerName};
+    ///
+    /// assert!(Layer::walls_layer(LayerId::SECOND, LayerName::new("Paredes")?).walls().is_empty());
+    /// # Ok::<(), daidalos_core::document::LayerNameError>(())
+    /// ```
+    #[must_use]
+    pub fn walls(&self) -> &[Wall] {
+        match &self.content {
+            LayerContent::Walls { walls } => walls,
+            LayerContent::Floor { .. } => &[],
         }
     }
 }
@@ -310,6 +367,14 @@ impl Layer {
     pub(crate) fn shapes_mut(&mut self) -> &mut Vec<AreaFill> {
         match &mut self.content {
             LayerContent::Floor { shapes } => shapes,
+            LayerContent::Walls { .. } => &mut self.no_shapes,
+        }
+    }
+
+    pub(crate) fn walls_mut(&mut self) -> Option<&mut Vec<Wall>> {
+        match &mut self.content {
+            LayerContent::Walls { walls } => Some(walls),
+            LayerContent::Floor { .. } => None,
         }
     }
 }
@@ -323,108 +388,4 @@ fn opaque() -> Opacity {
 }
 
 #[cfg(test)]
-mod tests {
-    use uuid::Uuid;
-
-    use super::*;
-    use crate::document::{Color, Paint, ShapeId};
-    use crate::geometry::{ShapeGeometry, WorldPoint};
-
-    fn floor() -> Layer {
-        Layer::floor(LayerId::FIRST, LayerName::new("Chão").unwrap())
-    }
-
-    fn dot(id: u128) -> AreaFill {
-        let circle = ShapeGeometry::ellipse(WorldPoint::new(0.0, 0.0).unwrap(), 1.0, 1.0).unwrap();
-        AreaFill::new(
-            ShapeId::from_uuid(Uuid::from_u128(id)),
-            circle,
-            Some(Paint::Solid(Color::rgb(0, 0, 0))),
-            None,
-        )
-    }
-
-    #[test]
-    fn blank_layer_name_refuses_with_length_zero() {
-        let refused = LayerName::new("   ").unwrap_err();
-        assert_eq!(refused, LayerNameError::Length { length: 0 });
-        assert_eq!(
-            refused.to_string(),
-            "layer name must have 1..=80 characters after trimming, got 0"
-        );
-    }
-
-    #[test]
-    fn layer_name_of_81_chars_refuses_citing_81() {
-        let refused = LayerName::new(&"a".repeat(81)).unwrap_err();
-        assert_eq!(refused, LayerNameError::Length { length: 81 });
-        assert!(refused.to_string().ends_with("got 81"), "{refused}");
-    }
-
-    #[test]
-    fn layer_name_trims_the_ends() {
-        assert_eq!(
-            LayerName::new("  Água do poço ").unwrap().as_str(),
-            "Água do poço"
-        );
-    }
-
-    #[test]
-    fn new_floor_is_visible_unlocked_opaque_and_empty() {
-        let layer = floor();
-        assert_eq!(layer.id(), LayerId::FIRST);
-        assert_eq!(layer.name().as_str(), "Chão");
-        assert!(layer.visible());
-        assert!(!layer.locked());
-        assert_eq!(layer.opacity().get(), 1.0);
-        assert_eq!(layer.shapes(), []);
-    }
-
-    #[test]
-    fn first_floor_is_the_valid_chao_layer_with_the_fixed_id() {
-        assert_eq!(Layer::first_floor(), floor());
-    }
-
-    #[test]
-    fn floor_serializes_with_kind_tag() {
-        let json = serde_json::to_string(&floor()).unwrap();
-        assert_eq!(
-            json,
-            r#"{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"floor","shapes":[]}}"#
-        );
-        assert_eq!(serde_json::from_str::<Layer>(&json).unwrap(), floor());
-    }
-
-    #[test]
-    fn unknown_layer_kind_is_refused() {
-        let json = serde_json::to_string(&floor())
-            .unwrap()
-            .replace(r#""kind":"floor""#, r#""kind":"walls""#);
-        let refused = serde_json::from_str::<Layer>(&json).unwrap_err();
-        assert!(refused.to_string().contains("walls"), "{refused}");
-    }
-
-    #[test]
-    fn unknown_field_in_floor_content_is_refused() {
-        let json = serde_json::to_string(&floor())
-            .unwrap()
-            .replace(r#""shapes":[]"#, r#""shapes":[],"texture":"pedra""#);
-        let refused = serde_json::from_str::<Layer>(&json).unwrap_err();
-        assert!(refused.to_string().contains("texture"), "{refused}");
-    }
-
-    #[test]
-    fn crate_setters_change_only_their_field() {
-        let mut layer = floor();
-        layer.set_name(LayerName::new("Água").unwrap());
-        layer.set_visible(false);
-        layer.set_locked(true);
-        layer.set_opacity(Opacity::new(0.5).unwrap());
-        layer.shapes_mut().push(dot(1));
-        assert_eq!(layer.name().as_str(), "Água");
-        assert!(!layer.visible() && layer.locked());
-        assert_eq!(layer.opacity().get(), 0.5);
-        assert_eq!(layer.shapes(), [dot(1)]);
-        assert_eq!(layer.id(), LayerId::FIRST);
-    }
-}
+mod tests;

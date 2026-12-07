@@ -81,11 +81,45 @@ document_id! {
     ShapeId
 }
 
+document_id! {
+    /// Id de uma parede, único dentro do documento.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::WallId;
+    /// use uuid::Uuid;
+    ///
+    /// let id = WallId::from_uuid(Uuid::from_u128(1));
+    /// assert_eq!(id.to_string(), "00000000-0000-0000-0000-000000000001");
+    /// ```
+    WallId
+}
+
+document_id! {
+    /// Id de uma porta ou janela, único dentro da parede que a guarda.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::OpeningId;
+    /// use uuid::Uuid;
+    ///
+    /// let id = OpeningId::from_uuid(Uuid::from_u128(2));
+    /// assert_eq!(id.as_uuid(), Uuid::from_u128(2));
+    /// ```
+    OpeningId
+}
+
 impl LayerId {
     /// A camada que todo mapa novo e todo mapa migrado do schema 1 ganha. É
     /// constante porque a migração roda dentro do `serde`, sem parâmetro, e o
     /// core não sorteia; basta ser única dentro do documento.
     pub const FIRST: Self = Self(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0001));
+
+    /// A camada de Paredes que todo mapa novo ganha ao lado do Chão. Constante
+    /// pelo mesmo motivo de [`LayerId::FIRST`]: o core não sorteia.
+    pub const SECOND: Self = Self(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0002));
 }
 
 #[cfg(test)]
@@ -97,6 +131,14 @@ mod tests {
         assert_eq!(
             LayerId::FIRST.to_string(),
             "00000000-0000-7000-8000-000000000001"
+        );
+    }
+
+    #[test]
+    fn second_layer_id_is_the_fixed_v7_shaped_uuid() {
+        assert_eq!(
+            LayerId::SECOND.to_string(),
+            "00000000-0000-7000-8000-000000000002"
         );
     }
 

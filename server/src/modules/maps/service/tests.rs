@@ -188,7 +188,7 @@ async fn create_starts_at_schema_1_and_version_1() {
     assert_eq!(created.doc_version, 1);
     let stored = fixture.stored(Uuid::parse_str(created.id.as_str()).unwrap());
     assert_eq!(stored.document.schema_version(), SchemaVersion::CURRENT);
-    assert_eq!(SchemaVersion::CURRENT.get(), 4);
+    assert_eq!(SchemaVersion::CURRENT.get(), 5);
     assert_eq!(stored.created_at, NOW);
 }
 
@@ -290,7 +290,7 @@ fn textured_document() -> MapDocument {
         r#"{{"id":"00000000-0000-7000-8000-0000000000aa","geometry":{{"kind":"rect","min":[1.0,1.0],"max":[9.0,7.0]}},"fill":{texture},"stroke":{{"paint":{texture},"width":0.1}}}}"#
     );
     let json = format!(
-        r##"{{"schema_version":4,"name":"Cripta","grid":{{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true}},"background":"#d9cfb8","layers":[{{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{{"kind":"floor","shapes":[{shape}]}}}}]}}"##
+        r##"{{"schema_version":5,"name":"Cripta","grid":{{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true}},"background":"#d9cfb8","layers":[{{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{{"kind":"floor","shapes":[{shape}]}}}}]}}"##
     );
     serde_json::from_str(&json).unwrap()
 }

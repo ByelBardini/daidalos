@@ -1,7 +1,7 @@
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::document::{LayerId, ShapeId};
+use crate::document::{LayerId, ShapeId, WallId};
 
 /// Por que um comando foi recusado. Comando recusado não muda o documento.
 ///
@@ -40,6 +40,21 @@ pub enum CommandError {
         /// O id procurado.
         id: ShapeId,
     },
+    /// Nenhuma parede da camada tem este id.
+    #[error("wall {id} not found in the layer")]
+    WallNotFound {
+        /// O id procurado.
+        id: WallId,
+    },
+    /// O comando é de outro tipo de camada (forma só no Chão, parede só nas
+    /// Paredes).
+    #[error("layer {id} cannot take this edit: expected a {expected} layer")]
+    WrongLayerKind {
+        /// A camada recusada.
+        id: LayerId,
+        /// O tipo que o comando pede: `floor` ou `walls`.
+        expected: &'static str,
+    },
     /// Posição de camada fora da lista. `len` é o tamanho da lista em que a
     /// camada entra (no mover, a lista sem ela), então a faixa é `0..=len`.
     #[error("layer index must be 0..={len}, got {index}")]
@@ -49,7 +64,7 @@ pub enum CommandError {
         /// O tamanho da lista em que a camada entra.
         len: usize,
     },
-    /// O id (de camada ou de forma) já existe no documento.
+    /// O id (de camada, forma, parede ou abertura) já existe no documento.
     #[error("id {id} already exists in the map document")]
     DuplicateId {
         /// O id repetido.
@@ -69,6 +84,18 @@ mod tests {
         assert_eq!(
             refused.to_string(),
             "id 00000000-0000-0000-0000-000000000009 already exists in the map document"
+        );
+    }
+
+    #[test]
+    fn wrong_layer_kind_cites_the_layer_and_the_expected_kind() {
+        let refused = CommandError::WrongLayerKind {
+            id: LayerId::FIRST,
+            expected: "walls",
+        };
+        assert_eq!(
+            refused.to_string(),
+            "layer 00000000-0000-7000-8000-000000000001 cannot take this edit: expected a walls layer"
         );
     }
 

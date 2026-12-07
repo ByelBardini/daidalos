@@ -20,7 +20,7 @@ type TestResult = Result<(), SupportError>;
 
 const START: OffsetDateTime = datetime!(2026-12-02 10:00 UTC);
 
-const REFERENCE_DOCUMENT: &str = r##"{"schema_version":4,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8","layers":[{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"floor","shapes":[]}}]}"##;
+const REFERENCE_DOCUMENT: &str = r##"{"schema_version":5,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8","layers":[{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"floor","shapes":[]}},{"id":"00000000-0000-7000-8000-000000000002","name":"Paredes","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"walls","walls":[]}}]}"##;
 
 struct Library {
     owners: TwoOwners,
