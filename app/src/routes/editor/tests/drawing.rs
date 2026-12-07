@@ -35,6 +35,10 @@ impl PartialEq for Snapshot {
 }
 
 impl Snapshot {
+    pub(super) fn document(&self) -> MapDocument {
+        self.0.borrow().clone().expect("the frame rendered")
+    }
+
     pub(super) fn shapes(&self) -> Vec<AreaFill> {
         let document = self.0.borrow().clone().expect("the frame rendered");
         let layer = document.layer(LayerId::FIRST).expect("the first layer");

@@ -23,6 +23,7 @@ mod selection_overlay;
 mod shape_layer;
 mod stress_layer;
 mod texture_defs;
+mod wall_layer;
 
 use draft_overlay::DraftOverlay;
 pub use draft_overlay::{DraftShape, DraftView};
@@ -33,6 +34,7 @@ pub use shape_layer::{LayerSvg, ScreenShape, ShapeSvg, SvgStroke, layer_shapes};
 use stress_layer::StressLayer;
 pub use stress_layer::{ObjectRect, visible_objects, wall_path, wall_stroke_width};
 pub use texture_defs::{PaintSvg, PatternSvg, TextureDataCache, TextureDefs};
+pub use wall_layer::{OpeningSvg, WallLayerSvg, WallSvg, wall_layer};
 
 /// Espessura mínima da linha do grid na tela: abaixo disso ela some.
 const MIN_GRID_STROKE_PX: f32 = 0.5;
@@ -282,7 +284,7 @@ pub fn grid_dash_array(style: GridLineStyle, stroke_width: f32) -> Option<String
 
 /// O mapa no viewport: fundo (o do documento; sem ele, o pergaminho), cena de
 /// carga (só com `scene`), as camadas visíveis de `document` (um
-/// `g.map-layer` por camada, com a opacidade dela), grid das células visíveis
+/// `g.map-layer` por camada, de Chão ou de Paredes, com a opacidade dela), grid das células visíveis
 /// por cima, cruz de origem, com `selection` a caixa da seleção e as alças e,
 /// com `draft`, a prévia do traço por cima de tudo. Erro da câmera (coordenada fora do mundo) desenha só o fundo.
 ///

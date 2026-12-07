@@ -1,7 +1,7 @@
 //! A prévia do traço por cima do grid (nunca no documento): o retângulo ou a
 //! elipse tracejados do arraste; o polígono com a linha dos pontos, o
 //! tracejado até o cursor, a volta fraca ao primeiro ponto e os quadrados dos
-//! vértices; e a cruz do snap no cursor. As cores vêm do `theme.css`
+//! vértices; a parede como o polígono, sem a volta; e a cruz do snap no cursor. As cores vêm do `theme.css`
 //! (`--color-primary`, `--color-guide`); toda posição de tela sai da
 //! [`Camera`].
 
@@ -11,12 +11,16 @@ use dioxus::prelude::*;
 use super::ScreenShape;
 use super::shape_layer::{polygon_points, screen_shape};
 use crate::editor::camera::{Camera, CameraError, ScreenPoint};
+use crate::editor::opening_placing::OpeningPreview;
 
 /// Lado do quadrado de um vértice do polígono, em pixels de tela.
 const VERTEX_PX: f32 = 8.0;
 
 /// Lado do quadrado do primeiro vértice (clicar nele fecha), em pixels.
 const FIRST_VERTEX_PX: f32 = 14.0;
+
+/// Distância do rótulo da largura abaixo do vão, em pixels.
+const LABEL_DROP_PX: f32 = 18.0;
 
 /// Meio braço da cruz do snap, em pixels de tela.
 const SNAP_CROSS_ARM_PX: f32 = 8.0;
@@ -32,6 +36,21 @@ pub enum DraftShape {
         points: Vec<WorldPoint>,
         /// Onde o próximo ponto cairia.
         cursor: Option<WorldPoint>,
+    },
+    /// Parede em traço: como o polígono, sem a volta ao primeiro ponto
+    /// (terminar a deixa aberta).
+    Wall {
+        /// Os pontos clicados, na ordem.
+        points: Vec<WorldPoint>,
+        /// Onde o próximo ponto cairia.
+        cursor: Option<WorldPoint>,
+    },
+    /// O vão da porta ou janela, com o rótulo da largura no arraste.
+    Opening {
+        /// O vão no mundo.
+        preview: OpeningPreview,
+        /// "2 células", só arrastando.
+        label: Option<String>,
     },
 }
 
@@ -126,7 +145,9 @@ pub(super) fn DraftOverlay(camera: Camera, draft: DraftView) -> Element {
         g { class: "draft-overlay",
             match draft.shape {
                 Some(DraftShape::Outline(shape)) => rsx! { DraftOutline { camera, shape } },
-                Some(DraftShape::Polygon { points, cursor }) => rsx! { DraftPolygon { camera, points, cursor } },
+                Some(DraftShape::Polygon { points, cursor }) => rsx! { DraftPolygon { camera, points, cursor, closes: true } },
+                Some(DraftShape::Wall { points, cursor }) => rsx! { DraftPolygon { camera, points, cursor, closes: false } },
+                Some(DraftShape::Opening { preview, label }) => rsx! { DraftOpening { camera, preview, label } },
                 None => rsx! {},
             }
             if let Some(cross) = cross {
@@ -161,10 +182,44 @@ fn DraftOutline(camera: Camera, shape: ShapeGeometry) -> Element {
     }
 }
 
+/// O vão tracejado, girado como o segmento, e o rótulo abaixo dele.
+#[component]
+fn DraftOpening(camera: Camera, preview: OpeningPreview, label: Option<String>) -> Element {
+    let ends = camera
+        .world_to_screen(preview.start)
+        .and_then(|start| Ok((start, camera.world_to_screen(preview.end)?)));
+    let Ok((start, end)) = ends else {
+        return rsx! {};
+    };
+    let (dx, dy) = (end.x() - start.x(), end.y() - start.y());
+    let (cx, cy) = (start.x() + dx / 2.0, start.y() + dy / 2.0);
+    let length = dx.hypot(dy);
+    let height = preview.thickness * camera.zoom().get();
+    let turn = format!("rotate({} {cx} {cy})", dy.atan2(dx).to_degrees());
+    rsx! {
+        rect {
+            class: "draft-opening",
+            x: "{cx - length / 2.0}",
+            y: "{cy - height / 2.0}",
+            width: "{length}",
+            height: "{height}",
+            transform: turn,
+        }
+        if let Some(label) = label {
+            text { class: "draft-label", x: "{cx}", y: "{cy + height / 2.0 + LABEL_DROP_PX}", {label} }
+        }
+    }
+}
+
 /// O polígono em traço: linha, segmento até o cursor, volta ao primeiro e
 /// vértices (o primeiro maior).
 #[component]
-fn DraftPolygon(camera: Camera, points: Vec<WorldPoint>, cursor: Option<WorldPoint>) -> Element {
+fn DraftPolygon(
+    camera: Camera,
+    points: Vec<WorldPoint>,
+    cursor: Option<WorldPoint>,
+    closes: bool,
+) -> Element {
     let Ok(svg) = polygon_svg(camera, &points, cursor).inspect_err(|error| {
         tracing::warn!(%error, "polygon draft outside the representable world");
     }) else {
@@ -172,7 +227,7 @@ fn DraftPolygon(camera: Camera, points: Vec<WorldPoint>, cursor: Option<WorldPoi
     };
     rsx! {
         polyline { class: "draft-path", points: svg.path }
-        if let Some((from, to)) = svg.back_to_first {
+        if let Some((from, to)) = svg.back_to_first.filter(|_| closes) {
             DraftSegment { class: "draft-closing", from, to }
         }
         if let Some((from, to)) = svg.to_cursor {
@@ -258,6 +313,20 @@ mod tests {
             2,
             "{html}"
         );
+    }
+
+    #[test]
+    fn wall_preview_has_no_closing_line() {
+        let draft = DraftView {
+            shape: Some(DraftShape::Wall {
+                points: vec![point(1.0, 1.0), point(3.0, 1.0)],
+                cursor: Some(point(3.0, 3.0)),
+            }),
+            snap_cross: None,
+        };
+        let html = render(draft);
+        assert!(html.contains("draft-to-cursor"), "{html}");
+        assert!(!html.contains("draft-closing"), "{html}");
     }
 
     #[test]

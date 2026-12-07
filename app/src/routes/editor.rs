@@ -6,6 +6,7 @@
 //! medidor de fps.
 
 mod autosave;
+mod layer_events;
 mod open_map;
 mod save_notice;
 mod stress;
@@ -16,34 +17,30 @@ mod view_state;
 mod viewport_pane;
 
 use std::rc::Rc;
-use std::sync::Arc;
 
-use daidalos_core::commands::{CommandError, EditCommand};
-use daidalos_core::document::{Layer, LayerName, MapDocument};
+use daidalos_core::document::{MapDocument, OpeningKind};
 use dioxus::prelude::*;
 
 use self::autosave::{LeavePrompt, MapSaving, use_leave_guard, use_map_saving, use_opened_map};
-use self::save_notice::SaveNotice;
+use self::layer_events::{active_opacity_percent, layer_rows, use_layer_events};
+use self::save_notice::{SaveNotice, vertex_refusal_text};
 use self::stress::{StressState, use_scene_mode};
-use self::style_dock::{selected_shapes, style_bar, use_selection_style};
+use self::style_dock::{NextStyle, Selected, style_bar, use_selection_style};
 use self::view_state::{MapLook, ViewState};
 use self::viewport_pane::{
-    DrawingState, SelectionState, ViewportPane, apply_selection_key, use_cancel_gestures_on_change,
-    use_shape_commit,
+    DrawingState, SelectionState, ViewportPane, use_cancel_gestures_on_change, use_drawn_commit,
 };
 use crate::editor::frame::{
-    LayerRow, LayersPanelEvent, ShapeStyle, SidePanels, StatusBar, TitleBar, TitleBarAccount,
-    TitleBarHistory, TitleCrumb, ToolBar, next_layer_name,
+    ShapeStyle, SidePanels, StatusBar, TitleBar, TitleBarAccount, TitleBarHistory, TitleCrumb,
+    ToolBar, WallStyle,
 };
 use crate::editor::history_keys::{HistoryAction, history_action};
-use crate::editor::map_editing::{LayerBlock, MapEditing};
+use crate::editor::map_editing::{LayerBlock, LayerKind, MapEditing};
 use crate::editor::navigation_keys::navigation_action;
 use crate::editor::pan_gesture::is_pan_key;
-use crate::editor::polygon_drawing::PolygonStep;
 use crate::editor::selection_gesture::selection_key;
 use crate::editor::tool::EditorTool;
 use crate::i18n::{MessageArg, Translator, use_translator};
-use crate::services::IdSource;
 use crate::state::{SaveStatus, SessionDriver, SessionPhase};
 
 pub use self::autosave::MapSaveLink;
@@ -99,109 +96,32 @@ fn use_title_bar_history(editing: Signal<Option<MapEditing>>) -> Option<TitleBar
 fn blocked_hint(translator: &Translator, block: &LayerBlock) -> String {
     let (key, name) = match block {
         LayerBlock::NoLayer => return translator.tr("editor-layer-blocked-none"),
+        LayerBlock::WrongKind {
+            name,
+            needs: LayerKind::Walls,
+        } => ("editor-layer-blocked-walls-only", name),
+        LayerBlock::WrongKind { name, .. } => ("editor-layer-blocked-floor-only", name),
         LayerBlock::Locked { name } => ("editor-layer-blocked-locked", name),
         LayerBlock::Hidden { name } => ("editor-layer-blocked-hidden", name),
     };
     translator.tr_with(key, &[("name", MessageArg::from(name.as_str()))])
 }
 
-/// As linhas do painel Camadas: de cima para baixo (o inverso do documento).
-fn layer_rows(document: &MapDocument) -> Vec<LayerRow> {
-    document
-        .layers()
-        .iter()
-        .rev()
-        .map(|layer| LayerRow {
-            id: layer.id(),
-            name: layer.name().clone(),
-            visible: layer.visible(),
-            locked: layer.locked(),
+/// As ferramentas de camada que a barra desabilita: todas com o salvamento
+/// parado; senão, as que a camada ativa recusa (travada, oculta, ausente ou de
+/// outro tipo). Sem mapa em edição, nenhuma.
+fn unavailable_tools(editing: Signal<Option<MapEditing>>, stopped: bool) -> Vec<EditorTool> {
+    let guard = editing.read();
+    EditorTool::ALL
+        .into_iter()
+        .filter(|tool| LayerKind::needed_by(*tool).is_some())
+        .filter(|tool| {
+            stopped
+                || guard
+                    .as_ref()
+                    .is_some_and(|state| state.active_layer_block_for(*tool).is_some())
         })
         .collect()
-}
-
-/// A opacidade da camada ativa em 0–100; sem ativa, `None`.
-fn active_opacity_percent(state: &MapEditing) -> Option<u8> {
-    let layer = state.document().layer(state.active_layer()?)?;
-    let percent = (layer.opacity().get() * 100.0).round();
-    (0..=100_u8).find(|candidate| (f32::from(*candidate) - percent).abs() < 0.5)
-}
-
-/// O comando de cada evento do painel que é um comando só.
-fn layer_command(event: LayersPanelEvent) -> Option<EditCommand> {
-    Some(match event {
-        LayersPanelEvent::Activate(_) | LayersPanelEvent::Create => return None,
-        LayersPanelEvent::Delete(id) => EditCommand::RemoveLayer { id },
-        LayersPanelEvent::Rename(id, name) => EditCommand::RenameLayer { id, name },
-        LayersPanelEvent::Move { id, to_index } => EditCommand::MoveLayer { id, to_index },
-        LayersPanelEvent::SetVisible(id, visible) => EditCommand::SetLayerVisible { id, visible },
-        LayersPanelEvent::SetLocked(id, locked) => EditCommand::SetLayerLocked { id, locked },
-        LayersPanelEvent::SetOpacity(id, opacity) => EditCommand::SetLayerOpacity { id, opacity },
-    })
-}
-
-/// Cria "Camada <n>" acima da ativa (no topo, sem ativa) e a torna ativa.
-fn create_layer(
-    state: &mut MapEditing,
-    ids: &dyn IdSource,
-    base: &str,
-) -> Result<(), CommandError> {
-    let layers = state.document().layers();
-    let taken: Vec<&str> = layers.iter().map(|layer| layer.name().as_str()).collect();
-    let text = next_layer_name(base, &taken);
-    let Ok(name) = LayerName::new(&text) else {
-        tracing::warn!(name = %text, "new layer name out of 1..=80 chars");
-        return Ok(());
-    };
-    let index = state
-        .active_layer()
-        .and_then(|active| layers.iter().position(|layer| layer.id() == active))
-        .map_or(layers.len(), |below| below + 1);
-    let id = ids.layer_id();
-    state.execute(EditCommand::AddLayer {
-        layer: Layer::floor(id, name),
-        index,
-    })?;
-    state.set_active_layer(id);
-    Ok(())
-}
-
-/// Aplica o evento do painel Camadas ao mapa em edição; a recusa do core fica
-/// no log (o documento não muda).
-fn apply_layer_event(
-    mut editing: Signal<Option<MapEditing>>,
-    ids: Option<&dyn IdSource>,
-    base: &str,
-    event: LayersPanelEvent,
-) {
-    let mut guard = editing.write();
-    let Some(state) = guard.as_mut() else { return };
-    let outcome = match (event, ids) {
-        (LayersPanelEvent::Activate(id), _) => {
-            state.set_active_layer(id);
-            Ok(())
-        }
-        (LayersPanelEvent::Create, Some(ids)) => create_layer(state, ids, base),
-        (event, _) => layer_command(event).map_or(Ok(()), |command| state.execute(command)),
-    };
-    if let Err(error) = outcome {
-        tracing::warn!(%error, "layer change refused");
-    }
-}
-
-/// O tratador do painel Camadas; sem mapa em edição, nenhum. Sem a
-/// `IdSource` no contexto, criar não faz nada (e fica no log).
-fn use_layer_events(editing: Signal<Option<MapEditing>>) -> Option<EventHandler<LayersPanelEvent>> {
-    let translator = use_translator();
-    let ids = try_use_context::<Arc<dyn IdSource>>();
-    let on_event = use_callback(move |event: LayersPanelEvent| {
-        if ids.is_none() && event == LayersPanelEvent::Create {
-            tracing::warn!("no IdSource in the context: the layer was not created");
-        }
-        let base = translator.tr("editor-layers-new-base");
-        apply_layer_event(editing, ids.as_deref(), &base, event);
-    });
-    editing.read().is_some().then_some(on_event)
 }
 
 /// O texto do rodapé: a edição parada pelo salvamento; o motivo da camada
@@ -211,7 +131,7 @@ fn status_hint(
     translator: &Translator,
     stopped: bool,
     block: Option<&LayerBlock>,
-    has_selection: bool,
+    selection_hint: Option<&str>,
 ) -> Option<String> {
     if stopped {
         return Some(translator.tr("editor-save-stopped-hint"));
@@ -219,7 +139,7 @@ fn status_hint(
     if let Some(block) = block {
         return Some(blocked_hint(translator, block));
     }
-    has_selection.then(|| translator.tr("editor-selection-hint"))
+    selection_hint.map(|key| translator.tr(key))
 }
 
 /// A moldura do editor. Com `document`, o viewport desenha o fundo, as
@@ -227,18 +147,22 @@ fn status_hint(
 /// vira um [`MapEditing`] (refeito quando o `document` recebido muda), que
 /// Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z e os botões da barra de título desfazem e
 /// refazem. O painel Camadas cria, apaga, renomeia, reordena, oculta, trava e
-/// ajusta a opacidade por comando (id novo pela [`IdSource`] do contexto) e
+/// ajusta a opacidade por comando (id novo pela `IdSource` do contexto) e
 /// troca a camada ativa. Retângulo e Elipse traçam por arraste (Shift =
 /// quadrado/círculo), o Polígono clique a clique (fecha no primeiro ponto, no
 /// duplo clique ou no Enter; Backspace tira o último ponto; Esc desiste), com
 /// o snap do rodapé invertido pelo Alt e a prévia no viewport; a forma entra
 /// na camada ativa por comando, com o estilo da barra de estilo (no topo
 /// do viewport enquanto uma forma está escolhida) e id
-/// da [`IdSource`]. Camada ativa travada, oculta ou ausente desabilita as
+/// da `IdSource`. A Parede traça ponto a ponto numa camada de Paredes (duplo
+/// clique ou Enter termina, o primeiro ponto fecha), com o estilo da barra
+/// "Próxima parede". A Porta/Janela põe o vão arrastando sobre a parede.
+/// Camada ativa travada, oculta ou ausente desabilita as
 /// formas e troca a dica do rodapé pelo motivo. A Selecionar pega formas da
 /// camada ativa (clique, Shift soma/tira, caixa), move, redimensiona pelas 8
 /// alças, Del apaga e Esc limpa, cada gesto um passo de undo, e a barra de
-/// estilo da seleção repinta as selecionadas. Com `save` (a rota), o mapa se salva
+/// estilo da seleção repinta as selecionadas. Numa camada de Paredes ela pega
+/// paredes e aberturas, move as paredes e troca o estilo delas. Com `save` (a rota), o mapa se salva
 /// sozinho 2 s depois da última mudança: o estado na barra de título, o aviso
 /// no topo do viewport nas falhas, a edição travada no conflito e a saída pelo
 /// caminho ou pelo Sair segurada pelo "Sair sem salvar?" quando não salvou.
@@ -298,39 +222,51 @@ fn EditorFrame(
     })();
     let look = MapLook::of(map.as_deref());
     let content = map.as_deref().and_then(MapDocument::content_bounds);
+    let mut active = use_signal(EditorTool::default);
     let block = editing
         .read()
         .as_ref()
-        .and_then(MapEditing::active_layer_block);
+        .and_then(|state| state.active_layer_block_for(active()));
     let save = saving.as_ref().map(MapSaving::status);
     let stopped = matches!(save, Some(SaveStatus::Stopped(_)));
     let editable = block.is_none() && !stopped;
+    let unavailable = unavailable_tools(editing, stopped);
     let history = use_title_bar_history(editing).filter(|_| !stopped);
     let on_layer_event = use_layer_events(editing).filter(|_| !stopped);
     let layers = map.as_deref().map_or_else(Vec::new, layer_rows);
     let (active_layer, layer_opacity) = editing.read().as_ref().map_or((None, None), |state| {
         (state.active_layer(), active_opacity_percent(state))
     });
-    let mut active = use_signal(EditorTool::default);
     let mut tip_shown = use_signal(|| false);
     let mut snap_on = use_signal(|| true);
     let next_shape = use_signal(ShapeStyle::default);
+    let next_wall = use_signal(WallStyle::default);
+    let next_opening = use_signal(|| OpeningKind::Door);
     let drawing = DrawingState::use_new();
     let selecting = SelectionState::use_new();
-    use_cancel_gestures_on_change((drawing, selecting), active, editing);
+    use_cancel_gestures_on_change(drawing, selecting, active, editing);
     let selects = map.is_some() && editable && active() == EditorTool::Select;
     let selected = editing
         .read()
         .as_ref()
-        .and_then(selected_shapes)
+        .and_then(Selected::of)
         .filter(|_| !stopped);
-    let hint = status_hint(&translator, stopped, block.as_ref(), selected.is_some());
+    let selection_hint = selected.as_ref().map(Selected::hint_key);
+    let hint = status_hint(&translator, stopped, block.as_ref(), selection_hint).or_else(|| {
+        let opens = active() == EditorTool::OpeningTool;
+        opens.then(|| drawing.opening_hint(&translator, next_opening()))
+    });
+    let refusal = selecting
+        .refusal(editing)
+        .filter(|_| selects)
+        .map(|refusal| vertex_refusal_text(&translator, refusal));
+    let warn = refusal.is_some();
+    let hint = refusal.or(hint);
     let on_selection_style = use_selection_style(editing);
-    let commit_shape = use_shape_commit(editing, next_shape);
-    let on_shape = (map.is_some() && editable).then_some(commit_shape);
-    let draws = on_shape.is_some() && active().is_shape();
-    let next_style = draws.then_some(next_shape);
-    let style_bar = style_bar(&translator, selected, on_selection_style, next_style);
+    let commit = use_drawn_commit(editing, next_shape, next_wall, next_opening);
+    let on_drawn = (map.is_some() && editable).then_some(commit);
+    let next = on_drawn.and_then(|_| NextStyle::of(active(), next_shape, next_wall, next_opening));
+    let style_bar = style_bar(&translator, selected, on_selection_style, next);
     let mode = use_scene_mode();
     let view = ViewState::use_new(mode);
     let stress = StressState::use_new(mode);
@@ -370,17 +306,17 @@ fn EditorFrame(
                     return;
                 }
                 if let Some(key) = selection_key(&event.key())
-                    && apply_selection_key(editing, key, editable)
+                    && selecting.key(editing, key, editable)
                 {
                     // Backspace não pode voltar a página.
                     event.prevent_default();
                     return;
                 }
-                if let Some(step) = drawing.key(&event.key()) {
+                if let Some(used) = drawing.key(&event.key()) {
                     // Enter não pode apertar o botão em foco; Backspace não volta.
                     event.prevent_default();
-                    if let PolygonStep::Close(shape) = step {
-                        commit_shape.call(shape);
+                    if let Some(drawn) = used.drawn {
+                        commit.call(drawn);
                     }
                     return;
                 }
@@ -408,7 +344,7 @@ fn EditorFrame(
             ToolBar {
                 active: active(),
                 show_tip: tip_shown(),
-                shapes_disabled: !editable,
+                unavailable,
                 on_select: move |tool| {
                     active.set(tool);
                     tip_shown.set(false);
@@ -425,7 +361,7 @@ fn EditorFrame(
                 tool: active(),
                 drawing,
                 snap_on: snap_on(),
-                on_shape,
+                on_drawn,
                 editing,
                 selecting,
                 selects,
@@ -445,6 +381,7 @@ fn EditorFrame(
                 on_navigate: move |action| view.navigate(action, content),
                 on_toggle_snap: move |()| snap_on.toggle(),
                 hint,
+                warn,
             }
             LeavePrompt { guard: leave, map_name }
         }

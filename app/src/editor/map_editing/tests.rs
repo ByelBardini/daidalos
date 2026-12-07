@@ -43,11 +43,25 @@ fn add_layer(editing: &mut MapEditing, ids: &SequentialIdSource, name: &str) -> 
 
 /// Três camadas, de baixo para cima: Chão, Meio, Topo; a ativa é Meio.
 fn three_layers_middle_active(ids: &SequentialIdSource) -> (MapEditing, LayerId) {
-    let mut editing = crypt();
+    let mut editing = floor_only();
     let middle = add_layer(&mut editing, ids, "Meio");
     add_layer(&mut editing, ids, "Topo");
     editing.set_active_layer(middle);
     (editing, middle)
+}
+
+/// O mapa de uma camada só (o Chão), como era antes das Paredes.
+fn floor_only() -> MapEditing {
+    let mut editing = crypt();
+    let remove = EditCommand::RemoveLayer {
+        id: LayerId::SECOND,
+    };
+    editing.execute(remove).unwrap();
+    MapEditing::new(editing.document().clone())
+}
+
+fn walls_layer(ids: &SequentialIdSource, name: &str) -> Layer {
+    Layer::walls_layer(ids.layer_id(), LayerName::new(name).unwrap())
 }
 
 fn chao() -> LayerName {
@@ -137,7 +151,7 @@ fn removing_the_active_bottom_layer_activates_the_one_above() {
 #[test]
 fn removing_the_only_layer_leaves_no_active_layer_and_blocks_drawing() {
     let ids = SequentialIdSource::default();
-    let mut editing = crypt();
+    let mut editing = floor_only();
     let shape = add_square(&mut editing, &ids);
     editing.select(vec![shape]);
     let remove = EditCommand::RemoveLayer { id: LayerId::FIRST };
@@ -161,7 +175,7 @@ fn undoing_a_layer_removal_brings_it_back_without_changing_the_active_layer() {
 
 #[test]
 fn undoing_the_removal_of_the_only_layer_activates_it_again() {
-    let mut editing = crypt();
+    let mut editing = floor_only();
     let remove = EditCommand::RemoveLayer { id: LayerId::FIRST };
     editing.execute(remove).unwrap();
     assert!(editing.undo().unwrap());
@@ -282,4 +296,142 @@ fn undoing_a_shape_drops_it_from_the_selection() {
     editing.select(vec![shape]);
     editing.undo().unwrap();
     assert_eq!(editing.selection(), Vec::<ShapeId>::new());
+}
+
+#[test]
+fn new_document_activates_the_floor_even_with_the_walls_layer_on_top() {
+    let editing = crypt();
+    assert_eq!(editing.document().layers().len(), 2);
+    assert_eq!(editing.active_layer(), Some(LayerId::FIRST));
+}
+
+#[test]
+fn new_document_activates_the_topmost_floor_among_the_floors() {
+    let ids = SequentialIdSource::default();
+    let mut built = crypt();
+    let top_floor = add_layer(&mut built, &ids, "Topo");
+    let walls = walls_layer(&ids, "Muros");
+    let index = built.document().layers().len();
+    built
+        .execute(EditCommand::AddLayer {
+            layer: walls,
+            index,
+        })
+        .unwrap();
+    let reopened = MapEditing::new(built.document().clone());
+    assert_eq!(reopened.active_layer(), Some(top_floor));
+}
+
+#[test]
+fn new_document_without_a_floor_activates_the_top_layer() {
+    let ids = SequentialIdSource::default();
+    let mut editing = floor_only();
+    let walls = walls_layer(&ids, "Muros");
+    let walls_id = walls.id();
+    editing
+        .execute(EditCommand::AddLayer {
+            layer: walls,
+            index: 1,
+        })
+        .unwrap();
+    editing
+        .execute(EditCommand::RemoveLayer { id: LayerId::FIRST })
+        .unwrap();
+    let reopened = MapEditing::new(editing.document().clone());
+    assert_eq!(reopened.active_layer(), Some(walls_id));
+}
+
+#[test]
+fn walls_tools_pass_on_a_walls_layer_and_shapes_are_the_wrong_kind() {
+    let mut editing = crypt();
+    editing.set_active_layer(LayerId::SECOND);
+    for tool in [EditorTool::Wall, EditorTool::OpeningTool] {
+        assert_eq!(editing.active_layer_block_for(tool), None, "{tool:?}");
+    }
+    let expected = LayerBlock::WrongKind {
+        name: LayerName::new("Paredes").unwrap(),
+        needs: LayerKind::Floor,
+    };
+    for tool in [
+        EditorTool::Rectangle,
+        EditorTool::Ellipse,
+        EditorTool::Polygon,
+    ] {
+        assert_eq!(
+            editing.active_layer_block_for(tool),
+            Some(expected.clone()),
+            "{tool:?}"
+        );
+    }
+    assert_eq!(editing.active_layer_block_for(EditorTool::Select), None);
+}
+
+#[test]
+fn shape_tools_pass_on_a_floor_layer_and_walls_tools_are_the_wrong_kind() {
+    let editing = crypt();
+    for tool in [
+        EditorTool::Rectangle,
+        EditorTool::Ellipse,
+        EditorTool::Polygon,
+    ] {
+        assert_eq!(editing.active_layer_block_for(tool), None, "{tool:?}");
+    }
+    let expected = LayerBlock::WrongKind {
+        name: chao(),
+        needs: LayerKind::Walls,
+    };
+    for tool in [EditorTool::Wall, EditorTool::OpeningTool] {
+        assert_eq!(
+            editing.active_layer_block_for(tool),
+            Some(expected.clone()),
+            "{tool:?}"
+        );
+    }
+}
+
+#[test]
+fn locked_or_hidden_walls_layer_wins_over_the_wrong_kind() {
+    let mut editing = crypt();
+    editing.set_active_layer(LayerId::SECOND);
+    let lock = EditCommand::SetLayerLocked {
+        id: LayerId::SECOND,
+        locked: true,
+    };
+    editing.execute(lock).unwrap();
+    let name = LayerName::new("Paredes").unwrap();
+    let locked = Some(LayerBlock::Locked { name: name.clone() });
+    assert_eq!(
+        editing.active_layer_block_for(EditorTool::Rectangle),
+        locked
+    );
+    assert_eq!(editing.active_layer_block_for(EditorTool::Wall), locked);
+    let unlock = EditCommand::SetLayerLocked {
+        id: LayerId::SECOND,
+        locked: false,
+    };
+    editing.execute(unlock).unwrap();
+    let hide = EditCommand::SetLayerVisible {
+        id: LayerId::SECOND,
+        visible: false,
+    };
+    editing.execute(hide).unwrap();
+    let hidden = Some(LayerBlock::Hidden { name });
+    assert_eq!(
+        editing.active_layer_block_for(EditorTool::Rectangle),
+        hidden
+    );
+}
+
+#[test]
+fn without_a_layer_every_tool_is_blocked_by_no_layer() {
+    let mut editing = floor_only();
+    editing
+        .execute(EditCommand::RemoveLayer { id: LayerId::FIRST })
+        .unwrap();
+    for tool in [EditorTool::Wall, EditorTool::Rectangle] {
+        assert_eq!(
+            editing.active_layer_block_for(tool),
+            Some(LayerBlock::NoLayer)
+        );
+    }
 }

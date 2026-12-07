@@ -58,18 +58,30 @@ editor-tool-ellipse = Elipse
 editor-tool-ellipse-hint = Arraste para traçar a elipse · Shift faz um círculo · Alt inverte o snap
 editor-tool-polygon = Polígono
 editor-tool-polygon-hint = Clique ponto a ponto · clique no primeiro ponto, dê duplo clique ou Enter para fechar · Backspace tira o último ponto · Esc desiste
+editor-tool-wall = Parede
+editor-tool-wall-hint = Clique para pôr pontos · duplo clique ou Enter termina · clique no primeiro ponto fecha · Backspace tira o último ponto · Esc desiste
+editor-tool-opening = Porta/Janela
+editor-tool-opening-hint = Passe o mouse sobre uma parede para encaixar · clique para colocar · arraste para escolher a largura
 
 ## Camada ativa que recusa desenho e seleção (dica do rodapé)
 
 editor-layer-blocked-none = Crie uma camada para desenhar.
 editor-layer-blocked-locked = A camada “{ $name }” está travada: destrave para desenhar ou selecionar.
 editor-layer-blocked-hidden = A camada “{ $name }” está oculta: mostre para desenhar ou selecionar.
+editor-layer-blocked-walls-only = Paredes só vão numa camada de paredes. Escolha a camada Paredes ou crie uma com o +.
+editor-layer-blocked-floor-only = Formas só vão numa camada de chão. Escolha uma camada de chão ou crie uma com o +.
 
 ## Painel Camadas
 
 editor-panel-layers = Camadas
 editor-layers-new = Nova camada
 editor-layers-new-base = Camada
+editor-layers-new-base-walls = Paredes
+editor-layers-new-menu = Tipo da nova camada
+editor-layers-new-floor = Camada de chão
+editor-layers-new-walls = Camada de paredes
+editor-layers-kind-floor = Chão
+editor-layers-kind-walls = Paredes
 editor-layers-delete = Apagar a camada “{ $name }”
 editor-layers-delete-none = Apagar a camada
 editor-layers-list = Camadas, de cima para baixo
@@ -101,6 +113,34 @@ editor-stroke-medium = Média
 editor-stroke-thick = Grossa
 editor-stroke-heavy = Muito grossa
 
+## Barra da parede (próxima parede)
+
+editor-wall-bar = Estilo da parede
+editor-wall-next = Próxima parede
+editor-wall-thickness = Espessura
+editor-wall-thickness-group = Espessura da parede
+editor-wall-color-label = Cor
+editor-wall-color = Cor da parede: { $hex }
+editor-wall-texture = Textura da parede: { $name }
+editor-wall-picker = Cor da parede
+
+## Barra e prévia da porta e da janela
+
+editor-opening-bar = Abertura
+editor-opening-next = Próxima abertura
+editor-opening-kind = Tipo da abertura
+editor-opening-door = Porta
+editor-opening-window = Janela
+editor-opening-width = { $cells ->
+    [1] 1 célula
+   *[other] { $cells } células
+}
+editor-opening-hint-none-door = Passe o mouse sobre uma parede para encaixar a porta.
+editor-opening-hint-none-window = Passe o mouse sobre uma parede para encaixar a janela.
+editor-opening-hint-door = Clique para colocar a porta · clique e arraste para escolher a largura
+editor-opening-hint-window = Clique para colocar a janela · clique e arraste para escolher a largura
+editor-opening-hint-dragging = Solte para colocar · de 0,5 a 4 células, de meia em meia · Esc desiste
+
 ## Seletor de cor
 
 editor-color-square = Saturação e brilho
@@ -123,6 +163,34 @@ editor-selection-count = { $count ->
    *[other] { $count } formas selecionadas
 }
 editor-selection-hint = Arraste uma alça para redimensionar · Shift soma à seleção · Del apaga
+
+editor-wall-selection-count = { $count ->
+    [one] 1 parede selecionada
+   *[other] { $count } paredes selecionadas
+}
+editor-wall-selection-hint = Arraste um ponto para mover · duplo clique no segmento divide · Del apaga o ponto ou a parede
+editor-opening-selection-count = { $count ->
+    [one] 1 abertura selecionada
+   *[other] { $count } aberturas selecionadas
+}
+editor-opening-selection-hint = Arraste uma ponta para mudar a largura · arraste o meio para deslizar · Del apaga
+editor-vertex-does-not-fit = Esse ponto não vai até lá: { $kind ->
+    [window] a janela
+   *[door] a porta
+} precisa de { $needed } { $needed ->
+    [1] célula
+   *[other] células
+} no segmento e ficaria com { $length }.
+editor-vertex-crosses = Não dá para dividir aí: { $kind ->
+    [window] a janela
+   *[door] a porta
+} atravessa esse ponto.
+editor-vertex-holds = Esse ponto não sai: { $kind ->
+    [window] a janela
+   *[door] a porta
+} ficaria sem segmento.
+editor-vertex-too-few = A parede precisa de { $needed } pontos; para apagá-la, use Del na parede.
+editor-vertex-invalid = Esse ponto não vai até lá: a parede ficaria inválida.
 
 ## Viewport e rodapé
 

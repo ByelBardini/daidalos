@@ -171,3 +171,22 @@ fn the_leave_dialog_names_the_map_and_puts_stay_first() {
     assert!(stay < leave, "{html}");
     assert!(html.contains("primary-button--destructive"), "{html}");
 }
+
+#[test]
+fn refused_vertex_drag_quotes_the_door_and_both_lengths() {
+    let translator = Translator::pt_br().expect("pt-BR loads");
+    let refusal = VertexRefusal::DoesNotFit {
+        kind: OpeningKind::Door,
+        needed: 1.0,
+        length: 0.5,
+    };
+    let text = vertex_refusal_text(&translator, refusal);
+    let plain: String = text
+        .chars()
+        .filter(|symbol| !matches!(symbol, '\u{2068}' | '\u{2069}'))
+        .collect();
+    assert_eq!(
+        plain,
+        "Esse ponto não vai até lá: a porta precisa de 1 célula no segmento e ficaria com 0,5."
+    );
+}

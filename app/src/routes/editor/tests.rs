@@ -143,7 +143,12 @@ fn select_tool_viewport_has_no_hand_cursor() {
 mod autosave;
 mod drawing;
 mod layers_panel;
+mod opening_edit;
+mod openings;
 mod selection;
+mod vertices;
+mod wall_selection;
+mod walls;
 
 mod map_editing {
     use std::rc::Rc;
@@ -346,7 +351,8 @@ mod map_editing {
 
     #[test]
     fn map_without_layers_asks_for_one() {
-        let mut dom = frame_after(vec![EditCommand::RemoveLayer { id: LayerId::FIRST }]);
+        let remove = |id| EditCommand::RemoveLayer { id };
+        let mut dom = frame_after(vec![remove(LayerId::FIRST), remove(LayerId::SECOND)]);
         dom.rebuild_in_place();
         let html = dioxus_ssr::render(&dom);
         assert!(html.contains("Crie uma camada para desenhar."), "{html}");

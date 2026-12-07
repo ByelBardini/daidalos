@@ -1,6 +1,7 @@
 //! As camadas do documento no viewport: um `g.map-layer` por camada visível,
 //! de baixo para cima, só com as formas cuja caixa toca a vista (o mesmo
-//! culling do grid). Toda posição de tela sai da [`Camera`].
+//! culling do grid). Só as camadas de Chão: as de Paredes têm o desenho delas.
+//! Toda posição de tela sai da [`Camera`].
 
 use std::fmt::Write as _;
 use std::rc::Rc;
@@ -12,7 +13,9 @@ use dioxus::prelude::*;
 
 use super::narrow_to_f32;
 use super::texture_defs::{PatternSvg, TextureDataCache, TextureDefs};
+use super::wall_layer::{WallGroup, WallLayerSvg, wall_layers};
 use crate::editor::camera::{Camera, CameraError, ViewportSize};
+use crate::editor::map_editing::LayerKind;
 use crate::services::TextureStore;
 
 /// Espessura mínima do contorno na tela: abaixo disso ele some.
@@ -122,20 +125,41 @@ pub fn layer_shapes(
     map_layers(camera, size, document, &mut defs)
 }
 
-/// As camadas com as texturas desenhadas: os padrões usados (sem repetir) e
-/// as formas que pintam por `url(#padrão)`.
+/// Uma camada já na tela, de um tipo ou de outro.
+#[derive(Debug, Clone, PartialEq)]
+enum DrawnLayer {
+    Floor(LayerSvg),
+    Walls(WallLayerSvg),
+}
+
+/// As camadas na ordem do documento com as texturas desenhadas: os padrões
+/// usados (sem repetir, de Chão e de Paredes) e quem pinta por `url(#padrão)`.
 ///
 /// # Errors
 ///
 /// [`CameraError::World`] como em [`layer_shapes`].
-pub(super) fn textured_layers(
+fn textured_layers(
     camera: Camera,
     size: ViewportSize,
     document: &MapDocument,
     mut defs: TextureDefs<'_>,
-) -> Result<(Vec<LayerSvg>, Vec<PatternSvg>), CameraError> {
-    let layers = map_layers(camera, size, document, &mut defs)?;
+) -> Result<(Vec<DrawnLayer>, Vec<PatternSvg>), CameraError> {
+    let floors = map_layers(camera, size, document, &mut defs)?;
+    let view = visible_world(camera, size)?;
+    let walls = wall_layers(camera, view, document, &mut defs)?;
+    let mut layers: Vec<DrawnLayer> = floors.into_iter().map(DrawnLayer::Floor).collect();
+    let drawn = walls.into_iter().filter(|layer| !layer.walls.is_empty());
+    layers.extend(drawn.map(DrawnLayer::Walls));
+    layers.sort_by_key(|layer| position_in(document, layer));
     Ok((layers, defs.into_patterns()))
+}
+
+fn position_in(document: &MapDocument, drawn: &DrawnLayer) -> Option<usize> {
+    let id = match drawn {
+        DrawnLayer::Floor(layer) => layer.id,
+        DrawnLayer::Walls(layer) => layer.id,
+    };
+    document.layers().iter().position(|layer| layer.id() == id)
 }
 
 fn map_layers(
@@ -146,7 +170,11 @@ fn map_layers(
 ) -> Result<Vec<LayerSvg>, CameraError> {
     let view = visible_world(camera, size)?;
     let mut layers = Vec::new();
-    for layer in document.layers().iter().filter(|layer| layer.visible()) {
+    let floors = document
+        .layers()
+        .iter()
+        .filter(|layer| layer.visible() && LayerKind::of(layer) == LayerKind::Floor);
+    for layer in floors {
         let mut shapes = Vec::new();
         for fill in layer.shapes() {
             if touches_view(fill, view)? {
@@ -165,7 +193,7 @@ fn map_layers(
 
 /// A caixa do mundo coberta pelas células visíveis (a borda da última célula
 /// incluída).
-fn visible_world(camera: Camera, size: ViewportSize) -> Result<WorldRect, CameraError> {
+pub(super) fn visible_world(camera: Camera, size: ViewportSize) -> Result<WorldRect, CameraError> {
     let cells = camera.visible_cells(size)?;
     let edge = |index: i32| narrow_to_f32(f64::from(index));
     let (first, last) = (cells.first(), cells.last());
@@ -282,13 +310,20 @@ pub(super) fn MapLayers(camera: Camera, size: ViewportSize, document: Rc<MapDocu
             }
         }
         for layer in layers {
-            g {
-                key: "{layer.id}",
-                class: "map-layer",
-                opacity: "{layer.opacity}",
-                for shape in layer.shapes {
-                    MapShape { key: "{shape.id}", shape }
-                }
+            match layer {
+                DrawnLayer::Floor(layer) => rsx! {
+                    g {
+                        key: "{layer.id}",
+                        class: "map-layer",
+                        opacity: "{layer.opacity}",
+                        for shape in layer.shapes {
+                            MapShape { key: "{shape.id}", shape }
+                        }
+                    }
+                },
+                DrawnLayer::Walls(layer) => rsx! {
+                    WallGroup { key: "{layer.id}", layer }
+                },
             }
         }
     }

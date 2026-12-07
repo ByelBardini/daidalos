@@ -3,32 +3,14 @@
 //! revisão que o autosave vigia; as telas só chamam.
 
 use daidalos_core::commands::{CommandError, EditCommand, History};
-use daidalos_core::document::{AreaFill, Layer, LayerId, LayerName, MapDocument, ShapeId};
+use daidalos_core::document::{AreaFill, Layer, LayerId, MapDocument, ShapeId, Wall};
 
-/// Por que as formas estão desabilitadas na camada ativa.
-///
-/// # Examples
-///
-/// ```
-/// use daidalos_app::editor::map_editing::LayerBlock;
-///
-/// assert_ne!(Some(LayerBlock::NoLayer), None);
-/// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LayerBlock {
-    /// O mapa não tem camada.
-    NoLayer,
-    /// A camada ativa está travada.
-    Locked {
-        /// O nome da camada.
-        name: LayerName,
-    },
-    /// A camada ativa está oculta.
-    Hidden {
-        /// O nome da camada.
-        name: LayerName,
-    },
-}
+use crate::editor::tool::EditorTool;
+use crate::editor::wall_selection::WallSelection;
+
+mod layer_block;
+
+pub use layer_block::{LayerBlock, LayerKind};
 
 /// O documento aberto no editor com o histórico, a camada ativa, a seleção
 /// (só formas da camada ativa) e a revisão (sobe a cada mudança do documento).
@@ -50,11 +32,13 @@ pub struct MapEditing {
     history: History,
     active_layer: Option<LayerId>,
     selection: Vec<ShapeId>,
+    wall_selection: WallSelection,
     revision: u64,
 }
 
 impl MapEditing {
-    /// Abre o documento com a camada de cima ativa (sem camada, nenhuma),
+    /// Abre o documento com a camada de Chão de cima ativa (sem Chão, a de cima
+    /// de todas; sem camada, nenhuma),
     /// seleção vazia, revisão 0 e histórico de [`daidalos_core::commands::HISTORY_LIMIT`] passos.
     ///
     /// # Examples
@@ -69,12 +53,13 @@ impl MapEditing {
     /// ```
     #[must_use]
     pub fn new(document: MapDocument) -> Self {
-        let active_layer = fallback_layer(&document, None);
+        let active_layer = initial_layer(&document);
         Self {
             document,
             history: History::default(),
             active_layer,
             selection: Vec::new(),
+            wall_selection: WallSelection::default(),
             revision: 0,
         }
     }
@@ -264,7 +249,7 @@ impl MapEditing {
             return;
         }
         self.active_layer = Some(id);
-        self.selection.clear();
+        self.clear_selection();
     }
 
     /// Troca a seleção pelos ids que são formas da camada ativa (os outros
@@ -307,6 +292,79 @@ impl MapEditing {
     /// ```
     pub fn clear_selection(&mut self) {
         self.selection.clear();
+        self.wall_selection = WallSelection::default();
+    }
+
+    /// As paredes e aberturas selecionadas, todas da camada ativa.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::editor::map_editing::MapEditing;
+    /// use daidalos_core::document::{DocumentName, MapDocument};
+    ///
+    /// let editing = MapEditing::new(MapDocument::new(DocumentName::new("Cripta")?));
+    /// assert!(editing.wall_selection().is_empty());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn wall_selection(&self) -> &WallSelection {
+        &self.wall_selection
+    }
+
+    /// Troca a seleção de paredes pelo que existe na camada ativa.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::editor::map_editing::MapEditing;
+    /// use daidalos_app::editor::wall_selection::WallSelection;
+    /// use daidalos_core::document::{DocumentName, MapDocument, WallId};
+    /// use uuid::Uuid;
+    ///
+    /// let mut editing = MapEditing::new(MapDocument::new(DocumentName::new("Cripta")?));
+    /// let walls = vec![WallId::from_uuid(Uuid::nil())];
+    /// editing.select_walls(WallSelection { walls, openings: Vec::new() });
+    /// assert!(editing.wall_selection().is_empty());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn select_walls(&mut self, selection: WallSelection) {
+        self.wall_selection = selection;
+        self.keep_selection_in_active_layer();
+    }
+
+    /// Há forma, parede ou abertura selecionada.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::editor::map_editing::MapEditing;
+    /// use daidalos_core::document::{DocumentName, MapDocument};
+    ///
+    /// let editing = MapEditing::new(MapDocument::new(DocumentName::new("Cripta")?));
+    /// assert!(!editing.has_selection());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn has_selection(&self) -> bool {
+        !self.selection.is_empty() || !self.wall_selection.is_empty()
+    }
+
+    /// As paredes da camada ativa (vazio no Chão ou sem camada).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::editor::map_editing::MapEditing;
+    /// use daidalos_core::document::{DocumentName, MapDocument};
+    ///
+    /// let editing = MapEditing::new(MapDocument::new(DocumentName::new("Cripta")?));
+    /// assert_eq!(editing.active_walls().len(), 0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn active_walls(&self) -> &[Wall] {
+        self.active_layer_ref().map_or(&[], Layer::walls)
     }
 
     /// Por que não dá para desenhar nem selecionar na camada ativa; `None`
@@ -334,6 +392,38 @@ impl MapEditing {
         (!layer.visible()).then_some(LayerBlock::Hidden { name })
     }
 
+    /// Por que a ferramenta não pode agir na camada ativa; `None` quando pode.
+    /// Sem camada, travada e oculta vencem o tipo errado; Selecionar e Mão só
+    /// sofrem as três primeiras.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::editor::map_editing::{LayerBlock, MapEditing};
+    /// use daidalos_app::editor::tool::EditorTool;
+    /// use daidalos_core::document::{DocumentName, MapDocument};
+    ///
+    /// let editing = MapEditing::new(MapDocument::new(DocumentName::new("Cripta")?));
+    /// assert_eq!(editing.active_layer_block_for(EditorTool::Rectangle), None);
+    /// assert!(matches!(
+    ///     editing.active_layer_block_for(EditorTool::Wall),
+    ///     Some(LayerBlock::WrongKind { .. })
+    /// ));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn active_layer_block_for(&self, tool: EditorTool) -> Option<LayerBlock> {
+        if let Some(block) = self.active_layer_block() {
+            return Some(block);
+        }
+        let needs = LayerKind::needed_by(tool)?;
+        let layer = self.active_layer_ref()?;
+        (LayerKind::of(layer) != needs).then(|| LayerBlock::WrongKind {
+            name: layer.name().clone(),
+            needs,
+        })
+    }
+
     fn step(
         &mut self,
         move_in_history: fn(&mut History, &mut MapDocument) -> Result<bool, CommandError>,
@@ -355,12 +445,13 @@ impl MapEditing {
     }
 
     fn keep_selection_in_active_layer(&mut self) {
-        let Some(layer) = self.active_layer_ref() else {
-            self.selection.clear();
+        let Some(layer) = self.active_layer.and_then(|id| self.document.layer(id)) else {
+            self.clear_selection();
             return;
         };
         let present: Vec<ShapeId> = layer.shapes().iter().map(AreaFill::id).collect();
         self.selection.retain(|id| present.contains(id));
+        self.wall_selection.retain_in(layer.walls());
     }
 
     fn active_layer_ref(&self) -> Option<&Layer> {
@@ -374,6 +465,19 @@ impl MapEditing {
             .iter()
             .position(|layer| layer.id() == id)
     }
+}
+
+/// A camada ativa de um documento recém-aberto: a de Chão mais alta; sem
+/// Chão, a de cima de todas.
+fn initial_layer(document: &MapDocument) -> Option<LayerId> {
+    let top_floor = document
+        .layers()
+        .iter()
+        .rev()
+        .find(|layer| LayerKind::of(layer) == LayerKind::Floor);
+    top_floor
+        .map(Layer::id)
+        .or_else(|| fallback_layer(document, None))
 }
 
 /// A camada que assume quando a ativa some: a de baixo da posição que ela

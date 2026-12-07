@@ -1,14 +1,55 @@
 //! O aviso do salvamento no topo do viewport (falha, sem conexão, grande
-//! demais, conflito, sumiço) e o diálogo "Sair sem salvar?".
+//! demais, conflito, sumiço), o texto da recusa de vértice do rodapé e o
+//! diálogo "Sair sem salvar?".
 
+use daidalos_core::document::OpeningKind;
 use dioxus::prelude::*;
 
 use crate::components::{
     Dialog, FormMessage, FormMessageTone, PrimaryButton, PrimaryButtonKind, SecondaryButton,
     SecondaryButtonSize,
 };
+use crate::editor::vertex_editing::VertexRefusal;
 use crate::i18n::{MessageArg, Translator, use_translator};
 use crate::state::{FailReason, SaveStatus, StopReason};
+
+fn kind_arg(kind: OpeningKind) -> (&'static str, MessageArg) {
+    let name = match kind {
+        OpeningKind::Door => "door",
+        OpeningKind::Window => "window",
+    };
+    ("kind", MessageArg::from(name))
+}
+
+/// O texto do rodapé para a edição de vértice recusada.
+pub(super) fn vertex_refusal_text(translator: &Translator, refusal: VertexRefusal) -> String {
+    let rounded = |cells: f32| MessageArg::from((cells * 100.0).round() / 100.0);
+    match refusal {
+        VertexRefusal::DoesNotFit {
+            kind,
+            needed,
+            length,
+        } => {
+            let args = [
+                kind_arg(kind),
+                ("needed", rounded(needed)),
+                ("length", rounded(length)),
+            ];
+            translator.tr_with("editor-vertex-does-not-fit", &args)
+        }
+        VertexRefusal::CrossesOpening { kind } => {
+            translator.tr_with("editor-vertex-crosses", &[kind_arg(kind)])
+        }
+        VertexRefusal::HoldsOpening { kind } => {
+            translator.tr_with("editor-vertex-holds", &[kind_arg(kind)])
+        }
+        VertexRefusal::TooFewPoints { needed } => {
+            let args = [("needed", MessageArg::from(needed))];
+            translator.tr_with("editor-vertex-too-few", &args)
+        }
+        VertexRefusal::Invalid => translator.tr("editor-vertex-invalid"),
+    }
+}
 
 /// O botão do aviso.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

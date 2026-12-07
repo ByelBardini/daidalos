@@ -50,6 +50,7 @@ pub fn StatusBar(
     #[props(default)] on_navigate: Option<EventHandler<NavigationAction>>,
     #[props(default)] on_toggle_snap: Option<EventHandler<()>>,
     #[props(default)] hint: Option<String>,
+    #[props(default)] warn: bool,
 ) -> Element {
     let translator = use_translator();
     let cell = cursor.map(|cell| cell_text(&translator, cell));
@@ -67,7 +68,10 @@ pub fn StatusBar(
             if let Some(fps) = fps {
                 span { class: "status-bar__fps", {fps} }
             }
-            span { class: "status-bar__hint", {hint} }
+            span {
+                class: if warn { "status-bar__hint status-bar__hint--warn" } else { "status-bar__hint" },
+                {hint}
+            }
         }
     }
 }
@@ -174,6 +178,7 @@ mod tests {
             on_navigate: None,
             on_toggle_snap: None,
             hint: None,
+            warn: false,
         })
     }
 
@@ -187,6 +192,7 @@ mod tests {
             on_navigate: None,
             on_toggle_snap: None,
             hint: None,
+            warn: false,
         })
     }
 
@@ -227,6 +233,7 @@ mod tests {
             on_navigate: None,
             on_toggle_snap: None,
             hint: Some("Crie uma camada para desenhar.".to_owned()),
+            warn: false,
         });
         assert!(
             html.contains("<span class=\"status-bar__hint\">Crie uma camada para desenhar.</span>"),
@@ -336,6 +343,7 @@ mod tests {
             on_navigate: None,
             on_toggle_snap: None,
             hint: None,
+            warn: false,
         })
     }
 

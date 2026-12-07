@@ -7,8 +7,10 @@ use daidalos_core::document::{Layer, LayerId, LayerName};
 use dioxus::html::Modifiers;
 use uuid::Uuid;
 
+use dioxus::prelude::{Key, VirtualDom};
+
 use super::map_editing::{frame_after, press};
-use crate::routes::library::fixtures::dom_events::{mount, mouse};
+use crate::routes::library::fixtures::dom_events::{Listeners, mount, mouse, press_with, rerender};
 use crate::services::IdSource;
 use crate::test_support::SequentialIdSource;
 
@@ -23,18 +25,28 @@ fn ceiling_over_the_floor() -> EditCommand {
     EditCommand::AddLayer { layer, index: 1 }
 }
 
+/// Clica no "+" e escolhe a `down`-ésima linha do menu de tipo (0 = Chão).
+fn create_kind(dom: &mut VirtualDom, listeners: &Listeners, down: usize) {
+    mouse(
+        dom,
+        "click",
+        listeners.with_attr("aria-label", "Nova camada"),
+    );
+    let menu = rerender(dom).with_attr("aria-label", "Tipo da nova camada");
+    for _ in 0..down {
+        press_with(dom, menu, Key::ArrowDown, Modifiers::empty());
+    }
+    press_with(dom, menu, Key::Enter, Modifiers::empty());
+    dom.render_immediate_to_vec();
+}
+
 #[test]
 fn create_adds_camada_2_above_the_active_and_ctrl_z_takes_it_out() {
     let mut dom = frame_after(vec![ceiling_over_the_floor()]);
     let ids: Arc<dyn IdSource> = Arc::new(SequentialIdSource::default());
     dom.provide_root_context(ids);
     let listeners = mount(&mut dom);
-    mouse(
-        &dom,
-        "click",
-        listeners.with_attr("aria-label", "Nova camada"),
-    );
-    dom.render_immediate_to_vec();
+    create_kind(&mut dom, &listeners, 0);
     let html = dioxus_ssr::render(&dom);
     let ceiling = row_of(&html, "Teto");
     let (new, floor) = (row_of(&html, "Camada 2"), row_of(&html, "Chão"));
@@ -80,11 +92,84 @@ fn hiding_the_active_layer_goes_through_the_history() {
 fn create_without_an_id_source_changes_nothing() {
     let mut dom = frame_after(Vec::new());
     let listeners = mount(&mut dom);
-    mouse(
-        &dom,
-        "click",
-        listeners.with_attr("aria-label", "Nova camada"),
-    );
-    dom.render_immediate_to_vec();
+    create_kind(&mut dom, &listeners, 0);
     assert_eq!(row_of(&dioxus_ssr::render(&dom), "Camada 2"), None);
+}
+
+#[test]
+fn create_walls_adds_paredes_2_as_a_walls_layer_and_ctrl_z_takes_it_out() {
+    let mut dom = frame_after(Vec::new());
+    let ids: Arc<dyn IdSource> = Arc::new(SequentialIdSource::default());
+    dom.provide_root_context(ids);
+    let listeners = mount(&mut dom);
+    create_kind(&mut dom, &listeners, 1);
+    let html = dioxus_ssr::render(&dom);
+    assert!(row_of(&html, "Paredes 2").is_some(), "{html}");
+    assert!(
+        html.contains("aria-label=\"Apagar a camada “Paredes 2”\""),
+        "{html}"
+    );
+    press(
+        &mut dom,
+        listeners.of("keydown")[0],
+        "z",
+        Modifiers::CONTROL,
+    );
+    assert_eq!(row_of(&dioxus_ssr::render(&dom), "Paredes 2"), None);
+}
+
+#[test]
+fn walls_tools_are_disabled_on_the_floor_and_the_footer_says_why() {
+    let mut dom = frame_after(Vec::new());
+    let listeners = mount(&mut dom);
+    press(
+        &mut dom,
+        listeners.of("keydown")[0],
+        "w",
+        Modifiers::empty(),
+    );
+    let html = dioxus_ssr::render(&dom);
+    for label in ["Parede (W)", "Porta/Janela (D)"] {
+        assert!(
+            button_of(&html, label).contains(" disabled"),
+            "{label}: {html}"
+        );
+    }
+    assert!(
+        !button_of(&html, "Retângulo (R)").contains(" disabled"),
+        "{html}"
+    );
+    assert!(
+        html.contains(
+            "Paredes só vão numa camada de paredes. Escolha a camada Paredes ou crie uma com o +."
+        ),
+        "{html}"
+    );
+}
+
+#[test]
+fn shape_tools_are_disabled_on_the_walls_layer_and_walls_tools_are_free() {
+    let mut dom = frame_after(Vec::new());
+    let listeners = mount(&mut dom);
+    mouse(&dom, "click", listeners.with_attr("title", "Paredes"));
+    dom.render_immediate_to_vec();
+    let html = dioxus_ssr::render(&dom);
+    for label in ["Retângulo (R)", "Elipse (L)", "Polígono (P)"] {
+        assert!(
+            button_of(&html, label).contains(" disabled"),
+            "{label}: {html}"
+        );
+    }
+    for label in ["Parede (W)", "Porta/Janela (D)"] {
+        assert!(
+            !button_of(&html, label).contains(" disabled"),
+            "{label}: {html}"
+        );
+    }
+}
+
+fn button_of<'html>(html: &'html str, label: &str) -> &'html str {
+    html.split("<button")
+        .find(|piece| piece.contains(label))
+        .expect("the button is rendered")
 }

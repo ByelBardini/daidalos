@@ -29,16 +29,22 @@ pub enum EditorTool {
     Ellipse,
     /// Polígono (`P`).
     Polygon,
+    /// Parede (`W`): só na camada de Paredes.
+    Wall,
+    /// Porta/Janela (`D`): encaixa uma abertura numa parede da camada de Paredes.
+    OpeningTool,
 }
 
 impl EditorTool {
     /// Todas as ferramentas, na ordem da barra.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Select,
         Self::Hand,
         Self::Rectangle,
         Self::Ellipse,
         Self::Polygon,
+        Self::Wall,
+        Self::OpeningTool,
     ];
 
     /// A tecla que escolhe a ferramenta, em maiúscula como aparece no tooltip.
@@ -58,6 +64,8 @@ impl EditorTool {
             Self::Rectangle => Some('R'),
             Self::Ellipse => Some('L'),
             Self::Polygon => Some('P'),
+            Self::Wall => Some('W'),
+            Self::OpeningTool => Some('D'),
         }
     }
 
@@ -79,6 +87,8 @@ impl EditorTool {
             Self::Rectangle => IconName::Rectangle,
             Self::Ellipse => IconName::Ellipse,
             Self::Polygon => IconName::Polygon,
+            Self::Wall => IconName::Wall,
+            Self::OpeningTool => IconName::Door,
         }
     }
 
@@ -99,6 +109,8 @@ impl EditorTool {
             Self::Rectangle => "editor-tool-rectangle",
             Self::Ellipse => "editor-tool-ellipse",
             Self::Polygon => "editor-tool-polygon",
+            Self::Wall => "editor-tool-wall",
+            Self::OpeningTool => "editor-tool-opening",
         }
     }
 
@@ -119,11 +131,13 @@ impl EditorTool {
             Self::Rectangle => "editor-tool-rectangle-hint",
             Self::Ellipse => "editor-tool-ellipse-hint",
             Self::Polygon => "editor-tool-polygon-hint",
+            Self::Wall => "editor-tool-wall-hint",
+            Self::OpeningTool => "editor-tool-opening-hint",
         }
     }
 
     /// Se a ferramenta abre um grupo novo na barra (separador antes dela):
-    /// navegação | formas.
+    /// navegação | formas | paredes.
     ///
     /// # Examples
     ///
@@ -131,11 +145,12 @@ impl EditorTool {
     /// use daidalos_app::editor::tool::EditorTool;
     ///
     /// assert!(EditorTool::Rectangle.starts_group());
+    /// assert!(EditorTool::Wall.starts_group());
     /// assert!(!EditorTool::Ellipse.starts_group());
     /// ```
     #[must_use]
     pub const fn starts_group(self) -> bool {
-        matches!(self, Self::Rectangle)
+        matches!(self, Self::Rectangle | Self::Wall)
     }
 
     /// Se a ferramenta desenha uma forma na camada ativa (a barra as desabilita
@@ -152,6 +167,22 @@ impl EditorTool {
     #[must_use]
     pub const fn is_shape(self) -> bool {
         matches!(self, Self::Rectangle | Self::Ellipse | Self::Polygon)
+    }
+
+    /// Se a ferramenta age na camada de Paredes (a barra as desabilita nas
+    /// outras camadas).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::editor::tool::EditorTool;
+    ///
+    /// assert!(EditorTool::Wall.is_wall_tool() && EditorTool::OpeningTool.is_wall_tool());
+    /// assert!(!EditorTool::Polygon.is_wall_tool());
+    /// ```
+    #[must_use]
+    pub const fn is_wall_tool(self) -> bool {
+        matches!(self, Self::Wall | Self::OpeningTool)
     }
 
     /// A ferramenta de uma tecla, sem diferença de maiúscula.
@@ -212,13 +243,15 @@ mod tests {
     }
 
     #[test]
-    fn bar_has_the_five_working_tools_in_order() {
+    fn bar_has_the_seven_working_tools_in_order() {
         let expected = [
             EditorTool::Select,
             EditorTool::Hand,
             EditorTool::Rectangle,
             EditorTool::Ellipse,
             EditorTool::Polygon,
+            EditorTool::Wall,
+            EditorTool::OpeningTool,
         ];
         assert_eq!(EditorTool::ALL, expected);
     }
@@ -238,6 +271,8 @@ mod tests {
             ('r', EditorTool::Rectangle),
             ('l', EditorTool::Ellipse),
             ('p', EditorTool::Polygon),
+            ('w', EditorTool::Wall),
+            ('d', EditorTool::OpeningTool),
         ];
         for (key, tool) in expected {
             assert_eq!(EditorTool::from_shortcut(key), Some(tool), "key {key}");
@@ -246,7 +281,7 @@ mod tests {
 
     #[test]
     fn shortcuts_of_tools_that_left_pick_nothing() {
-        for key in ['b', 'g', 'e', 'w', 'd', 'o', 'x', ' '] {
+        for key in ['b', 'g', 'e', 'o', 'x', ' '] {
             assert_eq!(EditorTool::from_shortcut(key), None, "key {key:?}");
         }
     }
@@ -294,12 +329,12 @@ mod tests {
     }
 
     #[test]
-    fn only_the_rectangle_starts_a_group() {
+    fn the_rectangle_and_the_wall_start_a_group() {
         let starters: Vec<EditorTool> = EditorTool::ALL
             .into_iter()
             .filter(|tool| tool.starts_group())
             .collect();
-        assert_eq!(starters, [EditorTool::Rectangle]);
+        assert_eq!(starters, [EditorTool::Rectangle, EditorTool::Wall]);
     }
 
     #[test]
@@ -314,6 +349,20 @@ mod tests {
             EditorTool::Polygon,
         ];
         assert_eq!(shapes, expected);
+    }
+
+    #[test]
+    fn the_wall_tools_are_not_shapes_and_have_their_icons() {
+        let walls: Vec<EditorTool> = EditorTool::ALL
+            .into_iter()
+            .filter(|tool| tool.is_wall_tool())
+            .collect();
+        assert_eq!(walls, [EditorTool::Wall, EditorTool::OpeningTool]);
+        assert!(walls.iter().all(|tool| !tool.is_shape()));
+        assert_eq!(EditorTool::Wall.icon(), IconName::Wall);
+        assert_eq!(EditorTool::OpeningTool.icon(), IconName::Door);
+        assert_eq!(EditorTool::Wall.name_key(), "editor-tool-wall");
+        assert_eq!(EditorTool::OpeningTool.name_key(), "editor-tool-opening");
     }
 
     #[test]

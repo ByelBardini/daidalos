@@ -10,30 +10,33 @@ use daidalos_core::geometry::{ShapeGeometry, WorldRect};
 use dioxus::prelude::*;
 
 use super::DrawPointer;
+use super::wall_gesture::{self, WallPointer, WallTrack};
 use crate::editor::map_editing::MapEditing;
 use crate::editor::selection_gesture::{
     LayerSelection, SelectionCursor, SelectionGesture, SelectionKey, SelectionRelease,
     remove_selected,
 };
+use crate::editor::vertex_editing::VertexRefusal;
 use crate::editor::viewport::SelectionView;
 
 /// Del/Backspace apagam a seleção (só com a camada aceitando edição,
 /// `editable`) e Esc a limpa. Sem seleção a tecla não é da seleção (`false`).
-pub(in crate::routes::editor) fn apply_selection_key(
+fn apply_selection_key(
     mut editing: Signal<Option<MapEditing>>,
     key: SelectionKey,
     editable: bool,
 ) -> bool {
     let mut guard = editing.write();
-    let Some(state) = guard.as_mut().filter(|state| !state.selection().is_empty()) else {
+    let Some(state) = guard.as_mut().filter(|state| state.has_selection()) else {
         return false;
     };
     match key {
         SelectionKey::Clear => state.clear_selection(),
         SelectionKey::Delete if editable => {
-            let command = state
-                .active_layer()
-                .and_then(|layer| remove_selected(layer, state.selection()));
+            let command = state.active_layer().and_then(|layer| {
+                let walls = wall_gesture::removal(state, layer);
+                walls.or_else(|| remove_selected(layer, state.selection()))
+            });
             let refused = command.map(|command| state.execute(command));
             if let Some(Err(error)) = refused {
                 tracing::warn!(%error, "removing the selection refused");
@@ -78,6 +81,7 @@ fn previewed(
 pub(in crate::routes::editor) struct SelectionState {
     gesture: Signal<SelectionGesture>,
     hover: Signal<Option<SelectionCursor>>,
+    walls: WallPointer,
 }
 
 impl SelectionState {
@@ -85,17 +89,55 @@ impl SelectionState {
         Self {
             gesture: use_signal(SelectionGesture::default),
             hover: use_signal(|| None),
+            walls: WallPointer::use_new(),
         }
     }
 
     /// Desiste do gesto (o documento não muda) e esquece o cursor.
     pub(super) fn cancel(mut self) {
+        self.walls.cancel();
         if *self.gesture.peek() != SelectionGesture::Idle {
             self.gesture.set(SelectionGesture::Idle);
         }
         if self.hover.peek().is_some() {
             self.hover.set(None);
         }
+    }
+
+    /// A tecla da seleção: Esc no arraste de um vértice desiste dele, Del com
+    /// um vértice clicado o apaga; o resto vale para a seleção inteira.
+    pub(in crate::routes::editor) fn key(
+        self,
+        mut editing: Signal<Option<MapEditing>>,
+        key: SelectionKey,
+        editable: bool,
+    ) -> bool {
+        let used = match key {
+            SelectionKey::Clear => self.walls.escape(),
+            SelectionKey::Delete if editable => {
+                let mut guard = editing.write();
+                guard
+                    .as_mut()
+                    .is_some_and(|state| self.walls.remove_vertex(state))
+            }
+            SelectionKey::Delete => false,
+        };
+        used || apply_selection_key(editing, key, editable)
+    }
+
+    /// O duplo clique da Selecionar.
+    pub(super) fn double_click(self, editing: Signal<Option<MapEditing>>, mouse: DrawPointer) {
+        self.walls.double_click(editing, mouse);
+    }
+
+    /// A recusa de vértice que o rodapé mostra.
+    pub(in crate::routes::editor) fn refusal(
+        self,
+        editing: Signal<Option<MapEditing>>,
+    ) -> Option<VertexRefusal> {
+        let guard = editing.read();
+        let state = guard.as_ref().filter(|state| state.has_selection())?;
+        self.walls.refusal(state.revision())
     }
 
     /// O botão esquerdo desceu em `at`: alça, forma ou vazio.
@@ -105,6 +147,9 @@ impl SelectionState {
         mouse: DrawPointer,
         shift: bool,
     ) {
+        if self.walls.press(editing, mouse, shift) {
+            return;
+        }
         let Ok(point) = mouse.camera.screen_to_world(mouse.at) else {
             return;
         };
@@ -131,6 +176,10 @@ impl SelectionState {
         mouse: DrawPointer,
         shift: bool,
     ) {
+        if let WallTrack::Cursor(cursor) = self.walls.track(editing, mouse) {
+            self.point_at(cursor);
+            return;
+        }
         let Ok(point) = mouse.camera.screen_to_world(mouse.at) else {
             return;
         };
@@ -145,14 +194,21 @@ impl SelectionState {
                 layer.hover_cursor(point, layer.handle_under(mouse.camera, mouse.at))
             })
         });
-        let hover = hover.flatten();
-        if *self.hover.peek() != hover {
-            self.hover.set(hover);
+        self.point_at(hover.flatten());
+    }
+
+    /// Guarda o cursor parado, sem redesenhar quando é o mesmo.
+    fn point_at(mut self, cursor: Option<SelectionCursor>) {
+        if *self.hover.peek() != cursor {
+            self.hover.set(cursor);
         }
     }
 
     /// O botão subiu: o comando de mover/redimensionar ou a seleção da caixa.
     pub(super) fn release(mut self, mut editing: Signal<Option<MapEditing>>) {
+        if self.walls.release(editing) {
+            return;
+        }
         let gesture = self.gesture.take();
         let outcome = editing.peek().as_ref().and_then(|state| {
             with_active_layer(state, |layer, selection| gesture.release(layer, selection))
@@ -185,6 +241,9 @@ impl SelectionState {
         editing: Signal<Option<MapEditing>>,
         document: Option<Rc<MapDocument>>,
     ) -> (Option<Rc<MapDocument>>, Option<SelectionView>) {
+        if let Some(shown) = self.walls.shown(editing, document.clone()) {
+            return shown;
+        }
         let gesture = *self.gesture.read();
         let guard = editing.read();
         let read = guard.as_ref().and_then(|state| {
@@ -206,6 +265,8 @@ impl SelectionState {
         let view = SelectionView {
             bounds: moved_bounds.or(bounds),
             marquee: gesture.marquee(),
+            resizable: true,
+            ..SelectionView::default()
         };
         let visible = view.bounds.is_some() || view.marquee.is_some();
         (document, visible.then_some(view))

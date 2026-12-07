@@ -1,0 +1,182 @@
+//! A porta ou janela colocada por arraste, sem UI: o cursor perto de um
+//! segmento mostra a prévia encaixada, apertar prende o segmento, arrastar ao
+//! longo dele escolhe a largura e soltar entrega o vão. O encaixe e a recusa
+//! (vão sobre outro, segmento curto) são do core.
+
+use daidalos_core::document::{OpeningId, OpeningKind, OpeningSpan, Wall, WallId, WallSegment};
+use daidalos_core::geometry::{WorldPoint, nearest_segment};
+use uuid::Uuid;
+
+/// Até onde o cursor "pega" um segmento, em células.
+const REACH_CELLS: f32 = 0.5;
+
+/// Arraste menor que isto (meio passo do snap) conta como clique.
+const CLICK_SLOP_CELLS: f32 = 0.25;
+
+/// O vão no mundo, para desenhar a prévia.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OpeningPreview {
+    /// Uma ponta do vão.
+    pub start: WorldPoint,
+    /// A outra ponta.
+    pub end: WorldPoint,
+    /// A espessura da parede, em células.
+    pub thickness: f32,
+    /// A largura do vão, em células.
+    pub width: f32,
+}
+
+/// O vão pronto para entrar na parede `wall`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OpeningPlacement {
+    /// A parede.
+    pub wall: WallId,
+    /// O segmento, o centro e a largura.
+    pub span: OpeningSpan,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Fit {
+    span: OpeningSpan,
+    preview: OpeningPreview,
+}
+
+/// O segmento mirado; sem encaixe quando o vão não cabe ali.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Aim {
+    wall: WallId,
+    segment: usize,
+    anchor: f32,
+    fit: Option<Fit>,
+}
+
+/// O gesto da ferramenta Porta/Janela.
+///
+/// # Examples
+///
+/// ```
+/// use daidalos_app::editor::opening_placing::OpeningDraft;
+///
+/// let mut draft = OpeningDraft::default();
+/// assert_eq!(draft.release(), None);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum OpeningDraft {
+    /// Nenhuma parede sob o cursor.
+    #[default]
+    Idle,
+    /// Cursor sobre um segmento.
+    Hover(Aim),
+    /// Botão segurado: o segmento do início vale até soltar.
+    Dragging(Aim),
+}
+
+impl OpeningDraft {
+    /// O cursor foi a `point`: mira o segmento mais próximo ou, arrastando,
+    /// estica o vão no segmento do início. `snap` encaixa em meias células.
+    pub fn moved(&mut self, walls: &[Wall], point: WorldPoint, snap: bool) {
+        *self = match *self {
+            Self::Dragging(aim) => Self::Dragging(stretched(aim, walls, point, snap)),
+            Self::Idle | Self::Hover(_) => {
+                aim_at(walls, point, snap).map_or(Self::Idle, Self::Hover)
+            }
+        };
+    }
+
+    /// O botão desceu: prende o segmento mirado.
+    pub fn press(&mut self) {
+        if let Self::Hover(aim) = *self {
+            *self = Self::Dragging(aim);
+        }
+    }
+
+    /// O botão subiu: o vão arrastado, se cabe.
+    pub fn release(&mut self) -> Option<OpeningPlacement> {
+        let Self::Dragging(aim) = *self else {
+            return None;
+        };
+        *self = Self::Idle;
+        aim.fit.map(|fit| OpeningPlacement {
+            wall: aim.wall,
+            span: fit.span,
+        })
+    }
+
+    /// A prévia do vão, quando ele cabe.
+    #[must_use]
+    pub fn preview(&self) -> Option<OpeningPreview> {
+        match self {
+            Self::Idle => None,
+            Self::Hover(aim) | Self::Dragging(aim) => aim.fit.map(|fit| fit.preview),
+        }
+    }
+
+    /// Há um arraste em curso.
+    #[must_use]
+    pub const fn is_dragging(&self) -> bool {
+        matches!(self, Self::Dragging(_))
+    }
+}
+
+fn aim_at(walls: &[Wall], point: WorldPoint, snap: bool) -> Option<Aim> {
+    let hit = nearest_segment(walls, point, REACH_CELLS)?;
+    let wall = walls.get(hit.wall_index)?;
+    let segment = wall.segments().nth(hit.segment)?;
+    let anchor = hit.fraction.get() * segment.length();
+    Some(Aim {
+        wall: wall.id(),
+        segment: hit.segment,
+        anchor,
+        fit: fit(wall, hit.segment, (anchor, anchor), snap),
+    })
+}
+
+fn stretched(aim: Aim, walls: &[Wall], point: WorldPoint, snap: bool) -> Aim {
+    let wall = walls.iter().find(|wall| wall.id() == aim.wall);
+    let fit = wall.and_then(|wall| {
+        let along = distance_along(wall.segments().nth(aim.segment)?, point);
+        let clicking = (along - aim.anchor).abs() < CLICK_SLOP_CELLS;
+        let to = if clicking { aim.anchor } else { along };
+        fit(wall, aim.segment, (aim.anchor, to), snap)
+    });
+    Aim { fit, ..aim }
+}
+
+/// A projeção de `point` sobre a reta do segmento, em células desde o início.
+fn distance_along(segment: WallSegment, point: WorldPoint) -> f32 {
+    let (dx, dy) = direction(segment);
+    (point.x() - segment.start.x()) * dx + (point.y() - segment.start.y()) * dy
+}
+
+fn direction(segment: WallSegment) -> (f32, f32) {
+    let length = segment.length();
+    let dx = segment.end.x() - segment.start.x();
+    let dy = segment.end.y() - segment.start.y();
+    (dx / length, dy / length)
+}
+
+fn fit(wall: &Wall, segment: usize, (from, to): (f32, f32), snap: bool) -> Option<Fit> {
+    let span = OpeningSpan::from_drag(wall, segment, from, to, snap)?;
+    // A parede é quem recusa vão sobre vão; o id e o tipo aqui não importam.
+    let probe = span.into_opening(OpeningId::from_uuid(Uuid::nil()), OpeningKind::Door);
+    wall.with_opening_added(probe).ok()?;
+    let preview = preview(wall, span)?;
+    Some(Fit { span, preview })
+}
+
+fn preview(wall: &Wall, span: OpeningSpan) -> Option<OpeningPreview> {
+    let segment = wall.segments().nth(span.segment)?;
+    let (dx, dy) = direction(segment);
+    let width = span.width.get();
+    let low = span.center.get() * segment.length() - width / 2.0;
+    let at = |along: f32| segment.start.offset(dx * along, dy * along).ok();
+    Some(OpeningPreview {
+        start: at(low)?,
+        end: at(low + width)?,
+        thickness: wall.thickness().get(),
+        width,
+    })
+}
+
+#[cfg(test)]
+mod tests;
