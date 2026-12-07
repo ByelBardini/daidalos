@@ -187,7 +187,7 @@ fn NewLayerButton(disabled: bool, on_event: EventHandler<LayersPanelEvent>) -> E
         item("editor-layers-new-walls", LayerKind::Walls),
     ];
     rsx! {
-        span { style: "position: relative; display: inline-flex",
+        span { class: "layers-new",
             IconButton {
                 icon: IconName::Plus,
                 aria_label: translator.tr("editor-layers-new"),
@@ -197,12 +197,10 @@ fn NewLayerButton(disabled: bool, on_event: EventHandler<LayersPanelEvent>) -> E
             }
             if open() {
                 div { class: "menu-dismiss", onclick: move |_| open.set(false) }
-                div { style: "position: absolute; top: 100%; right: 0; z-index: 5",
-                    ActionMenu {
-                        label: translator.tr("editor-layers-new-menu"),
-                        items,
-                        on_close: move |()| open.set(false),
-                    }
+                ActionMenu {
+                    label: translator.tr("editor-layers-new-menu"),
+                    items,
+                    on_close: move |()| open.set(false),
                 }
             }
         }

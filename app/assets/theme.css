@@ -474,6 +474,24 @@ kbd {
   margin-left: auto;
 }
 
+/* O "+" fica na borda direita da janela: o menu abre para a esquerda. */
+.layers-new {
+  position: relative;
+  display: inline-flex;
+}
+
+.layers-new .menu {
+  top: 100%;
+  right: 0;
+}
+
+/* O menu mora no título do painel: sem isto herda as maiúsculas espaçadas. */
+.layers-new .menu {
+  font: 400 15px/1.5 var(--font-sans);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 .layer-list {
   list-style: none;
   margin: 0;

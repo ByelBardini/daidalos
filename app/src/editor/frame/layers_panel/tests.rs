@@ -399,3 +399,16 @@ fn percent_parsing_refuses_out_of_range() {
     assert_eq!(parse_percent("101"), None);
     assert_eq!(parse_percent("x"), None);
 }
+
+#[test]
+fn new_layer_menu_is_anchored_to_the_right_so_it_stays_inside_the_window() {
+    // Regressão: sem âncora, o menu crescia para fora da borda direita.
+    let theme = include_str!("../../../../assets/theme.css").replace('\r', "");
+    assert!(theme.contains(".layers-new .menu {\n  top: 100%;\n  right: 0;\n}"));
+}
+
+#[test]
+fn new_layer_menu_does_not_inherit_the_uppercase_of_the_panel_title() {
+    let theme = include_str!("../../../../assets/theme.css").replace('\r', "");
+    assert!(theme.contains("letter-spacing: normal;\n  text-transform: none;\n}"));
+}
