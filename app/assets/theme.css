@@ -695,9 +695,15 @@ kbd {
   stroke-dasharray: 5 4;
 }
 
+/* Contorno escuro: o rótulo cai sobre parede, chão e grade. */
 .draft-label {
-  fill: var(--color-panel);
-  font-size: 12px;
+  fill: var(--color-foreground);
+  stroke: var(--color-panel);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 13px;
+  font-weight: 600;
   text-anchor: middle;
 }
 

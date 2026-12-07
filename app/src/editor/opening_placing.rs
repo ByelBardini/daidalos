@@ -10,8 +10,8 @@ use uuid::Uuid;
 /// Até onde o cursor "pega" um segmento, em células.
 const REACH_CELLS: f32 = 0.5;
 
-/// Arraste menor que isto (meio passo do snap) conta como clique.
-const CLICK_SLOP_CELLS: f32 = 0.25;
+/// O menor vão: o que o cursor parado mostra e o clique coloca, em células.
+const SMALLEST_CELLS: f32 = 0.5;
 
 /// O vão no mundo, para desenhar a prévia.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -127,19 +127,40 @@ fn aim_at(walls: &[Wall], point: WorldPoint, snap: bool) -> Option<Aim> {
         wall: wall.id(),
         segment: hit.segment,
         anchor,
-        fit: fit(wall, hit.segment, (anchor, anchor), snap),
+        fit: fit(
+            wall,
+            hit.segment,
+            drag_ends(segment.length(), (anchor, anchor), snap),
+            snap,
+        ),
     })
 }
 
 fn stretched(aim: Aim, walls: &[Wall], point: WorldPoint, snap: bool) -> Aim {
     let wall = walls.iter().find(|wall| wall.id() == aim.wall);
     let fit = wall.and_then(|wall| {
-        let along = distance_along(wall.segments().nth(aim.segment)?, point);
-        let clicking = (along - aim.anchor).abs() < CLICK_SLOP_CELLS;
-        let to = if clicking { aim.anchor } else { along };
-        fit(wall, aim.segment, (aim.anchor, to), snap)
+        let segment = wall.segments().nth(aim.segment)?;
+        let along = distance_along(segment, point);
+        let ends = drag_ends(segment.length(), (aim.anchor, along), snap);
+        fit(wall, aim.segment, ends, snap)
     });
     Aim { fit, ..aim }
+}
+
+/// As pontas do vão: começa na meia célula sob o ponto apertado (sem snap,
+/// centrada nele) e se estica até o cursor, para qualquer lado.
+fn drag_ends(length: f32, (anchor, along): (f32, f32), snap: bool) -> (f32, f32) {
+    let start = if snap {
+        (anchor / SMALLEST_CELLS).floor() * SMALLEST_CELLS
+    } else {
+        anchor - SMALLEST_CELLS / 2.0
+    };
+    let low = start.min(length - SMALLEST_CELLS).max(0.0);
+    let high = low + SMALLEST_CELLS;
+    if along < low {
+        return (high, along);
+    }
+    (low, along.max(high))
 }
 
 /// A projeção de `point` sobre a reta do segmento, em células desde o início.

@@ -35,9 +35,10 @@ fn scene() -> Scene {
         &mut dom,
         viewport,
         Hand::LEFT,
-        ("mousemove", (420.0, 140.0)),
+        ("mousemove", (385.0, 140.0)),
     );
-    click(&mut dom, viewport, (420.0, 140.0));
+    let gesture = [(385.0, 140.0), (455.0, 140.0)];
+    drag(&mut dom, viewport, Hand::LEFT, gesture);
     press(&mut dom, frame, "v", Modifiers::empty());
     Scene {
         dom,

@@ -40,13 +40,13 @@ fn measured(placement: Option<OpeningPlacement>) -> (f32, f32) {
 }
 
 #[test]
-fn hovering_near_a_wall_previews_one_cell_on_a_half_step() {
+fn hovering_near_a_wall_previews_the_half_cell_under_the_cursor() {
     let mut draft = OpeningDraft::default();
     draft.moved(&straight(), point(3.1, 0.15), true);
     let preview = draft.preview().expect("near the wall");
     assert_eq!(
         (preview.start, preview.end),
-        (point(2.5, 0.0), point(3.5, 0.0))
+        (point(3.0, 0.0), point(3.5, 0.0))
     );
 }
 
@@ -57,15 +57,28 @@ fn dragging_picks_the_width_between_press_and_release() {
 }
 
 #[test]
-fn click_without_dragging_is_one_cell_centered() {
+fn click_without_dragging_is_half_a_cell() {
     let placed = drag(&straight(), (3.0, 0.0), (3.1, 0.0));
-    assert_eq!(measured(placed), (1.0, 3.0));
+    assert_eq!(measured(placed), (0.5, 3.25));
 }
 
 #[test]
-fn dragging_backwards_gives_the_same_span() {
-    let forward = drag(&straight(), (2.0, 0.0), (4.0, 0.0));
-    assert_eq!(drag(&straight(), (4.0, 0.0), (2.0, 0.0)), forward);
+fn dragging_backwards_mirrors_the_span() {
+    let placed = drag(&straight(), (4.0, 0.0), (2.0, 0.0));
+    assert_eq!(measured(placed), (2.5, 3.25));
+}
+
+#[test]
+fn dragging_grows_from_half_a_cell_in_half_steps() {
+    let walls = straight();
+    let widths = [3.1, 3.5, 4.0, 4.5].map(|to| measured(drag(&walls, (3.0, 0.0), (to, 0.0))).0);
+    assert_eq!(widths, [0.5, 0.5, 1.0, 1.5]);
+}
+
+#[test]
+fn clicking_the_very_end_keeps_the_half_cell_inside_the_wall() {
+    let placed = drag(&straight(), (8.0, 0.0), (8.0, 0.0));
+    assert_eq!(measured(placed), (0.5, 7.75));
 }
 
 #[test]
