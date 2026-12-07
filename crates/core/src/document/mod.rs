@@ -8,6 +8,8 @@ mod ids;
 mod layer;
 mod map_document;
 mod migration;
+mod paint;
+mod texture_ref;
 
 pub use area_fill::{AreaFill, ShapeStroke, StrokeWidth, StrokeWidthError};
 pub use color::{Color, ColorError};
@@ -20,3 +22,5 @@ pub use map_document::{
     DocumentName, DocumentNameError, MapDocument, MapDocumentError, SchemaVersion,
 };
 pub use migration::MigrationError;
+pub use paint::Paint;
+pub use texture_ref::{ContentHash, TextureError, TextureId, TextureRef, TextureScale};

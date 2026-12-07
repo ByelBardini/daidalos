@@ -52,7 +52,7 @@ O que já estava na lixeira antes fica com a marca própria. Restaurar e apagar 
 | Rota | Sucesso | Recusas |
 | ---- | ------- | ------- |
 | `GET /maps?…` | 200 `MapListResponse`: mapas **vivos** do dono no escopo, na ordem pedida | query inválida (`MapListQuery::from_query_pairs`) → 400 `INVALID_BODY`; pasta não viva ou tag de outro dono → 404 |
-| `POST /maps` `CreateMapRequest` | 201 `MapSummary`: `MapDocument::new(name)` (schema 3, com a camada "Chão"), `doc_version` 1, sem tags | pasta não viva do dono → 404 |
+| `POST /maps` `CreateMapRequest` | 201 `MapSummary`: `MapDocument::new(name)` (schema 4, com a camada "Chão"), `doc_version` 1, sem tags | pasta não viva do dono → 404 |
 | `GET /maps/{id}` | 200 `MapResponse { summary, document }`, documento lido (e migrado) pelo core | não vivo do dono → 404; documento ilegível → 500 `UNEXPECTED` (`CorruptRow` cita o id e o erro do serde) |
 | `PATCH /maps/{id}` `RenameMapRequest` | 200 `MapSummary`: coluna `name` e `document.name` mudam juntas, `doc_version + 1`, `updated_at` = agora | não vivo do dono → 404; `doc_version` diferente do banco → 409 `DOC_VERSION_CONFLICT` |
 | `PUT /maps/{id}/document` `SaveMapDocumentRequest` | 200 `MapSummary`: documento inteiro trocado, coluna `name` = `document.name`, `doc_version + 1`, `updated_at` = agora (o autosave) | não vivo do dono (outro dono, lixeira) → 404; versão diferente → 409 e nada muda; corpo > `MAX_MAP_DOCUMENT_BYTES` (8 MiB) → 413 `DOCUMENT_TOO_LARGE`; documento que o core recusa → 400 `INVALID_BODY` |
@@ -64,6 +64,10 @@ O que já estava na lixeira antes fica com a marca própria. Restaurar e apagar 
 - **Ordem** (`MapSort`): `edited` (padrão) = `updated_at DESC`; `name` = `lower(name) ASC`; `created` = `created_at DESC`; desempate por `id`. O `ORDER BY` e o filtro saem de `const fn` sobre literais e entram com `sqlx::AssertSqlSafe(format!(…))`.
 - **Uma consulta só**: as tags vêm do mesmo `SELECT` em dois `ARRAY(…)` com a mesma ordem (`lower(t.name), t.id`); o `preview` sai do documento. O documento trafega como texto (`document::text` na leitura, `$n::jsonb` na escrita) e o `serde_json` lê/escreve o `MapDocument` (`repository/rows.rs`).
 - **Pasta viva no mesmo comando**: `INSERT … SELECT … WHERE $folder IS NULL OR EXISTS (pasta viva do dono)` e o `UPDATE` do mover com a mesma condição; 0 linhas → 404. As tags do `insert` entram por `INSERT INTO map_tags SELECT $map, id FROM tags WHERE owner_id = $dono AND id = ANY($ids)`: tag apagada no meio fica de fora em vez de estourar a FK.
+
+### Documento schema 4 (textura)
+
+O server não tem regra de pintura: o core valida. A forma leva `fill` e `stroke.paint` como `Paint` (`{"kind":"color","color":"#8a8273"}` ou `{"kind":"texture","texture":{"kind":"builtin","id":"pedra-lisa"}|{"kind":"upload","hash":<64 hex>},"scale":2.0,"fallback":"#8a8273"}`); `stroke` é `{"paint":…,"width":0.1}`. O schema 3 antigo (`"fill":"#rrggbb"`, `stroke{color,width}`) é aceito no PUT e volta no schema 4. Escala fora de 0,25..=8 ou hash que não tem 64 dígitos → 400 `INVALID_BODY`. Sem tabela nem migration de banco. Cobertura: `server/tests/maps_document.rs` e `service/tests.rs`.
 
 ### Renomear e salvar o documento: 404 × 409
 

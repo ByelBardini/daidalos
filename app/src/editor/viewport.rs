@@ -22,6 +22,7 @@ mod draft_overlay;
 mod selection_overlay;
 mod shape_layer;
 mod stress_layer;
+mod texture_defs;
 
 use draft_overlay::DraftOverlay;
 pub use draft_overlay::{DraftShape, DraftView};
@@ -31,6 +32,7 @@ use shape_layer::MapLayers;
 pub use shape_layer::{LayerSvg, ScreenShape, ShapeSvg, SvgStroke, layer_shapes};
 use stress_layer::StressLayer;
 pub use stress_layer::{ObjectRect, visible_objects, wall_path, wall_stroke_width};
+pub use texture_defs::{PaintSvg, PatternSvg, TextureDataCache, TextureDefs};
 
 /// Espessura mínima da linha do grid na tela: abaixo disso ela some.
 const MIN_GRID_STROKE_PX: f32 = 0.5;

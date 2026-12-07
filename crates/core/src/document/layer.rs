@@ -327,7 +327,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::document::{Color, ShapeId};
+    use crate::document::{Color, Paint, ShapeId};
     use crate::geometry::{ShapeGeometry, WorldPoint};
 
     fn floor() -> Layer {
@@ -339,7 +339,7 @@ mod tests {
         AreaFill::new(
             ShapeId::from_uuid(Uuid::from_u128(id)),
             circle,
-            Some(Color::rgb(0, 0, 0)),
+            Some(Paint::Solid(Color::rgb(0, 0, 0))),
             None,
         )
     }

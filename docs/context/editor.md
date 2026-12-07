@@ -1,6 +1,6 @@
 # editor
 
-Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a moldura, o viewport SVG (grid, pan e zoom), o estado de edição (documento, histórico, camada ativa, seleção), o desenho das formas, a seleção e o autosave. A tela que junta tudo é `app/src/routes/editor.rs` (rota `/maps/:id`); os componentes da moldura (props e HTML) estão em [`app/interface.md`](app/interface.md). Composição do app, tema e i18n: [`app.md`](app.md). Valores do mundo, formas, documento e comandos: [`core.md`](core.md).
+Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a moldura, o viewport SVG (grid, pan e zoom), o estado de edição (documento, histórico, camada ativa, seleção), o desenho das formas, a seleção e o autosave. A tela que junta tudo é `app/src/routes/editor.rs` (rota `/maps/:id`); os componentes da moldura (props e HTML) estão em [`app/interface-moldura.md`](app/interface-moldura.md). Composição do app, tema e i18n: [`app.md`](app.md). Valores do mundo, formas, documento e comandos: [`core.md`](core.md).
 
 > **Detalhe por assunto em [`editor/`](editor/) — abra só o arquivo da tarefa.** Este hub guarda as regras que valem para o editor inteiro.
 

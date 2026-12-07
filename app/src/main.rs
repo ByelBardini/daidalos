@@ -7,8 +7,9 @@ use daidalos_app::i18n::Translator;
 use daidalos_app::launch_options::{LaunchOptions, SceneMode};
 use daidalos_app::routes::{EditorScreen, Route, SessionPorts, use_session_root};
 use daidalos_app::services::{
-    CredentialStore, HttpAuthApi, IdSource, KeyringCredentialStore, RemoteLibraryRepository,
-    ServerUrl, SystemWallClock, UuidV7IdSource, use_desktop_window_chrome,
+    CredentialStore, HttpAuthApi, IdSource, InMemoryTextureStore, KeyringCredentialStore,
+    LocalTextureStore, NativeFilePicker, RemoteLibraryRepository, ServerUrl, SystemWallClock,
+    TextureFilePicker, TextureStore, UuidV7IdSource, use_desktop_window_chrome,
 };
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder, icon_from_memory};
 use dioxus::prelude::*;
@@ -26,7 +27,9 @@ fn main() {
         .with_cfg(window_config())
         .with_context_provider(|| Box::new(pt_br_translator()))
         .with_context(scene)
-        .with_context(id_source());
+        .with_context(id_source())
+        .with_context_provider(|| Box::new(texture_store()))
+        .with_context_provider(|| Box::new(texture_picker()));
     // A cena de carga não fala com o server: abre o editor sem a guarda.
     match scene {
         SceneMode::Stress => launcher.launch(StressApp),
@@ -37,6 +40,24 @@ fn main() {
 /// Os ids novos de camada e forma do editor, nas duas cenas.
 fn id_source() -> Arc<dyn IdSource> {
     Arc::new(UuidV7IdSource)
+}
+
+/// O cache das texturas enviadas, nas duas cenas. Sem pasta de dados o app
+/// segue com um cache vazio: o pacote inicial não depende dele e as enviadas
+/// aparecem na cor de reserva.
+fn texture_store() -> Arc<dyn TextureStore> {
+    match LocalTextureStore::in_data_dir() {
+        Ok(store) => Arc::new(store),
+        Err(error) => {
+            tracing::warn!(%error, "texture cache unavailable; uploads draw the fallback color");
+            Arc::new(InMemoryTextureStore::default())
+        }
+    }
+}
+
+/// O diálogo "Importar textura…", nas duas cenas.
+fn texture_picker() -> Arc<dyn TextureFilePicker> {
+    Arc::new(NativeFilePicker)
 }
 
 /// O cliente do server (auth e biblioteca), o cofre, o token guardado e o

@@ -190,7 +190,7 @@ impl DrawingState {
 fn add_drawn_shape(
     mut editing: Signal<Option<MapEditing>>,
     id: ShapeId,
-    style: ShapeStyle,
+    style: &ShapeStyle,
     geometry: ShapeGeometry,
 ) {
     let mut guard = editing.write();
@@ -216,7 +216,7 @@ pub(super) fn use_shape_commit(
             tracing::warn!("no IdSource in the context: the shape was not added");
             return;
         };
-        add_drawn_shape(editing, ids.shape_id(), style(), geometry);
+        add_drawn_shape(editing, ids.shape_id(), &style.read(), geometry);
     })
 }
 

@@ -76,7 +76,7 @@ fn save_body(doc_version: u64, document: &Value) -> Value {
 
 fn document(name: &str, shapes: &Value) -> Value {
     json!({
-        "schema_version": 3,
+        "schema_version": 4,
         "name": name,
         "grid": {"color": "#000000", "opacity": 0.25, "thickness": 0.02, "style": "line", "visible": true},
         "background": "#d9cfb8",
@@ -95,7 +95,7 @@ fn rectangle() -> Value {
     json!({
         "id": "00000000-0000-7000-8000-0000000000aa",
         "geometry": {"kind": "rect", "min": [1.0, 1.0], "max": [9.0, 7.0]},
-        "fill": "#8a8273",
+        "fill": {"kind": "color", "color": "#8a8273"},
         "stroke": null
     })
 }
@@ -239,7 +239,7 @@ async fn polygon_with_two_points_is_400_invalid_body(pool: PgPool) -> TestResult
     let segment = json!({
         "id": "00000000-0000-7000-8000-0000000000bb",
         "geometry": {"kind": "polygon", "points": [[1.0, 1.0], [5.0, 1.0]]},
-        "fill": "#8a8273",
+        "fill": {"kind": "color", "color": "#8a8273"},
         "stroke": null
     });
 
@@ -298,5 +298,164 @@ async fn the_name_column_follows_the_document_name(pool: PgPool) -> TestResult {
     assert_eq!(listed.status, StatusCode::OK, "{}", listed.body);
     assert_eq!(listed.body["maps"][0]["name"], "Cripta — térreo");
     assert_eq!(stored_row(&pool, &map).await?.0, "Cripta — térreo");
+    Ok(())
+}
+
+fn texture(source: &Value) -> Value {
+    json!({"kind": "texture", "texture": source, "scale": 2.0, "fallback": "#8a8273"})
+}
+
+fn textured_rectangle(scale: f64, hash: &str) -> Value {
+    let stroke_paint = texture(&json!({"kind": "upload", "hash": hash}));
+    let mut paint = texture(&json!({"kind": "builtin", "id": "pedra-lisa"}));
+    paint["scale"] = json!(scale);
+    json!({
+        "id": "00000000-0000-7000-8000-0000000000aa",
+        "geometry": {"kind": "rect", "min": [1.0, 1.0], "max": [9.0, 7.0]},
+        "fill": paint,
+        "stroke": {"paint": stroke_paint, "width": 0.1}
+    })
+}
+
+fn textured_crypt() -> Value {
+    document(
+        "Cripta",
+        &json!([textured_rectangle(2.0, &"ab".repeat(32))]),
+    )
+}
+
+#[sqlx::test]
+async fn textured_document_is_saved_and_opened_unchanged(pool: PgPool) -> TestResult {
+    let library = library(&pool).await?;
+    let map = library.map_of_a("Cripta").await?;
+
+    let saved = library
+        .save(
+            &map,
+            &library.owners.token_a,
+            save_body(1, &textured_crypt()),
+        )
+        .await?;
+
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    assert_eq!(library.open(&map).await?["document"], textured_crypt());
+    Ok(())
+}
+
+#[sqlx::test]
+async fn schema_3_document_from_an_old_app_is_accepted_and_returns_as_schema_4(
+    pool: PgPool,
+) -> TestResult {
+    let library = library(&pool).await?;
+    let map = library.map_of_a("Cripta").await?;
+    let old_shape = json!({
+        "id": "00000000-0000-7000-8000-0000000000aa",
+        "geometry": {"kind": "rect", "min": [1.0, 1.0], "max": [9.0, 7.0]},
+        "fill": "#8a8273",
+        "stroke": {"color": "#5b564d", "width": 0.1}
+    });
+    let mut old = document("Cripta", &json!([old_shape]));
+    old["schema_version"] = json!(3);
+
+    let saved = library
+        .save(&map, &library.owners.token_a, save_body(1, &old))
+        .await?;
+
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    let opened = library.open(&map).await?;
+    assert_eq!(opened["document"]["schema_version"], 4);
+    let shape = &opened["document"]["layers"][0]["content"]["shapes"][0];
+    assert_eq!(shape["fill"], json!({"kind": "color", "color": "#8a8273"}));
+    assert_eq!(
+        shape["stroke"],
+        json!({"paint": {"kind": "color", "color": "#5b564d"}, "width": 0.1})
+    );
+    Ok(())
+}
+
+#[sqlx::test]
+async fn texture_scale_99_is_400_invalid_body_and_saves_nothing(pool: PgPool) -> TestResult {
+    let library = library(&pool).await?;
+    let map = library.map_of_a("Cripta").await?;
+    let wide = document(
+        "Cripta",
+        &json!([textured_rectangle(99.0, &"ab".repeat(32))]),
+    );
+
+    let refused = library
+        .save(&map, &library.owners.token_a, save_body(1, &wide))
+        .await?;
+
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(refused.body, json!({"code": "INVALID_BODY"}));
+    assert_eq!(stored_row(&pool, &map).await?.1, 1);
+    Ok(())
+}
+
+#[sqlx::test]
+async fn upload_hash_with_ten_digits_is_400_invalid_body(pool: PgPool) -> TestResult {
+    let library = library(&pool).await?;
+    let map = library.map_of_a("Cripta").await?;
+    let short = document("Cripta", &json!([textured_rectangle(2.0, "0123456789")]));
+
+    let refused = library
+        .save(&map, &library.owners.token_a, save_body(1, &short))
+        .await?;
+
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(refused.body, json!({"code": "INVALID_BODY"}));
+    assert_eq!(stored_row(&pool, &map).await?.1, 1);
+    Ok(())
+}
+
+#[sqlx::test]
+async fn another_owner_saving_a_textured_document_is_404_and_reads_nothing(
+    pool: PgPool,
+) -> TestResult {
+    let library = library(&pool).await?;
+    let map = library.map_of_a("Cripta").await?;
+    let token_a = library.owners.token_a.clone();
+    let saved = library
+        .save(&map, &token_a, save_body(1, &textured_crypt()))
+        .await?;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    let before = stored_row(&pool, &map).await?;
+
+    let refused = library
+        .save(
+            &map,
+            &library.owners.token_b,
+            save_body(2, &textured_crypt()),
+        )
+        .await?;
+    let read = library
+        .call(
+            (Method::GET, &format!("/maps/{map}")),
+            Some(&library.owners.token_b),
+            None,
+        )
+        .await?;
+
+    assert_eq!(refused.status, StatusCode::NOT_FOUND, "{}", refused.body);
+    assert_eq!(read.status, StatusCode::NOT_FOUND, "{}", read.body);
+    assert_eq!(stored_row(&pool, &map).await?, before);
+    Ok(())
+}
+
+#[sqlx::test]
+async fn textured_document_with_an_old_version_is_409(pool: PgPool) -> TestResult {
+    let library = library(&pool).await?;
+    let map = library.map_of_a("Cripta").await?;
+    let token = library.owners.token_a.clone();
+    library
+        .save(&map, &token, save_body(1, &textured_crypt()))
+        .await?;
+
+    let stale = library
+        .save(&map, &token, save_body(1, &textured_crypt()))
+        .await?;
+
+    assert_eq!(stale.status, StatusCode::CONFLICT, "{}", stale.body);
+    assert_eq!(stale.body, json!({"code": "DOC_VERSION_CONFLICT"}));
     Ok(())
 }

@@ -35,7 +35,7 @@ A ferramenta Selecionar (V) pega formas da camada ativa, move, redimensiona pela
 ## Barra de estilo da seleção (`routes/editor/style_dock.rs`)
 
 - Com seleção, a barra do topo do viewport ([`desenho.md`](desenho.md)) mostra "1 forma selecionada" / "<n> formas selecionadas" (plural do Fluent) no lugar de "Próxima forma", e cada mudança vira `StyleEdit::command(shown, layer, ids)` em `MapEditing::execute` (um passo de undo).
-- `SelectedShapes::of(shapes, selected)`: `ids` na ordem de desenho, `style` = o da primeira (parte desligada com a cor padrão), `mixed: MixedStyle { fill, outline }` (cor, espessura **ou** ligado diferem). Parte mista: amostra listrada "várias", nenhuma espessura marcada, popover com hex vazio.
+- `SelectedShapes::of(shapes, selected)`: `ids` na ordem de desenho, `style` = o da primeira (parte desligada com a cor padrão), `mixed: MixedStyle { fill, outline }` (cor, espessura **ou** ligado diferem). Parte mista: amostra listrada "várias", nenhuma espessura marcada, popover com hex vazio. Mista inclui cor × textura ou texturas diferentes (a comparação é a da `Paint` inteira, escala incluída): o popover abre na aba Cor e a aba Textura não marca nenhuma textura; escolher uma textura (ou mudar a escala de uma textura única) vira **um** `SetShapeStyle` para todas as selecionadas, um passo de undo.
 - `command`: mexer no preenchimento manda `SetShapeStyle { fill: Some(edited.fill_color()), stroke: None }` (`Some(None)` desliga); mexer no contorno, `stroke: Some(edited.stroke())`, com `fill: None` (a outra parte de cada forma fica).
 - Rodapé com seleção (e camada livre): "Arraste uma alça para redimensionar · Shift soma à seleção · Del apaga" (`editor-selection-hint`).
 

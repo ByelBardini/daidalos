@@ -9,11 +9,14 @@ use dioxus::html::{
     set_event_converter,
 };
 
+use daidalos_core::document::{TextureId, TextureRef, TextureScale};
+
 use super::*;
 use crate::i18n::Translator;
 use crate::routes::library::fixtures::dom_events::{
     Listeners, mount, mouse, press_with, rerender, type_text,
 };
+use crate::services::TexturePack;
 
 const STONE: Color = MAP_PALETTE[0].0;
 
@@ -262,4 +265,130 @@ fn mixed_color_starts_with_an_empty_hex_and_no_preset() {
     let html = dioxus_ssr::render(&dom);
     assert!(html.contains("value=\"\" placeholder=\"várias\""), "{html}");
     assert!(!html.contains("aria-pressed=\"true\""), "{html}");
+}
+
+/// O que o popover com abas entregou: as pinturas de textura e as cores.
+#[derive(Clone, Default)]
+struct Painted(Rc<RefCell<Vec<Paint>>>);
+
+impl PartialEq for Painted {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+#[component]
+fn Tabbed(paint: Paint, mixed: bool, outcome: Outcome, painted: Painted) -> Element {
+    let (picks, closes, textures) = (outcome.picks.clone(), outcome.closes, painted.0);
+    rsx! {
+        ColorPopover {
+            label: "Cor do preenchimento",
+            color: paint.fallback_color(),
+            mixed,
+            paint: Some(paint),
+            on_paint: move |picked| textures.borrow_mut().push(picked),
+            on_pick: move |color| picks.borrow_mut().push(color),
+            on_close: move |()| *closes.borrow_mut() += 1,
+        }
+    }
+}
+
+fn tabbed(paint: Paint, mixed: bool) -> (VirtualDom, Listeners, Outcome, Painted) {
+    let (outcome, painted) = (Outcome::default(), Painted::default());
+    let props = TabbedProps {
+        paint,
+        mixed,
+        outcome: outcome.clone(),
+        painted: painted.clone(),
+    };
+    let mut dom = VirtualDom::new_with_props(Tabbed, props);
+    dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
+    let listeners = mount(&mut dom);
+    (dom, listeners, outcome, painted)
+}
+
+fn pedra_lisa() -> Paint {
+    let texture = TexturePack::find("pedra-lisa").expect("the pack has it");
+    Paint::Texture {
+        texture: TextureRef::Builtin {
+            id: TextureId::new(texture.id).expect("valid id"),
+        },
+        scale: TextureScale::DEFAULT,
+        fallback: texture.fallback,
+    }
+}
+
+#[test]
+fn without_a_paint_the_popover_has_no_tabs() {
+    let (dom, _, _) = opened();
+    let html = dioxus_ssr::render(&dom);
+    assert!(!html.contains("paint-tabs"), "{html}");
+    assert!(!html.contains("texture-popover"), "{html}");
+}
+
+#[test]
+fn a_solid_paint_opens_on_the_color_tab() {
+    let (dom, _, _, _) = tabbed(Paint::Solid(STONE), false);
+    let html = dioxus_ssr::render(&dom);
+    assert!(html.contains("role=\"tablist\""), "{html}");
+    assert!(html.contains("value=\"#8a8273\""), "{html}");
+    assert!(!html.contains("Pacote inicial"), "{html}");
+}
+
+#[test]
+fn a_texture_opens_on_the_texture_tab_with_its_swatch_marked() {
+    let (dom, _, _, _) = tabbed(pedra_lisa(), false);
+    let html = dioxus_ssr::render(&dom);
+    assert!(html.contains("color-popover texture-popover"), "{html}");
+    assert!(html.contains("Pacote inicial"), "{html}");
+    assert!(!html.contains("Cor em hexadecimal"), "{html}");
+    assert!(
+        preset(&html, "Pedra lisa").contains("aria-pressed=\"true\""),
+        "{html}"
+    );
+}
+
+#[test]
+fn a_mixed_selection_opens_on_color_and_marks_no_texture() {
+    let (mut dom, listeners, _, _) = tabbed(pedra_lisa(), true);
+    let html = dioxus_ssr::render(&dom);
+    assert!(html.contains("value=\"\" placeholder=\"várias\""), "{html}");
+    mouse(&dom, "click", listeners.with_attr("aria-selected", "false"));
+    dom.render_immediate_to_vec();
+    let html = dioxus_ssr::render(&dom);
+    assert!(html.contains("Pacote inicial"), "{html}");
+    assert!(!html.contains("aria-pressed=\"true\""), "{html}");
+}
+
+#[test]
+fn switching_tabs_keeps_each_choice_going_to_its_own_handler() {
+    let (mut dom, listeners, outcome, painted) = tabbed(Paint::Solid(STONE), false);
+    mouse(&dom, "click", listeners.with_attr("aria-selected", "false"));
+    let on_texture = rerender(&mut dom);
+    mouse(
+        &dom,
+        "click",
+        on_texture.with_attr("aria-label", "Pedra lisa"),
+    );
+    rerender(&mut dom);
+    assert_eq!(painted.0.borrow().last(), Some(&pedra_lisa()));
+    assert_eq!(outcome.last_pick(), None, "a texture is not a color pick");
+    mouse(
+        &dom,
+        "click",
+        on_texture.with_attr("aria-selected", "false"),
+    );
+    let on_color = rerender(&mut dom);
+    mouse(&dom, "click", on_color.with_attr("aria-label", "Tijolo"));
+    rerender(&mut dom);
+    assert_eq!(outcome.last_pick(), Some(MAP_PALETTE[7].0));
+}
+
+#[test]
+fn escape_closes_from_the_texture_tab_too() {
+    let (mut dom, listeners, outcome, _) = tabbed(pedra_lisa(), false);
+    let dialog = listeners.of("keydown")[0];
+    press_with(&dom, dialog, Key::Escape, Modifiers::empty());
+    dom.render_immediate_to_vec();
+    assert_eq!(*outcome.closes.borrow(), 1);
 }

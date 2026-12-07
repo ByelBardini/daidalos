@@ -1,6 +1,6 @@
 # Ferramentas, moldura e rota `/maps/:id`
 
-As ferramentas (`app/src/editor/tool.rs`), a moldura da tela (`app/src/editor/frame/` + `app/src/routes/editor.rs`) e a rota que abre o mapa (`app/src/routes/editor/open_map.rs`). Hub: [`../editor.md`](../editor.md). Props e HTML dos componentes da moldura: [`../app/interface.md`](../app/interface.md).
+As ferramentas (`app/src/editor/tool.rs`), a moldura da tela (`app/src/editor/frame/` + `app/src/routes/editor.rs`) e a rota que abre o mapa (`app/src/routes/editor/open_map.rs`). Hub: [`../editor.md`](../editor.md). Props e HTML dos componentes da moldura: [`../app/interface-moldura.md`](../app/interface-moldura.md).
 
 ## Ferramentas (`app/src/editor/tool.rs`)
 

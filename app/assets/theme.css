@@ -693,6 +693,28 @@ kbd {
   );
 }
 
+/* Textura enviada que falta neste computador: a amostra ganha um "!" */
+.style-swatch--missing {
+  position: relative;
+  background-size: cover;
+}
+
+.style-swatch--missing::after {
+  content: '!';
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-destructive);
+  color: var(--color-foreground);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
 /* Espessuras do contorno: cada botão desenha o traço; o grupo tem os 28 px
    da amostra, para a barra não crescer quando o contorno liga */
 .stroke-widths {
@@ -857,6 +879,86 @@ kbd {
 
 .color-popover__preset[aria-pressed='true'] {
   border: 2px solid var(--color-primary);
+}
+
+/* Abas Cor | Textura do seletor (editor/frame/texture_tab.rs) */
+.paint-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.paint-tabs__tab {
+  height: 32px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--color-muted-foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.paint-tabs__tab[aria-selected='true'] {
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
+}
+
+.paint-tabs__tab:focus-visible,
+.texture-option:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-primary);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.texture-title {
+  margin: 2px 0 -4px;
+  color: var(--color-muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.texture-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.texture-option {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 2px;
+  background-size: cover;
+  cursor: pointer;
+}
+
+.texture-option[aria-pressed='true'] {
+  border: 2px solid var(--color-primary);
+}
+
+.texture-empty {
+  margin: 0;
+  color: var(--color-placeholder);
+  font-size: 12px;
+}
+
+.texture-scale {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-label);
+  font-size: 13px;
+}
+
+.texture-scale__value {
+  min-width: 9ch;
+  color: var(--color-muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: right;
 }
 
 /* Prévia do traço no viewport (editor/viewport/draft_overlay.rs): por cima

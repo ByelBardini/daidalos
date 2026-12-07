@@ -25,6 +25,9 @@ fluent-bundle = "0.16"
 unic-langid = "0.9"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 keyring = { version = "3.6", features = ["windows-native"] }
+rfd = "0.15"
+dirs = "6"
+base64 = "0.22"
 
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
@@ -36,6 +39,7 @@ tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 anyhow = "1"
 argon2 = "0.6"
 sha2 = "0.11"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 rand = "0.10"
 rpassword = "7"
 dotenvy = "0.15"

@@ -1,12 +1,12 @@
 use uuid::Uuid;
 
 use super::*;
-use crate::document::{LayerName, MAP_BACKGROUND_DEFAULT};
+use crate::document::{LayerName, MAP_BACKGROUND_DEFAULT, Paint};
 use crate::geometry::{ShapeGeometry, WorldPoint};
 
 const SCHEMA_1_JSON: &str = r##"{"schema_version":1,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8"}"##;
 
-const REFERENCE_JSON: &str = r##"{"schema_version":3,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8","layers":[{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"floor","shapes":[]}}]}"##;
+const REFERENCE_JSON: &str = r##"{"schema_version":4,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8","layers":[{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"floor","shapes":[]}}]}"##;
 
 const EMPTY_FLOOR: &str = r#""content":{"kind":"floor","shapes":[]}"#;
 
@@ -20,7 +20,12 @@ fn point(x: f32, y: f32) -> WorldPoint {
 
 fn shape(id: u128, geometry: ShapeGeometry) -> AreaFill {
     let id = ShapeId::from_uuid(Uuid::from_u128(id));
-    AreaFill::new(id, geometry, Some(Color::rgb(0x8a, 0x82, 0x73)), None)
+    AreaFill::new(
+        id,
+        geometry,
+        Some(Paint::Solid(Color::rgb(0x8a, 0x82, 0x73))),
+        None,
+    )
 }
 
 fn room() -> AreaFill {
@@ -82,21 +87,68 @@ fn reference_json_reads_back_the_same_document() {
 fn schema_1_json_opens_as_current_schema_with_the_floor_layer() {
     let migrated = read(SCHEMA_1_JSON).unwrap();
     assert_eq!(migrated, crypt());
-    assert_eq!(migrated.schema_version().get(), 3);
+    assert_eq!(migrated.schema_version().get(), 4);
     assert_eq!(serde_json::to_string(&migrated).unwrap(), REFERENCE_JSON);
 }
 
 #[test]
-fn schema_2_shape_opens_with_its_fill_on_and_writes_back_as_schema_3() {
+fn schema_2_shape_opens_with_its_fill_on_and_writes_back_as_schema_4() {
     let shape = r##"{"id":"00000000-0000-0000-0000-000000000001","geometry":{"kind":"rect","min":[1.0,1.0],"max":[9.0,7.0]},"fill":"#8a8273","stroke":null}"##;
     let json = REFERENCE_JSON
-        .replace(r#""schema_version":3"#, r#""schema_version":2"#)
+        .replace(r#""schema_version":4"#, r#""schema_version":2"#)
         .replace(r#""shapes":[]"#, &format!(r#""shapes":[{shape}]"#));
     let migrated = read(&json).unwrap();
     let fill = migrated.layers()[0].shapes()[0].fill();
-    assert_eq!(fill, Some(Color::rgb(0x8a, 0x82, 0x73)));
+    assert_eq!(fill, Some(&Paint::Solid(Color::rgb(0x8a, 0x82, 0x73))));
     let written = serde_json::to_string(&migrated).unwrap();
-    assert!(written.starts_with(r#"{"schema_version":3,"#), "{written}");
+    assert!(written.starts_with(r#"{"schema_version":4,"#), "{written}");
+}
+
+const SCHEMA_3_SHAPE: &str = r##"{"id":"00000000-0000-0000-0000-000000000001","geometry":{"kind":"rect","min":[1.0,1.0],"max":[9.0,7.0]},"fill":"#8a8273","stroke":{"color":"#5b564d","width":0.1}}"##;
+
+fn schema_3_document(shape: &str) -> String {
+    REFERENCE_JSON
+        .replace(r#""schema_version":4"#, r#""schema_version":3"#)
+        .replace(r#""shapes":[]"#, &format!(r#""shapes":[{shape}]"#))
+}
+
+#[test]
+fn schema_3_shape_migrates_to_solid_paints_with_the_same_color_and_width() {
+    let migrated = read(&schema_3_document(SCHEMA_3_SHAPE)).unwrap();
+    assert_eq!(migrated.schema_version().get(), 4);
+    let shape = &migrated.layers()[0].shapes()[0];
+    assert_eq!(
+        shape.fill(),
+        Some(&Paint::Solid(Color::rgb(0x8a, 0x82, 0x73)))
+    );
+    let stroke = shape.stroke().unwrap();
+    assert_eq!(stroke.paint, Paint::Solid(Color::rgb(0x5b, 0x56, 0x4d)));
+    assert_eq!(stroke.width.get(), 0.1);
+}
+
+#[test]
+fn schema_3_shape_without_fill_nor_stroke_migrates_without_paint() {
+    let shape = SCHEMA_3_SHAPE
+        .replace(r##""fill":"#8a8273""##, r#""fill":null"#)
+        .replace(
+            r##""stroke":{"color":"#5b564d","width":0.1}"##,
+            r#""stroke":null"#,
+        );
+    let migrated = read(&schema_3_document(&shape)).unwrap();
+    let shape = &migrated.layers()[0].shapes()[0];
+    assert!(shape.fill().is_none() && shape.stroke().is_none());
+}
+
+#[test]
+fn schema_3_document_writes_back_as_schema_4_and_reads_the_same() {
+    let migrated = read(&schema_3_document(SCHEMA_3_SHAPE)).unwrap();
+    let written = serde_json::to_string(&migrated).unwrap();
+    assert!(written.starts_with(r#"{"schema_version":4,"#), "{written}");
+    assert!(
+        written.contains(r##""fill":{"kind":"color","color":"#8a8273"}"##),
+        "{written}"
+    );
+    assert_eq!(read(&written).unwrap(), migrated);
 }
 
 #[test]
@@ -117,7 +169,7 @@ fn empty_layer_list_is_valid() {
 #[test]
 fn new_document_has_current_schema_default_grid_and_parchment() {
     let map = crypt();
-    assert_eq!(map.schema_version().get(), 3);
+    assert_eq!(map.schema_version().get(), 4);
     assert_eq!(map.grid(), GridSettings::default());
     assert_eq!(map.background(), MAP_BACKGROUND_DEFAULT);
 }
@@ -136,7 +188,7 @@ fn schema_2_without_layers_is_refused() {
 
 #[test]
 fn schema_1_with_layers_is_refused() {
-    let json = REFERENCE_JSON.replace(r#""schema_version":3"#, r#""schema_version":1"#);
+    let json = REFERENCE_JSON.replace(r#""schema_version":4"#, r#""schema_version":1"#);
     let refused = read(&json).unwrap_err();
     assert!(
         refused
@@ -148,10 +200,10 @@ fn schema_1_with_layers_is_refused() {
 
 #[test]
 fn future_schema_version_in_json_is_refused_citing_it() {
-    let json = REFERENCE_JSON.replace(r#""schema_version":3"#, r#""schema_version":4"#);
+    let json = REFERENCE_JSON.replace(r#""schema_version":4"#, r#""schema_version":5"#);
     let refused = read(&json).unwrap_err();
     assert!(
-        refused.to_string().contains("must be <= 3, got 4"),
+        refused.to_string().contains("must be <= 4, got 5"),
         "{refused}"
     );
 }
@@ -161,7 +213,7 @@ fn schema_version_zero_in_json_is_refused() {
     let json = SCHEMA_1_JSON.replace(r#""schema_version":1"#, r#""schema_version":0"#);
     let refused = read(&json).unwrap_err();
     assert!(
-        refused.to_string().contains("must be 1..=3, got 0"),
+        refused.to_string().contains("must be 1..=4, got 0"),
         "{refused}"
     );
 }

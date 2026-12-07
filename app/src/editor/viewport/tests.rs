@@ -1,5 +1,5 @@
 use super::*;
-use daidalos_core::document::{GridThickness, Opacity};
+use daidalos_core::document::{GridThickness, Opacity, Paint};
 use daidalos_core::geometry::PixelsPerCell;
 
 fn camera_at(x: f32, y: f32, zoom: f32) -> Camera {
@@ -207,7 +207,12 @@ mod map_layers {
 
     fn fill(id: u128, geometry: ShapeGeometry) -> AreaFill {
         let id = ShapeId::from_uuid(Uuid::from_u128(id));
-        AreaFill::new(id, geometry, Some(Color::rgb(0x8a, 0x82, 0x73)), None)
+        AreaFill::new(
+            id,
+            geometry,
+            Some(Paint::Solid(Color::rgb(0x8a, 0x82, 0x73))),
+            None,
+        )
     }
 
     /// Sala (retângulo), poço (elipse) e corredor (polígono) na camada Chão.
@@ -296,5 +301,175 @@ mod map_layers {
         let html = render_map(None);
         assert!(!html.contains("map-layer"), "{html}");
         assert!(html.contains("class=\"viewport-grid\""), "{html}");
+    }
+}
+
+mod textured_shapes {
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    use daidalos_core::commands::EditCommand;
+    use daidalos_core::document::{
+        AreaFill, ContentHash, DocumentName, LayerId, MapDocument, ShapeId, ShapeStroke,
+        StrokeWidth, TextureId, TextureRef, TextureScale,
+    };
+    use daidalos_core::geometry::{ShapeGeometry, WorldRect};
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::services::{InMemoryTextureStore, TexturePack, TextureStore};
+
+    fn point(x: f32, y: f32) -> WorldPoint {
+        WorldPoint::new(x, y).expect("test point is finite")
+    }
+
+    fn texture(id: &str, scale: f32) -> Paint {
+        Paint::Texture {
+            texture: TextureRef::Builtin {
+                id: TextureId::new(id).expect("valid id"),
+            },
+            scale: TextureScale::new(scale).expect("valid scale"),
+            fallback: Color::rgb(0x11, 0x22, 0x33),
+        }
+    }
+
+    fn upload(hash: &ContentHash) -> Paint {
+        Paint::Texture {
+            texture: TextureRef::Upload { hash: hash.clone() },
+            scale: TextureScale::DEFAULT,
+            fallback: Color::rgb(0x44, 0x55, 0x66),
+        }
+    }
+
+    fn room(id: u128, x: f32, fill: Option<Paint>, stroke: Option<ShapeStroke>) -> AreaFill {
+        let rect = WorldRect::from_corners(point(x, 1.0), point(x + 2.0, 3.0));
+        let geometry = ShapeGeometry::rect(rect).expect("valid rect");
+        AreaFill::new(
+            ShapeId::from_uuid(Uuid::from_u128(id)),
+            geometry,
+            fill,
+            stroke,
+        )
+    }
+
+    fn document(shapes: Vec<AreaFill>) -> Rc<MapDocument> {
+        let mut map = MapDocument::new(DocumentName::new("Cripta").expect("valid name"));
+        for shape in shapes {
+            EditCommand::AddShape {
+                layer: LayerId::FIRST,
+                shape,
+            }
+            .apply(&mut map)
+            .expect("the floor layer takes the shape");
+        }
+        Rc::new(map)
+    }
+
+    fn render(
+        camera: Camera,
+        document: Rc<MapDocument>,
+        store: Option<Arc<dyn TextureStore>>,
+    ) -> String {
+        let props = ViewportProps::builder()
+            .camera(camera)
+            .size(screen_956_by_718())
+            .grid(GridSettings::default())
+            .document(Some(document))
+            .build();
+        let mut dom = VirtualDom::new_with_props(Viewport, props);
+        if let Some(store) = store {
+            dom.insert_any_root_context(Box::new(store));
+        }
+        dom.rebuild_in_place();
+        dioxus_ssr::render(&dom)
+    }
+
+    fn at_70() -> Camera {
+        camera_at(0.0, 0.0, 70.0)
+    }
+
+    #[test]
+    fn builtin_fill_becomes_a_world_anchored_pattern_of_scale_times_zoom() {
+        let map = document(vec![room(1, 1.0, Some(texture("pedra-lisa", 2.0)), None)]);
+        let html = render(camera_at(-0.5, 0.0, 70.0), map, None);
+        assert!(html.contains("<pattern"), "{html}");
+        assert!(html.contains(r#"patternUnits="userSpaceOnUse""#), "{html}");
+        assert!(
+            html.contains(r#"x="35""#) && html.contains(r#"width="140""#),
+            "{html}"
+        );
+        assert!(
+            html.contains("<image href=\"data:image/png;base64,"),
+            "{html}"
+        );
+        assert!(html.contains(r#"fill="url(#tex-b-pedra-lisa-"#), "{html}");
+        assert!(!html.contains("data-texture-missing"), "{html}");
+    }
+
+    #[test]
+    fn textured_stroke_uses_the_pattern_with_the_zoomed_width() {
+        let stroke = ShapeStroke {
+            paint: texture("laje-escura", 1.0),
+            width: StrokeWidth::new(0.1).expect("valid width"),
+        };
+        let map = document(vec![room(1, 1.0, None, Some(stroke))]);
+        let html = render(at_70(), map, None);
+        assert!(
+            html.contains(r#"stroke="url(#tex-b-laje-escura-"#),
+            "{html}"
+        );
+        assert!(html.contains(r#"stroke-width="7""#), "{html}");
+    }
+
+    #[test]
+    fn same_texture_and_scale_on_two_shapes_share_one_pattern() {
+        let paint = texture("pedra-lisa", 2.0);
+        let map = document(vec![
+            room(1, 1.0, Some(paint.clone()), None),
+            room(2, 5.0, Some(paint), None),
+        ]);
+        let html = render(at_70(), map, None);
+        assert_eq!(html.matches("<pattern").count(), 1, "{html}");
+        assert_eq!(
+            html.matches(r#"fill="url(#tex-b-pedra-lisa-"#).count(),
+            2,
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn upload_in_the_store_is_drawn_and_absent_one_falls_back_with_a_mark() {
+        let store = InMemoryTextureStore::default();
+        let image = store
+            .import(TexturePack::all()[1].bytes)
+            .expect("valid png");
+        let absent = ContentHash::from_hex(&"ab".repeat(32)).expect("64 hex digits");
+        let map = document(vec![
+            room(1, 1.0, Some(upload(&image.hash)), None),
+            room(2, 5.0, Some(upload(&absent)), None),
+        ]);
+        let html = render(at_70(), map, Some(Arc::new(store)));
+        assert_eq!(html.matches("<pattern").count(), 1, "{html}");
+        assert!(html.contains(r##"fill="#445566""##), "{html}");
+        assert_eq!(html.matches("data-texture-missing").count(), 1, "{html}");
+    }
+
+    #[test]
+    fn solid_shape_has_no_pattern_and_no_mark() {
+        let solid = Some(Paint::Solid(Color::rgb(0x8a, 0x82, 0x73)));
+        let html = render(at_70(), document(vec![room(1, 1.0, solid, None)]), None);
+        assert!(
+            !html.contains("<pattern") && !html.contains("<defs"),
+            "{html}"
+        );
+        assert!(!html.contains("data-texture-missing"), "{html}");
+        assert!(html.contains(r##"fill="#8a8273""##), "{html}");
+    }
+
+    #[test]
+    fn textured_shape_outside_the_view_adds_no_pattern() {
+        let map = document(vec![room(1, 500.0, Some(texture("pedra-lisa", 2.0)), None)]);
+        let html = render(at_70(), map, None);
+        assert!(!html.contains("<pattern"), "{html}");
     }
 }

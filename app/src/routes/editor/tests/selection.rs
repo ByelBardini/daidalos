@@ -2,7 +2,7 @@
 //! redimensionar viram um comando só (um Ctrl+Z), Del apaga, Esc limpa e a
 //! barra de estilo da seleção repinta as selecionadas.
 
-use daidalos_core::document::{AreaFill, Color};
+use daidalos_core::document::{AreaFill, Color, Paint};
 use daidalos_core::geometry::{ShapeView, WorldRect};
 use dioxus::core::ElementId;
 use dioxus::html::Modifiers;
@@ -179,9 +179,13 @@ fn style_bar_repaints_the_selected_shapes_in_one_step() {
         "#a0503a",
     );
     dom.render_immediate_to_vec();
-    let brick = Some(Color::rgb(0xa0, 0x50, 0x3a));
-    let fills: Vec<Option<Color>> = snapshot.shapes().iter().map(AreaFill::fill).collect();
-    assert_eq!(fills, vec![brick, brick]);
+    let brick = Some(Paint::Solid(Color::rgb(0xa0, 0x50, 0x3a)));
+    let fills: Vec<Option<Paint>> = snapshot
+        .shapes()
+        .iter()
+        .map(|shape| shape.fill().cloned())
+        .collect();
+    assert_eq!(fills, vec![brick.clone(), brick.clone()]);
 
     press(
         &mut dom,
@@ -189,7 +193,11 @@ fn style_bar_repaints_the_selected_shapes_in_one_step() {
         "z",
         Modifiers::CONTROL,
     );
-    let fills: Vec<Option<Color>> = snapshot.shapes().iter().map(AreaFill::fill).collect();
+    let fills: Vec<Option<Paint>> = snapshot
+        .shapes()
+        .iter()
+        .map(|shape| shape.fill().cloned())
+        .collect();
     assert!(fills.iter().all(|fill| *fill != brick), "{fills:?}");
 }
 

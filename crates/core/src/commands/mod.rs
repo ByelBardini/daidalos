@@ -12,7 +12,7 @@ pub use error::CommandError;
 pub use history::{HISTORY_LIMIT, History};
 
 use crate::document::{
-    AreaFill, Color, Layer, LayerId, LayerName, MapDocument, Opacity, ShapeId, ShapeStroke,
+    AreaFill, Layer, LayerId, LayerName, MapDocument, Opacity, Paint, ShapeId, ShapeStroke,
 };
 use crate::geometry::ShapeGeometry;
 use shape_commands::StylePatch;
@@ -126,7 +126,7 @@ pub enum EditCommand {
         ids: Vec<ShapeId>,
         /// O preenchimento novo; `None` não mexe, `Some(None)` tira o
         /// preenchimento.
-        fill: Option<Option<Color>>,
+        fill: Option<Option<Paint>>,
         /// O contorno novo; `None` não mexe, `Some(None)` tira o contorno.
         stroke: Option<Option<ShapeStroke>>,
     },
@@ -136,7 +136,7 @@ pub enum EditCommand {
         /// A camada.
         layer: LayerId,
         /// `(forma, preenchimento, contorno)`.
-        styles: Vec<(ShapeId, Option<Color>, Option<ShapeStroke>)>,
+        styles: Vec<(ShapeId, Option<Paint>, Option<ShapeStroke>)>,
     },
     /// Vários comandos como um passo só: aplica em ordem e, se um falha,
     /// desfaz os já aplicados (atômico). Inverso: `Batch` dos inversos, do
@@ -244,7 +244,7 @@ mod fixtures {
     use uuid::Uuid;
 
     use crate::document::{
-        AreaFill, Color, DocumentName, Layer, LayerId, LayerName, MapDocument, ShapeId,
+        AreaFill, Color, DocumentName, Layer, LayerId, LayerName, MapDocument, Paint, ShapeId,
     };
     use crate::geometry::{ShapeGeometry, WorldPoint};
 
@@ -268,7 +268,12 @@ mod fixtures {
             let center = WorldPoint::new(0.0, 0.0).unwrap();
             let circle = ShapeGeometry::ellipse(center, 1.0, 1.0).unwrap();
             let shape_id = ShapeId::from_uuid(Uuid::from_u128(id));
-            let shape = AreaFill::new(shape_id, circle, Some(Color::rgb(0, 0, 0)), None);
+            let shape = AreaFill::new(
+                shape_id,
+                circle,
+                Some(Paint::Solid(Color::rgb(0, 0, 0))),
+                None,
+            );
             target.shapes_mut().push(shape);
         }
         target

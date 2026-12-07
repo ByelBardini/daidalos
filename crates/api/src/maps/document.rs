@@ -67,11 +67,11 @@ mod tests {
     use super::*;
 
     const FLOOR_SHAPES: &str = r#"{"kind":"floor","shapes":[]}"#;
-    const TWO_POINT_POLYGON: &str = r##"{"kind":"floor","shapes":[{"id":"00000000-0000-7000-8000-0000000000aa","geometry":{"kind":"polygon","points":[[1.0,1.0],[4.0,1.0]]},"fill":"#8a8273","stroke":null}]}"##;
+    const TWO_POINT_POLYGON: &str = r##"{"kind":"floor","shapes":[{"id":"00000000-0000-7000-8000-0000000000aa","geometry":{"kind":"polygon","points":[[1.0,1.0],[4.0,1.0]]},"fill":{"kind":"color","color":"#8a8273"},"stroke":null}]}"##;
 
     fn document_with(content: &str) -> String {
         format!(
-            r##"{{"schema_version":3,"name":"Cripta do Rei Afogado","grid":{{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true}},"background":"#d9cfb8","layers":[{{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{content}}}]}}"##
+            r##"{{"schema_version":4,"name":"Cripta do Rei Afogado","grid":{{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true}},"background":"#d9cfb8","layers":[{{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{content}}}]}}"##
         )
     }
 
@@ -123,5 +123,40 @@ mod tests {
             serde_json::from_str::<SaveMapDocumentRequest>(&json).unwrap(),
             request
         );
+    }
+
+    fn textured_shape(fill: &str) -> String {
+        format!(
+            r#"{{"kind":"floor","shapes":[{{"id":"00000000-0000-7000-8000-0000000000aa","geometry":{{"kind":"rect","min":[1.0,1.0],"max":[9.0,7.0]}},"fill":{fill},"stroke":null}}]}}"#
+        )
+    }
+
+    fn error_of(fill: &str) -> String {
+        let json = request_json("", &textured_shape(fill));
+        serde_json::from_str::<SaveMapDocumentRequest>(&json)
+            .unwrap_err()
+            .to_string()
+    }
+
+    #[test]
+    fn request_refuses_a_texture_scale_out_of_range() {
+        let fill = r##"{"kind":"texture","texture":{"kind":"builtin","id":"pedra-lisa"},"scale":99,"fallback":"#8a8273"}"##;
+        // O `FillInput` untagged do core engole a mensagem da faixa; a recusa é o que vale aqui.
+        let _refusal = error_of(fill);
+    }
+
+    #[test]
+    fn request_refuses_an_upload_hash_with_ten_digits() {
+        let fill = r##"{"kind":"texture","texture":{"kind":"upload","hash":"0123456789"},"scale":2.0,"fallback":"#8a8273"}"##;
+        let _refusal = error_of(fill);
+    }
+
+    #[test]
+    fn request_accepts_a_builtin_texture_fill_and_round_trips_it() {
+        let fill = r##"{"kind":"texture","texture":{"kind":"builtin","id":"pedra-lisa"},"scale":2.0,"fallback":"#8a8273"}"##;
+        let json = request_json("", &textured_shape(fill));
+        let request: SaveMapDocumentRequest = serde_json::from_str(&json).unwrap();
+        let again = serde_json::to_string(&request).unwrap();
+        assert!(again.contains(fill), "{again}");
     }
 }
