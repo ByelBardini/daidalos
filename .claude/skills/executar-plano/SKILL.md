@@ -2,7 +2,7 @@
 name: executar-plano
 description: Executa um plano do /planejamento como orquestrador — lê o plano (fases, arquivos de dono, dependências), monta ondas de até 4 fases, abre uma sessão do app por fase no mesmo checkout, passa por um portão de qualidade a cada onda (fmt, clippy, testes da onda) e, no fim, abre uma sessão com o /atualizar-contexto (esforço alto) e outra com o /commit (esforço baixo). Não implementa nada sozinho. Use quando o usuário pedir para executar, implementar, rodar ou tocar um plano de docs/plans/.
 argument-hint: <docs/plans/<data>-<slug>/ ou docs/plans/<data>-<slug>.md>
-allowed-tools: Read, Grep, Glob, Edit, Write, AskUserQuestion, Bash(cargo:*), Bash(docker:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git branch:*), Bash(git switch:*), Bash(git rev-parse:*), Bash(ls:*), Bash(mkdir:*), Bash(rm:*)
+allowed-tools: Read, Grep, Glob, Edit, Write, AskUserQuestion, Monitor, ToolSearch, SendMessage, Bash(cargo:*), Bash(docker:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git branch:*), Bash(git switch:*), Bash(git rev-parse:*), Bash(ls:*), Bash(mkdir:*), Bash(rm:*)
 ---
 
 # /executar-plano — Orquestrar um plano em sessões paralelas
@@ -20,6 +20,7 @@ Você é o **orquestrador**: abre as sessões, confere o que elas entregam e dec
 3. **Nenhuma onda sai com o portão da anterior vermelho.** Vermelho volta uma vez para a sessão dona, com a saída crua. Se ficar vermelho de novo, pare e relate (é a regra do CLAUDE.md: correção que falha duas vezes para).
 4. **Nunca faça push, nem commit pelas fases.** O único commit é o da sessão do `/commit`, no fim, e ele não faz push.
 5. **Achado `erro` na leitura para tudo.** Um ciclo, uma dependência inexistente ou um plano sem fase: mostre o achado e pergunte. Não tente adivinhar a ordem.
+6. **Nunca termine o turno com onda aberta ou portão pendente.** Só `parado`, pergunta ao usuário ou fim do plano encerram o turno. O aviso `<side-sessions-event>` do app é atalho, não requisito: ele fica retido em vários casos (muitos avisos seguidos sem mensagem do usuário, turno parado ou falho, usuário mexendo numa sessão da onda), e quem depende só dele trava até o usuário escrever.
 
 ## Ler o plano
 
@@ -38,6 +39,7 @@ Mostre a tabela das ondas (onda, fase, título, arquivos de dono, travas, avisos
 
 ## Pré-voo
 
+0. **Retomada.** Se `<pasta da execução>/estado.md` já existe, leia-o e retome do passo gravado: não refaça branch, build nem `git status`, não reabra sessão cuja `local_…` ainda está viva em `list_sessions {"linked": true}` e não repita o pré-voo. `esperando` rearma o `Monitor` da onda gravada; `portao` roda o portão; `fechamento` segue do passo em que parou; `parado` pergunta ao usuário. O plano é relido (dá o contexto para julgar as notas), mas as ondas já verdes não rodam de novo.
 1. Leia o plano inteiro (na pasta, o README e todos os arquivos de fase), o `AGENTS.md` e o hub de `docs/context/` de cada área que ele toca: é o que você vai precisar para julgar as notas.
 2. Leia o plano pelas regras acima. Com achado `erro`, pare (regra 5). Com `aviso`, siga e cite o aviso na tabela das ondas.
 3. `git status --short` e `git branch --show-current`:
@@ -95,8 +97,13 @@ Para cada onda, na ordem da tabela:
    - `prompt`: o brief inteiro, sem resumir;
    - `background`: o objetivo do plano, as decisões tomadas e onde esta fase entra no todo, em 3 a 6 frases;
    - sem `effort`, `model` nem `permission_mode`: a fase herda os do orquestrador.
-3. Mostre a tabela da onda (fase, título, sessão linkada, arquivos de dono) e **termine o turno**. O app acorda você com um `<side-sessions-event>` quando a onda termina. Não verifique o estado por conta própria, nem com `sleep` ou `Monitor`.
-4. Se a sessão parar para perguntar algo ao usuário, a resposta é dele, lá. Espere.
+3. Mostre a tabela da onda (fase, título, sessão linkada, arquivos de dono) , grave o estado e **espere no mesmo turno** (regra 6):
+   - `<pasta da execução>/estado.md`: plano, onda atual, fases da onda com o id `local_…` de cada sessão, `passo: esperando` (os outros são `portao`, `fechamento`, `parado`) e a hora. Reescreva a cada mudança de passo ou de onda.
+   - Carregue o `Monitor` pelo `ToolSearch` e arme um until-loop que sai quando todos os `<pasta da execução>/notas/fase-<N>.md` da onda existem, ou quando passam 45 min (a saída diz `timeout`).
+   - Chegando o `<side-sessions-event>` antes do `Monitor`, vá ao portão e pare o `Monitor` (`TaskStop`).
+   - Saída do `Monitor` por notas completas: vá ao portão no mesmo turno.
+4. Saída por `timeout`: `mcp__ccd_session_mgmt__list_sessions` com `{"linked": true}` (carregue pelo `ToolSearch`). Sessão da onda **parada sem nota** é vermelho (regra 3 e passo 6 do portão). Sessão **ocupada** (ou esperando o usuário) rearma o `Monitor` por mais 45 min. Todas paradas com nota: portão.
+5. Se a sessão parar para perguntar algo ao usuário, a resposta é dele, lá: o `Monitor` continua armado e o timeout cobre a demora.
 
 ## Portão (a cada onda)
 
@@ -104,19 +111,19 @@ Ao acordar com a onda terminada:
 
 1. Leia `<pasta da execução>/notas/fase-<N>.md` de cada fase da onda. Fase sem nota, com pendência ou com desvio que muda uma fase seguinte conta como vermelho, e o desvio vai para você decidir com o usuário.
 2. `git diff --name-only` (e `git status --short` para os novos): todo arquivo mudado tem que ser de dono de uma fase da onda, estar listado como "fora da lista" numa nota ou constar em `antes.txt`. Arquivo de ninguém é vermelho. Nenhuma trava pode ter sobrado em `travas/`.
-3. Da raiz: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` e `cargo test -p <crate>` de cada crate que a onda tocou. Os testes de `server/tests/` rodam num Postgres descartável **seu**, na porta 5470 (receita do `/testar`), com o container novo a cada portão.
+3. Da raiz, **todo `cargo` e `docker` com `run_in_background: true`**, um por vez, na ordem `cargo fmt --all --check` → `cargo clippy --workspace --all-targets -- -D warnings` → `cargo test -p <crate>` de cada crate que a onda tocou. Dispare o próximo só quando a notificação de saída do anterior chegar; nunca `sleep`, nunca `cargo` em primeiro plano (o clippy passa de 2 min) e nunca dois ao mesmo tempo (lock do `target/`). Os testes de `server/tests/` rodam num Postgres descartável **seu**, na porta 5470 (receita do `/testar`), com o container novo a cada portão.
 4. Onda com fase dona de arquivo em `app/src/`: rode de novo a lente de interface nas mesmas pastas e compare com `interface-antes-onda-<N>.txt` pela chave `arquivo · regra · trecho` (sem o número da linha, que anda com a edição). Achado novo é vermelho da fase dona do arquivo; o que já estava na linha de base não é.
-5. Se tudo der verde, a próxima onda sai, sem perguntar. Mostre uma linha por fase (verde, testes que rodaram).
-6. Se der vermelho, carregue o `SendMessage` pelo `ToolSearch` e mande para a sessão dona (`to`: o id `local_…` do `start_session`) a saída crua e o que falta. Ela trabalha e você acorda de novo. Se o mesmo portão ficar vermelho de novo, pare: marque no plano (ou no README) `> **Status:** parado na fase <N>` e relate o que passou, o que falhou (com a saída) e o que não começou.
+5. Se tudo der verde, mostre uma linha por fase (verde, testes que rodaram) e **abra a próxima onda nesta mesma mensagem**, sem perguntar e sem esperar "continue": reescreva o `estado.md` (onda nova, `passo: esperando`) e siga o passo 1 de "Ondas". Era a última onda: vá ao "Fechamento".
+6. Se der vermelho, carregue o `SendMessage` pelo `ToolSearch` e mande para a sessão dona (`to`: o id `local_…` do `start_session`) a saída crua e o que falta. Reescreva o `estado.md` e, no mesmo turno, rearme o `Monitor` na nota nova (o until-loop de "Ondas" passo 3, esperando a nota que a sessão regrava, com os 45 min de `timeout`), sem depender do aviso. Ao sair, rode o portão de novo. Se o mesmo portão ficar vermelho de novo, pare: marque no plano (ou no README) `> **Status:** parado na fase <N>` e relate o que passou, o que falhou (com a saída) e o que não começou.
 
 ## Fechamento
 
 Depois da última onda verde:
 
-1. Rode o portão final da raiz: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (com o `DATABASE_URL` de um Postgres descartável novo, para a integração entrar) e `cargo machete` se estiver instalado. Se der vermelho, volte à regra 3 com a fase dona do arquivo.
-2. Abra a sessão do contexto e espere que ela termine: `start_session` com `name: "contexto"`, `use_worktree: false`, `wake_when_done: true`, `effort: "high"` e `prompt`: `/atualizar-contexto <resumo do que o plano entregou, com os caminhos das notas>`. O `effort` não sobe acima do seu: se você está abaixo de high, tire o campo e diga isso em uma linha.
-3. Ao acordar, confira no `git diff --name-only` que ela só mexeu em `docs/context/` e no `AGENTS.md`.
-4. Abra a sessão do commit: `start_session` com `name: "commit"`, `use_worktree: false`, `wake_when_done: true`, `effort: "low"` e `prompt`: `/commit <uma frase do que o plano entregou>`. Se houver `antes.txt`, acrescente: "estes arquivos já estavam alterados antes da execução e não são deste plano: não os inclua sem perguntar", com a lista.
+1. Rode o portão final da raiz, com `run_in_background: true`, um comando por vez e sem `sleep` (como no passo 3 do portão): `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (com o `DATABASE_URL` de um Postgres descartável novo, para a integração entrar) e `cargo machete` se estiver instalado. Se der vermelho, volte à regra 3 com a fase dona do arquivo.
+2. Abra a sessão do contexto e espere que ela termine: `start_session` com `name: "contexto"`, `use_worktree: false`, `wake_when_done: true`, `effort: "high"` e `prompt`: `/atualizar-contexto <resumo do que o plano entregou, com os caminhos das notas>`. O `effort` não sobe acima do seu: se você está abaixo de high, tire o campo e diga isso em uma linha. Peça no prompt: "ao terminar, grave `<pasta da execução>/notas/contexto.md` com o que mudou". Grave `passo: fechamento` no `estado.md` e arme o `Monitor` até `notas/contexto.md` existir (timeout de 45 min e fallback por `list_sessions`, como nas fases).
+3. Ao acordar (nota ou aviso), confira no `git diff --name-only` que ela só mexeu em `docs/context/` e no `AGENTS.md`.
+4. Abra a sessão do commit: `start_session` com `name: "commit"`, `use_worktree: false`, `wake_when_done: true`, `effort: "low"` e `prompt`: `/commit <uma frase do que o plano entregou>` mais "ao terminar, grave `<pasta da execução>/notas/commit.md` com os commits feitos". Arme o `Monitor` até `notas/commit.md` existir (mesmas regras). Se houver `antes.txt`, acrescente: "estes arquivos já estavam alterados antes da execução e não são deste plano: não os inclua sem perguntar", com a lista.
 5. Ao acordar: `git log --oneline -<n>` mostra os commits. No plano (ou no README), `> **Status:** executado`. Rode `rm -rf <pasta da execução>/travas` e `docker rm -f` nos containers `daidalos-exec-*` e no seu.
 6. Relatório final: as sessões linkadas (`[título](#local_<id>)`), os commits, o que ficou de fora e os avisos da leitura que viraram realidade. Ofereça arquivar as sessões (só com o sim do usuário).
 
@@ -130,3 +137,5 @@ Depois da última onda verde:
 - **Vermelho falso por carga:** 4 sessões rodando testes mais o `dx serve` do usuário deixam o portão lento e os testes de tempo frágeis. O portão roda com as sessões paradas.
 - **Plano antigo sai serial:** fases sem `**Arquivos:**` com caminho inteiro rodam uma por onda. Para ganhar paralelismo, acrescente `**Depende de:**` e `**Arquivos:**` às fases antes de executar e releia o plano.
 - **O `.execucao/` mora dentro da pasta do plano** (`docs/plans/<data>-<slug>/.execucao/`), e não em `docs/plans/.execucao/<slug>/` como no arquivo único. Notas, travas e `antes.txt` seguem a pasta da execução do brief; não monte o caminho à mão.
+- **O `<side-sessions-event>` não é confiável.** Ele fica retido depois de vários avisos seguidos sem mensagem do usuário, depois de turno parado ou falho e quando o usuário mexe numa sessão da onda: por isso nunca é o único mecanismo de espera; o `Monitor` nas notas é.
+- **`cargo` em primeiro plano estoura o limite de 2 min** do comando e o turno morre sem saída. Clippy e testes do workspace vão sempre com `run_in_background: true`, e a saída chega pela notificação, não por `sleep`.
