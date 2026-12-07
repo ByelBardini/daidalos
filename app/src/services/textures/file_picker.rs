@@ -60,8 +60,9 @@ fn read_picked(path: &Path) -> Result<PickedTexture, FilePickError> {
     })?;
     let name = path
         .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
     Ok(PickedTexture::Picked { bytes, name })
 }
 
