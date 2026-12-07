@@ -9,3 +9,4 @@ pub mod commands;
 pub mod document;
 pub mod geometry;
 pub mod library;
+pub mod texture;

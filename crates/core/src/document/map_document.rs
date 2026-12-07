@@ -20,7 +20,7 @@ use crate::geometry::WorldRect;
 /// ```
 /// use daidalos_core::document::SchemaVersion;
 ///
-/// assert_eq!(SchemaVersion::CURRENT.get(), 3);
+/// assert_eq!(SchemaVersion::CURRENT.get(), 4);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(into = "u32")]
@@ -29,7 +29,7 @@ pub struct SchemaVersion(u32);
 impl SchemaVersion {
     /// A versão que este código escreve. Mudou a forma do documento: sobe
     /// este número e acrescenta o passo em `upgrade`.
-    pub const CURRENT: Self = Self(3);
+    pub const CURRENT: Self = Self(4);
 
     /// O número da versão.
     ///
@@ -177,7 +177,7 @@ pub enum MapDocumentError {
     },
 }
 
-/// O documento do mapa (schema 2): nome, grid, fundo e camadas de baixo para
+/// O documento do mapa (schema 4): nome, grid, fundo e camadas de baixo para
 /// cima. Lê por um único caminho que conhece a versão do esquema e escreve
 /// sempre a atual. Fora do crate é só leitura: a edição passa pelos comandos.
 ///

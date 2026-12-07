@@ -4,7 +4,7 @@
 
 use super::layer_commands::{document_has_shape, existing_layer_mut};
 use super::{CommandError, EditCommand};
-use crate::document::{AreaFill, Color, Layer, LayerId, MapDocument, ShapeId, ShapeStroke};
+use crate::document::{AreaFill, Layer, LayerId, MapDocument, Paint, ShapeId, ShapeStroke};
 use crate::geometry::ShapeGeometry;
 
 /// O que o `SetShapeStyle` troca; `None` deixa o valor da forma como está.
@@ -13,7 +13,7 @@ pub(super) struct StylePatch {
         clippy::option_option,
         reason = "espelha o fill do EditCommand::SetShapeStyle: None não mexe, Some(None) tira o preenchimento"
     )]
-    pub(super) fill: Option<Option<Color>>,
+    pub(super) fill: Option<Option<Paint>>,
     #[expect(
         clippy::option_option,
         reason = "espelha o stroke do EditCommand::SetShapeStyle: None não mexe, Some(None) tira o contorno"
@@ -84,7 +84,12 @@ pub(super) fn replace_geometry(
     changes: Vec<(ShapeId, ShapeGeometry)>,
 ) -> Result<EditCommand, CommandError> {
     let previous = rewrite_shapes(document, layer, changes, |shape, geometry| {
-        let rewritten = AreaFill::new(shape.id(), geometry, shape.fill(), shape.stroke());
+        let rewritten = AreaFill::new(
+            shape.id(),
+            geometry,
+            shape.fill().cloned(),
+            shape.stroke().cloned(),
+        );
         (rewritten, shape.geometry().clone())
     })?;
     Ok(EditCommand::ReplaceGeometry {
@@ -104,8 +109,12 @@ pub(super) fn set_shape_style(
         .iter()
         .map(|&id| {
             let shape = find_shape(target.shapes(), id)?;
-            let fill = patch.fill.unwrap_or(shape.fill());
-            Ok((id, fill, patch.stroke.unwrap_or(shape.stroke())))
+            let fill = patch.fill.clone().unwrap_or_else(|| shape.fill().cloned());
+            let stroke = patch
+                .stroke
+                .clone()
+                .unwrap_or_else(|| shape.stroke().cloned());
+            Ok((id, fill, stroke))
         })
         .collect::<Result<Vec<_>, CommandError>>()?;
     restore_styles(document, layer, styles)
@@ -114,7 +123,7 @@ pub(super) fn set_shape_style(
 pub(super) fn restore_styles(
     document: &mut MapDocument,
     layer: LayerId,
-    styles: Vec<(ShapeId, Option<Color>, Option<ShapeStroke>)>,
+    styles: Vec<(ShapeId, Option<Paint>, Option<ShapeStroke>)>,
 ) -> Result<EditCommand, CommandError> {
     let changes = styles
         .into_iter()
@@ -122,7 +131,7 @@ pub(super) fn restore_styles(
         .collect();
     let previous = rewrite_shapes(document, layer, changes, |shape, (fill, stroke)| {
         let rewritten = AreaFill::new(shape.id(), shape.geometry().clone(), fill, stroke);
-        (rewritten, (shape.fill(), shape.stroke()))
+        (rewritten, (shape.fill().cloned(), shape.stroke().cloned()))
     })?;
     let styles = previous
         .into_iter()

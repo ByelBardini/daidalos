@@ -1,0 +1,8 @@
+//! Imagem de uma textura enviada pelo usuário: decodifica e valida os bytes de
+//! um PNG, WebP ou JPEG sem tocar em arquivo, rede ou relógio.
+
+mod image_check;
+
+pub use image_check::{
+    MAX_TEXTURE_BYTES, MAX_TEXTURE_SIDE, TextureImage, TextureImageError, check_texture_image,
+};

@@ -16,7 +16,7 @@ use super::map_document::{DocumentName, SchemaVersion};
 ///
 /// assert_eq!(
 ///     MigrationError::FromTheFuture { found: 9 }.to_string(),
-///     "map document schema_version must be <= 3, got 9",
+///     "map document schema_version must be <= 4, got 9",
 /// );
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -46,8 +46,8 @@ pub enum MigrationError {
 }
 
 /// O documento como está gravado, em qualquer versão conhecida: o schema 1
-/// não tem `layers`, o 2 e o 3 têm; o 2 sempre traz o `fill` das formas, o 3
-/// grava `null` na forma sem preenchimento.
+/// não tem `layers`, do 2 em diante têm; o 2 sempre traz o `fill` das formas, o 3
+/// grava `null` na forma sem preenchimento e o 4 grava a pintura (`Paint`).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawMapDocument {
@@ -72,7 +72,10 @@ pub(super) struct UpgradedDocument {
 /// Aplica os passos de migração até [`SchemaVersion::CURRENT`]. 1 → 2: o mapa
 /// ganha a camada inicial "Chão" ([`Layer::first_floor`]). 2 → 3: o
 /// preenchimento das formas virou opcional; o `fill` que o schema 2 sempre
-/// grava é lido como ligado, então a passagem não muda nenhum valor.
+/// grava é lido como ligado, então a passagem não muda nenhum valor. 3 → 4:
+/// `fill` e `stroke.color` (`"#rrggbb"`) viram `Paint::Solid` com a mesma cor;
+/// quem faz é a leitura de `AreaFill`, que aceita as duas formas, então a
+/// passagem aqui só muda a versão.
 pub(super) fn upgrade(raw: RawMapDocument) -> Result<UpgradedDocument, MigrationError> {
     let layers = upgraded_layers(raw.schema_version, raw.layers)?;
     Ok(UpgradedDocument {
@@ -158,11 +161,11 @@ mod tests {
 
     #[test]
     fn future_version_refuses_citing_it() {
-        let refused = upgrade(raw_at(4, Some(Vec::new()))).unwrap_err();
-        assert_eq!(refused, MigrationError::FromTheFuture { found: 4 });
+        let refused = upgrade(raw_at(5, Some(Vec::new()))).unwrap_err();
+        assert_eq!(refused, MigrationError::FromTheFuture { found: 5 });
         assert_eq!(
             refused.to_string(),
-            "map document schema_version must be <= 3, got 4"
+            "map document schema_version must be <= 4, got 5"
         );
     }
 
@@ -172,7 +175,7 @@ mod tests {
         assert_eq!(refused, MigrationError::Unknown { found: 0 });
         assert_eq!(
             refused.to_string(),
-            "map document schema_version must be 1..=3, got 0"
+            "map document schema_version must be 1..=4, got 0"
         );
     }
 }

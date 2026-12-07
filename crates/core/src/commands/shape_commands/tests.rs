@@ -2,8 +2,25 @@ use uuid::Uuid;
 
 use super::super::fixtures::{document_with_layers, layer_id, with_shapes};
 use crate::commands::{CommandError, EditCommand, History};
-use crate::document::{AreaFill, Color, LayerId, MapDocument, ShapeId, ShapeStroke, StrokeWidth};
+use crate::document::{
+    AreaFill, Color, LayerId, MapDocument, Paint, ShapeId, ShapeStroke, StrokeWidth, TextureId,
+    TextureRef, TextureScale,
+};
 use crate::geometry::{ShapeGeometry, WorldPoint, WorldRect};
+
+fn solid(red: u8, green: u8, blue: u8) -> Paint {
+    Paint::Solid(Color::rgb(red, green, blue))
+}
+
+fn stone() -> Paint {
+    Paint::Texture {
+        texture: TextureRef::Builtin {
+            id: TextureId::new("pedra-lisa").unwrap(),
+        },
+        scale: TextureScale::DEFAULT,
+        fallback: Color::rgb(0x8a, 0x82, 0x73),
+    }
+}
 
 fn shape_id(n: u128) -> ShapeId {
     ShapeId::from_uuid(Uuid::from_u128(n))
@@ -16,12 +33,7 @@ fn square_at(x: f32) -> ShapeGeometry {
 }
 
 fn square(n: u128) -> AreaFill {
-    AreaFill::new(
-        shape_id(n),
-        square_at(0.0),
-        Some(Color::rgb(10, 20, 30)),
-        None,
-    )
+    AreaFill::new(shape_id(n), square_at(0.0), Some(solid(10, 20, 30)), None)
 }
 
 /// A camada "Chão" com as formas `ids` (círculos pretos sem contorno).
@@ -111,9 +123,9 @@ fn replace_geometry_of_a_moved_and_a_resized_shape_and_inverse_restores_both() {
     assert_eq!(shapes[0].fill(), square(1).fill());
 }
 
-fn outline(color: Color) -> ShapeStroke {
+fn outline(paint: Paint) -> ShapeStroke {
     ShapeStroke {
-        color,
+        paint,
         width: StrokeWidth::DEFAULT,
     }
 }
@@ -121,19 +133,19 @@ fn outline(color: Color) -> ShapeStroke {
 #[test]
 fn set_style_on_two_differently_styled_shapes_and_inverse_restores_each_style() {
     let mut before = floor_with(&[1]);
-    let red = Some(outline(Color::rgb(200, 0, 0)));
-    let outlined = AreaFill::new(shape_id(2), square_at(4.0), Some(Color::rgb(1, 2, 3)), red);
+    let red = Some(outline(solid(200, 0, 0)));
+    let outlined = AreaFill::new(shape_id(2), square_at(4.0), Some(solid(1, 2, 3)), red);
     before.layers_mut()[0].shapes_mut().push(outlined);
-    let slate = Color::from_hex("#4f6f7a").unwrap();
+    let slate = Paint::Solid(Color::from_hex("#4f6f7a").unwrap());
     let restyle = EditCommand::SetShapeStyle {
         layer: LayerId::FIRST,
         ids: vec![shape_id(1), shape_id(2)],
-        fill: Some(Some(slate)),
+        fill: Some(Some(slate.clone())),
         stroke: Some(None),
     };
     let after = apply_and_undo(&before, restyle);
     for shape in after.layers()[0].shapes() {
-        assert_eq!((shape.fill(), shape.stroke()), (Some(slate), None));
+        assert_eq!((shape.fill(), shape.stroke()), (Some(&slate), None));
     }
 }
 
@@ -144,11 +156,11 @@ fn set_style_with_none_keeps_the_untouched_part() {
         layer: LayerId::FIRST,
         ids: vec![shape_id(1)],
         fill: None,
-        stroke: Some(Some(outline(Color::rgb(9, 9, 9)))),
+        stroke: Some(Some(outline(solid(9, 9, 9)))),
     };
     keep_fill.apply(&mut document).unwrap();
     let shape = &document.layers()[0].shapes()[0];
-    assert_eq!(shape.fill(), Some(Color::rgb(0, 0, 0)));
+    assert_eq!(shape.fill(), Some(&solid(0, 0, 0)));
     assert!(shape.stroke().is_some());
 }
 
@@ -189,7 +201,7 @@ fn every_shape_command(layer: LayerId) -> Vec<EditCommand> {
 }
 
 fn edit_commands(layer: LayerId) -> [EditCommand; 3] {
-    let white = Color::rgb(255, 255, 255);
+    let white = solid(255, 255, 255);
     [
         EditCommand::ReplaceGeometry {
             layer,
@@ -198,7 +210,7 @@ fn edit_commands(layer: LayerId) -> [EditCommand; 3] {
         EditCommand::SetShapeStyle {
             layer,
             ids: vec![shape_id(1)],
-            fill: Some(Some(white)),
+            fill: Some(Some(white.clone())),
             stroke: None,
         },
         EditCommand::RestoreStyles {
@@ -323,7 +335,7 @@ fn batch_of_replace_geometry_and_set_style_is_undone_in_one_step() {
         EditCommand::SetShapeStyle {
             layer: LayerId::FIRST,
             ids: vec![shape_id(1)],
-            fill: Some(Some(Color::rgb(79, 111, 122))),
+            fill: Some(Some(solid(79, 111, 122))),
             stroke: None,
         },
     ]);
@@ -332,4 +344,71 @@ fn batch_of_replace_geometry_and_set_style_is_undone_in_one_step() {
     assert!(history.undo(&mut document).unwrap());
     assert_eq!(document, before);
     assert!(!history.can_undo());
+}
+
+#[test]
+fn set_fill_texture_on_two_shapes_and_inverse_restores_each_style() {
+    let mut before = floor_with(&[1]);
+    let outlined = AreaFill::new(
+        shape_id(2),
+        square_at(4.0),
+        Some(solid(1, 2, 3)),
+        Some(outline(solid(200, 0, 0))),
+    );
+    before.layers_mut()[0].shapes_mut().push(outlined);
+    let restyle = EditCommand::SetShapeStyle {
+        layer: LayerId::FIRST,
+        ids: vec![shape_id(1), shape_id(2)],
+        fill: Some(Some(stone())),
+        stroke: None,
+    };
+    let after = apply_and_undo(&before, restyle);
+    for shape in after.layers()[0].shapes() {
+        assert_eq!(shape.fill(), Some(&stone()));
+    }
+    assert!(after.layers()[0].shapes()[1].stroke().is_some());
+}
+
+fn set_stroke(document: &mut MapDocument, stroke: &ShapeStroke) {
+    let command = EditCommand::SetShapeStyle {
+        layer: LayerId::FIRST,
+        ids: vec![shape_id(1)],
+        fill: None,
+        stroke: Some(Some(stroke.clone())),
+    };
+    command.apply(document).unwrap();
+}
+
+#[test]
+fn set_stroke_texture_keeps_the_width() {
+    let mut document = floor_with(&[1]);
+    let wide = ShapeStroke {
+        paint: solid(9, 9, 9),
+        width: StrokeWidth::new(0.5).unwrap(),
+    };
+    set_stroke(&mut document, &wide);
+    let textured = ShapeStroke {
+        paint: stone(),
+        ..wide
+    };
+    set_stroke(&mut document, &textured);
+    assert_eq!(document.layers()[0].shapes()[0].stroke(), Some(&textured));
+}
+
+#[test]
+fn set_style_with_an_unknown_id_in_a_batch_undoes_the_first_command() {
+    let before = floor_with(&[1]);
+    let mut document = before.clone();
+    let style = |id| EditCommand::SetShapeStyle {
+        layer: LayerId::FIRST,
+        ids: vec![shape_id(id)],
+        fill: Some(Some(stone())),
+        stroke: None,
+    };
+    let refused = EditCommand::Batch(vec![style(1), style(8)]).apply(&mut document);
+    assert_eq!(
+        refused,
+        Err(CommandError::ShapeNotFound { id: shape_id(8) })
+    );
+    assert_eq!(document, before);
 }
