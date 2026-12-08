@@ -1,7 +1,7 @@
 //! A porta que sorteia os ids do documento (camadas e formas): o core só os
 //! carrega, e o app é quem os gera.
 
-use daidalos_core::document::{LayerId, OpeningId, ShapeId, WallId};
+use daidalos_core::document::{LayerId, ObjectId, OpeningId, ShapeId, WallId};
 use uuid::Uuid;
 
 /// Gera ids novos de camada e de forma; o fake é o `SequentialIdSource` dos testes.
@@ -24,6 +24,8 @@ pub trait IdSource: Send + Sync {
     fn wall_id(&self) -> WallId;
     /// Um id de porta ou janela que a parede ainda não usa.
     fn opening_id(&self) -> OpeningId;
+    /// Um id de objeto que o documento ainda não usa.
+    fn object_id(&self) -> ObjectId;
 }
 
 /// [`IdSource`] por UUID v7 (ordenado pelo tempo, como os ids do server): o
@@ -54,6 +56,10 @@ impl IdSource for UuidV7IdSource {
 
     fn opening_id(&self) -> OpeningId {
         OpeningId::from_uuid(Uuid::now_v7())
+    }
+
+    fn object_id(&self) -> ObjectId {
+        ObjectId::from_uuid(Uuid::now_v7())
     }
 }
 
