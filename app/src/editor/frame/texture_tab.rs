@@ -6,6 +6,8 @@
 
 mod import;
 
+pub(super) use import::{image_error_text, yield_once};
+
 use std::sync::{Arc, OnceLock};
 
 use base64::Engine as _;

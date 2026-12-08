@@ -33,11 +33,15 @@ pub enum EditorTool {
     Wall,
     /// Porta/Janela (`D`): encaixa uma abertura numa parede da camada de Paredes.
     OpeningTool,
+    /// Objeto (`O`): coloca o escolhido no painel, na camada de Objetos.
+    ObjectTool,
+    /// Dispersão (`S`): espalha os marcados no painel, na camada de Objetos.
+    Scatter,
 }
 
 impl EditorTool {
     /// Todas as ferramentas, na ordem da barra.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::Select,
         Self::Hand,
         Self::Rectangle,
@@ -45,6 +49,8 @@ impl EditorTool {
         Self::Polygon,
         Self::Wall,
         Self::OpeningTool,
+        Self::ObjectTool,
+        Self::Scatter,
     ];
 
     /// A tecla que escolhe a ferramenta, em maiúscula como aparece no tooltip.
@@ -66,6 +72,8 @@ impl EditorTool {
             Self::Polygon => Some('P'),
             Self::Wall => Some('W'),
             Self::OpeningTool => Some('D'),
+            Self::ObjectTool => Some('O'),
+            Self::Scatter => Some('S'),
         }
     }
 
@@ -89,6 +97,8 @@ impl EditorTool {
             Self::Polygon => IconName::Polygon,
             Self::Wall => IconName::Wall,
             Self::OpeningTool => IconName::Door,
+            Self::ObjectTool => IconName::Object,
+            Self::Scatter => IconName::Scatter,
         }
     }
 
@@ -111,6 +121,8 @@ impl EditorTool {
             Self::Polygon => "editor-tool-polygon",
             Self::Wall => "editor-tool-wall",
             Self::OpeningTool => "editor-tool-opening",
+            Self::ObjectTool => "editor-tool-object",
+            Self::Scatter => "editor-tool-scatter",
         }
     }
 
@@ -133,11 +145,13 @@ impl EditorTool {
             Self::Polygon => "editor-tool-polygon-hint",
             Self::Wall => "editor-tool-wall-hint",
             Self::OpeningTool => "editor-tool-opening-hint",
+            Self::ObjectTool => "editor-tool-object-hint",
+            Self::Scatter => "editor-tool-scatter-hint",
         }
     }
 
     /// Se a ferramenta abre um grupo novo na barra (separador antes dela):
-    /// navegação | formas | paredes.
+    /// navegação | formas | paredes | objetos.
     ///
     /// # Examples
     ///
@@ -150,7 +164,7 @@ impl EditorTool {
     /// ```
     #[must_use]
     pub const fn starts_group(self) -> bool {
-        matches!(self, Self::Rectangle | Self::Wall)
+        matches!(self, Self::Rectangle | Self::Wall | Self::ObjectTool)
     }
 
     /// Se a ferramenta desenha uma forma na camada ativa (a barra as desabilita
@@ -243,7 +257,7 @@ mod tests {
     }
 
     #[test]
-    fn bar_has_the_seven_working_tools_in_order() {
+    fn bar_has_the_eight_working_tools_in_order() {
         let expected = [
             EditorTool::Select,
             EditorTool::Hand,
@@ -252,6 +266,8 @@ mod tests {
             EditorTool::Polygon,
             EditorTool::Wall,
             EditorTool::OpeningTool,
+            EditorTool::ObjectTool,
+            EditorTool::Scatter,
         ];
         assert_eq!(EditorTool::ALL, expected);
     }
@@ -273,6 +289,8 @@ mod tests {
             ('p', EditorTool::Polygon),
             ('w', EditorTool::Wall),
             ('d', EditorTool::OpeningTool),
+            ('o', EditorTool::ObjectTool),
+            ('s', EditorTool::Scatter),
         ];
         for (key, tool) in expected {
             assert_eq!(EditorTool::from_shortcut(key), Some(tool), "key {key}");
@@ -281,7 +299,7 @@ mod tests {
 
     #[test]
     fn shortcuts_of_tools_that_left_pick_nothing() {
-        for key in ['b', 'g', 'e', 'o', 'x', ' '] {
+        for key in ['b', 'g', 'e', 'n', 'x', ' '] {
             assert_eq!(EditorTool::from_shortcut(key), None, "key {key:?}");
         }
     }
@@ -329,12 +347,17 @@ mod tests {
     }
 
     #[test]
-    fn the_rectangle_and_the_wall_start_a_group() {
+    fn the_rectangle_the_wall_and_the_object_start_a_group() {
         let starters: Vec<EditorTool> = EditorTool::ALL
             .into_iter()
             .filter(|tool| tool.starts_group())
             .collect();
-        assert_eq!(starters, [EditorTool::Rectangle, EditorTool::Wall]);
+        let expected = [
+            EditorTool::Rectangle,
+            EditorTool::Wall,
+            EditorTool::ObjectTool,
+        ];
+        assert_eq!(starters, expected);
     }
 
     #[test]

@@ -77,6 +77,7 @@
   --color-guide: #8fb39a;            /* snap, guias, cotas, borda da área de exportação */
   --color-note: #a9d1b4;             /* notas do mestre */
   --color-selection: var(--color-primary);
+  --color-map-paper: #d9cfb8;        /* papel claro sob a miniatura de um objeto */
   --color-map-door: #8b6a46;         /* folha da porta no mapa */
   --color-map-glass: #9fc4cf;        /* vidro da janela no mapa */
 
@@ -321,6 +322,20 @@ kbd {
 
 .wall-window {
   fill: var(--color-map-glass);
+}
+
+/* Objeto ausente (editor/viewport/object_layer.rs): marcador escuro, lido
+   sobre o pergaminho. */
+.object-missing__box {
+  fill: var(--color-panel);
+  fill-opacity: 0.08;
+  stroke: var(--color-input);
+  stroke-width: 2px;
+  stroke-dasharray: 6 4;
+}
+
+.object-missing__mark {
+  fill: var(--color-primary-foreground);
 }
 
 .origin-cross {
@@ -652,6 +667,33 @@ kbd {
 .style-bar__label {
   font-size: 13px;
   color: var(--color-label);
+}
+
+.object-bar__value {
+  min-width: 44px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-foreground);
+}
+
+.object-bar__slider {
+  flex: none;
+  width: 72px;
+}
+
+.object-bar__action {
+  height: 28px;
+  padding: 0 10px;
+  background: none;
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  font-size: 13px;
+  color: var(--color-label);
+}
+
+.object-bar__action[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
 }
 
 .segmented {
@@ -1004,7 +1046,8 @@ kbd {
   outline-offset: var(--focus-ring-offset);
 }
 
-.texture-title {
+.texture-title,
+.objects-title {
   margin: 2px 0 -4px;
   color: var(--color-muted-foreground);
   font-size: 11px;
@@ -1054,6 +1097,77 @@ kbd {
   text-align: right;
 }
 
+/* Painel Objetos (editor/frame/objects_panel.rs), abaixo de Camadas */
+.objects-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 16px 16px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-label);
+  font-size: 13px;
+}
+
+.objects-theme {
+  height: 32px;
+  padding: 0 8px;
+  background: var(--color-card);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  color: var(--color-foreground);
+  font: inherit;
+}
+
+.objects-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.object-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--color-muted-foreground);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.object-tile:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-primary);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.object-tile[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.object-tile__image {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: var(--color-map-paper);
+}
+
+.object-tile__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.objects-note {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--color-input);
+}
+
 /* Prévia do traço no viewport (editor/viewport/draft_overlay.rs): por cima
    do grid, nunca no documento. */
 .draft-shape,
@@ -1067,6 +1181,13 @@ kbd {
 
 .draft-shape,
 .draft-to-cursor {
+  stroke-dasharray: 6 4;
+}
+
+.draft-brush {
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-width: 1.5px;
   stroke-dasharray: 6 4;
 }
 
@@ -1102,8 +1223,14 @@ kbd {
 .selection-handle,
 .vertex-handle,
 .midpoint-handle,
-.opening-handle {
+.opening-handle,
+.rotate-handle {
   fill: var(--color-card);
+  stroke: var(--color-selection);
+  stroke-width: 1.5px;
+}
+
+.rotate-stem {
   stroke: var(--color-selection);
   stroke-width: 1.5px;
 }
@@ -1119,6 +1246,10 @@ kbd {
 /* Cursor da ferramenta Selecionar (editor/selection_gesture.rs). */
 .editor-viewport--move {
   cursor: move;
+}
+
+.editor-viewport--rotate {
+  cursor: grab;
 }
 
 .editor-viewport--resize-nwse {

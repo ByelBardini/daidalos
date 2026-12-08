@@ -7,9 +7,10 @@ use daidalos_app::i18n::Translator;
 use daidalos_app::launch_options::{LaunchOptions, SceneMode};
 use daidalos_app::routes::{EditorScreen, Route, SessionPorts, use_session_root};
 use daidalos_app::services::{
-    CredentialStore, HttpAuthApi, IdSource, InMemoryTextureStore, KeyringCredentialStore,
-    LocalTextureStore, NativeFilePicker, RemoteLibraryRepository, ServerUrl, SystemWallClock,
-    TextureFilePicker, TextureStore, UuidV7IdSource, use_desktop_window_chrome,
+    CredentialStore, HttpAuthApi, IdSource, InMemoryObjectStore, InMemoryTextureStore,
+    KeyringCredentialStore, LocalObjectStore, LocalTextureStore, NativeFilePicker, ObjectStore,
+    RemoteLibraryRepository, ServerUrl, SystemWallClock, TextureFilePicker, TextureStore,
+    UuidV7IdSource, use_desktop_window_chrome,
 };
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder, icon_from_memory};
 use dioxus::prelude::*;
@@ -29,7 +30,8 @@ fn main() {
         .with_context(scene)
         .with_context(id_source())
         .with_context_provider(|| Box::new(texture_store()))
-        .with_context_provider(|| Box::new(texture_picker()));
+        .with_context_provider(|| Box::new(texture_picker()))
+        .with_context_provider(|| Box::new(object_store()));
     // A cena de carga não fala com o server: abre o editor sem a guarda.
     match scene {
         SceneMode::Stress => launcher.launch(StressApp),
@@ -51,6 +53,18 @@ fn texture_store() -> Arc<dyn TextureStore> {
         Err(error) => {
             tracing::warn!(%error, "texture cache unavailable; uploads draw the fallback color");
             Arc::new(InMemoryTextureStore::default())
+        }
+    }
+}
+
+/// O cache dos objetos importados, nas duas cenas. Sem pasta de dados o app
+/// segue com um cache vazio: o set inicial não depende dele.
+fn object_store() -> Arc<dyn ObjectStore> {
+    match LocalObjectStore::in_data_dir() {
+        Ok(store) => Arc::new(store),
+        Err(error) => {
+            tracing::warn!(%error, "object cache unavailable; imports last only this run");
+            Arc::new(InMemoryObjectStore::default())
         }
     }
 }

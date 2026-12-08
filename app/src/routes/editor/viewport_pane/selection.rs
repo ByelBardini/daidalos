@@ -1,6 +1,7 @@
 //! A seleção no viewport: o gesto da ferramenta Selecionar em curso, o
 //! cursor parado sobre a seleção, a prévia de mover/redimensionar (o
-//! documento com a geometria nova) e as teclas da seleção.
+//! documento com a geometria nova) e as teclas da seleção. Numa camada de
+//! Paredes ou de Objetos, o gesto delas.
 
 use std::rc::Rc;
 
@@ -10,8 +11,10 @@ use daidalos_core::geometry::{ShapeGeometry, WorldRect};
 use dioxus::prelude::*;
 
 use super::DrawPointer;
+use super::object_gesture::{ObjectPointer, apply_object_action};
 use super::wall_gesture::{self, WallPointer, WallTrack};
 use crate::editor::map_editing::MapEditing;
+use crate::editor::object_selection::ObjectAction;
 use crate::editor::selection_gesture::{
     LayerSelection, SelectionCursor, SelectionGesture, SelectionKey, SelectionRelease,
     remove_selected,
@@ -82,6 +85,7 @@ pub(in crate::routes::editor) struct SelectionState {
     gesture: Signal<SelectionGesture>,
     hover: Signal<Option<SelectionCursor>>,
     walls: WallPointer,
+    objects: ObjectPointer,
 }
 
 impl SelectionState {
@@ -90,12 +94,14 @@ impl SelectionState {
             gesture: use_signal(SelectionGesture::default),
             hover: use_signal(|| None),
             walls: WallPointer::use_new(),
+            objects: ObjectPointer::use_new(),
         }
     }
 
     /// Desiste do gesto (o documento não muda) e esquece o cursor.
     pub(super) fn cancel(mut self) {
         self.walls.cancel();
+        self.objects.cancel();
         if *self.gesture.peek() != SelectionGesture::Idle {
             self.gesture.set(SelectionGesture::Idle);
         }
@@ -115,10 +121,12 @@ impl SelectionState {
         let used = match key {
             SelectionKey::Clear => self.walls.escape(),
             SelectionKey::Delete if editable => {
-                let mut guard = editing.write();
-                guard
-                    .as_mut()
-                    .is_some_and(|state| self.walls.remove_vertex(state))
+                apply_object_action(editing, None, ObjectAction::Delete) || {
+                    let mut guard = editing.write();
+                    guard
+                        .as_mut()
+                        .is_some_and(|state| self.walls.remove_vertex(state))
+                }
             }
             SelectionKey::Delete => false,
         };
@@ -147,7 +155,7 @@ impl SelectionState {
         mouse: DrawPointer,
         shift: bool,
     ) {
-        if self.walls.press(editing, mouse, shift) {
+        if self.objects.press(editing, mouse, shift) || self.walls.press(editing, mouse, shift) {
             return;
         }
         let Ok(point) = mouse.camera.screen_to_world(mouse.at) else {
@@ -174,8 +182,12 @@ impl SelectionState {
         mut self,
         editing: Signal<Option<MapEditing>>,
         mouse: DrawPointer,
-        shift: bool,
+        modifiers: Modifiers,
     ) {
+        let shift = modifiers.shift();
+        if self.objects.track(editing, mouse, modifiers.alt()) {
+            return;
+        }
         if let WallTrack::Cursor(cursor) = self.walls.track(editing, mouse) {
             self.point_at(cursor);
             return;
@@ -206,7 +218,7 @@ impl SelectionState {
 
     /// O botão subiu: o comando de mover/redimensionar ou a seleção da caixa.
     pub(super) fn release(mut self, mut editing: Signal<Option<MapEditing>>) {
-        if self.walls.release(editing) {
+        if self.objects.release(editing) || self.walls.release(editing) {
             return;
         }
         let gesture = self.gesture.take();
@@ -231,7 +243,8 @@ impl SelectionState {
     /// A classe do cursor: a do gesto em curso ou a do cursor parado.
     pub(super) fn cursor_class(self) -> Option<&'static str> {
         let cursor = self.gesture.read().cursor().or_else(|| (self.hover)());
-        cursor.map(SelectionCursor::class)
+        let shapes = cursor.map(SelectionCursor::class);
+        shapes.or_else(|| self.objects.cursor_class())
     }
 
     /// O documento a desenhar (com a prévia de mover/redimensionar) e a
@@ -241,6 +254,9 @@ impl SelectionState {
         editing: Signal<Option<MapEditing>>,
         document: Option<Rc<MapDocument>>,
     ) -> (Option<Rc<MapDocument>>, Option<SelectionView>) {
+        if let Some(shown) = self.objects.shown(editing, document.clone()) {
+            return shown;
+        }
         if let Some(shown) = self.walls.shown(editing, document.clone()) {
             return shown;
         }

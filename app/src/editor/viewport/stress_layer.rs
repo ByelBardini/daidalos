@@ -1,42 +1,29 @@
-//! A cena de carga no viewport: um `rect` por objeto nas células visíveis e
-//! as paredes que tocam essas células num `path` só (o mesmo culling do
-//! grid). Toda posição de tela sai da [`Camera`].
+//! A cena de carga no viewport: os objetos que tocam a vista, desenhados pelo
+//! mesmo caminho das camadas de Objetos (`object_layer`), e as paredes que
+//! tocam as células visíveis num `path` só. Toda posição de tela sai da
+//! [`Camera`].
 
 use std::fmt::Write as _;
 use std::rc::Rc;
 
-use daidalos_core::document::Color;
-use daidalos_core::geometry::{CellCoord, WorldPoint};
+use daidalos_core::document::{LayerId, PlacedObject};
+use daidalos_core::geometry::WorldPoint;
 use dioxus::prelude::*;
 
 use super::narrow_to_f32;
+use super::object_layer::{
+    ObjectDataCache, ObjectDefs, ObjectGroup, ObjectImage, ObjectImageDef, ObjectLayerSvg,
+    object_svg,
+};
+use super::shape_layer::visible_world;
 use crate::editor::camera::{Camera, CameraError, CellRange, ViewportSize};
-use crate::editor::stress_scene::{STRESS_WALL_COLOR, StressObject, StressScene, StressWall};
-
-/// O objeto sintético é um quadrado de 0,7 célula, centrado na célula.
-const OBJECT_SIDE_CELLS: f32 = 0.7;
-const OBJECT_INSET_CELLS: f32 = 0.15;
+use crate::editor::stress_scene::{STRESS_WALL_COLOR, StressScene, StressWall};
 
 /// A parede tem 0,25 célula de espessura.
 const WALL_THICKNESS_CELLS: f32 = 0.25;
 
-/// Um objeto da cena de carga já na tela: `index` é a posição na cena (a
-/// chave do `rsx!`), `x`/`y` o canto superior esquerdo e `side` o lado.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ObjectRect {
-    /// A posição do objeto na cena.
-    pub index: usize,
-    /// Canto superior esquerdo, x em pixels.
-    pub x: f32,
-    /// Canto superior esquerdo, y em pixels.
-    pub y: f32,
-    /// Lado do quadrado em pixels.
-    pub side: f32,
-    /// A cor do objeto.
-    pub fill: Color,
-}
-
-/// Os objetos da cena cuja célula está entre as visíveis, na tela.
+/// Os objetos da cena cuja caixa toca as células visíveis, na ordem de
+/// desenho (o mesmo culling das camadas de Objetos).
 ///
 /// # Errors
 ///
@@ -59,39 +46,33 @@ pub fn visible_objects(
     camera: Camera,
     size: ViewportSize,
     scene: &StressScene,
-) -> Result<Vec<ObjectRect>, CameraError> {
-    let cells = camera.visible_cells(size)?;
-    let square_px = OBJECT_SIDE_CELLS * camera.zoom().get();
-    scene
+) -> Result<Vec<&PlacedObject>, CameraError> {
+    let view = visible_world(camera, size)?;
+    Ok(scene
         .objects()
         .iter()
-        .enumerate()
-        .filter(|(_, object)| cell_in_range(object.cell, cells))
-        .map(|(index, object)| object_rect(camera, index, *object, square_px))
-        .collect()
+        .filter(|object| object.bounds().intersects(view))
+        .collect())
 }
 
-fn object_rect(
+/// Os objetos visíveis na tela e as imagens que o `<defs>` precisa para eles.
+fn drawn_objects(
     camera: Camera,
-    index: usize,
-    object: StressObject,
-    side: f32,
-) -> Result<ObjectRect, CameraError> {
-    let x = cell_edge(object.cell.x()) + OBJECT_INSET_CELLS;
-    let y = cell_edge(object.cell.y()) + OBJECT_INSET_CELLS;
-    let corner = camera.world_to_screen(WorldPoint::new(x, y)?)?;
-    Ok(ObjectRect {
-        index,
-        x: corner.x(),
-        y: corner.y(),
-        side,
-        fill: object.color,
-    })
-}
-
-fn cell_in_range(cell: CellCoord, cells: CellRange) -> bool {
-    (cells.first().x()..=cells.last().x()).contains(&cell.x())
-        && (cells.first().y()..=cells.last().y()).contains(&cell.y())
+    size: ViewportSize,
+    scene: &StressScene,
+    cache: &ObjectDataCache,
+) -> Result<(ObjectLayerSvg, Vec<ObjectImage>), CameraError> {
+    let mut defs = ObjectDefs::new(None, cache);
+    let objects = visible_objects(camera, size, scene)?
+        .into_iter()
+        .map(|object| object_svg(camera, object, &mut defs))
+        .collect::<Result<Vec<_>, _>>()?;
+    let layer = ObjectLayerSvg {
+        id: LayerId::THIRD,
+        opacity: 1.0,
+        objects,
+    };
+    Ok((layer, defs.into_images()))
 }
 
 /// O caminho de todas as paredes que tocam as células visíveis: um `M…L…`
@@ -185,26 +166,26 @@ fn cell_edge(index: i32) -> f32 {
     narrow_to_f32(f64::from(index))
 }
 
-/// A cena de carga na tela: um `rect` por objeto visível e um `path` com as
+/// A cena de carga na tela: um `<use>` por objeto visível e um `path` com as
 /// paredes visíveis. Erro da câmera desenha a camada vazia.
 #[component]
 pub(super) fn StressLayer(camera: Camera, size: ViewportSize, scene: Rc<StressScene>) -> Element {
-    let objects = visible_objects(camera, size, &scene).unwrap_or_else(|error| {
-        tracing::warn!(%error, "stress objects outside the representable world");
-        Vec::new()
-    });
+    let cache = use_hook(ObjectDataCache::default);
+    let drawn = drawn_objects(camera, size, &scene, &cache)
+        .inspect_err(
+            |error| tracing::warn!(%error, "stress objects outside the representable world"),
+        )
+        .ok();
     let walls = wall_path(camera, size, &scene).unwrap_or_default();
     rsx! {
         g { class: "stress-scene",
-            for object in objects {
-                rect {
-                    key: "{object.index}",
-                    x: "{object.x}",
-                    y: "{object.y}",
-                    width: "{object.side}",
-                    height: "{object.side}",
-                    fill: object.fill.to_hex(),
+            if let Some((layer, images)) = drawn {
+                defs {
+                    for image in images {
+                        ObjectImageDef { key: "{image.id}", image }
+                    }
                 }
+                ObjectGroup { layer }
             }
             path {
                 class: "stress-walls",
@@ -223,7 +204,8 @@ mod tests {
     use super::*;
     use crate::editor::viewport::{Viewport, ViewportProps};
     use daidalos_core::document::GridSettings;
-    use daidalos_core::geometry::PixelsPerCell;
+    use daidalos_core::geometry::CellCoord;
+    use daidalos_core::geometry::{PixelsPerCell, WorldRect};
 
     fn camera_at(x: f32, y: f32, zoom: f32) -> Camera {
         let origin = WorldPoint::new(x, y).expect("test origin is finite");
@@ -256,50 +238,31 @@ mod tests {
     }
 
     #[test]
-    fn draws_only_the_objects_in_the_visible_cells() {
+    fn draws_only_the_objects_touching_the_visible_cells() {
         let scene = StressScene::generate(7);
         let objects = visible_objects(camera_at(0.0, 0.0, 70.0), screen_956_by_718(), &scene)
             .expect("inside the world");
-        // 956×718 a 70 px: células 0..=13 × 0..=10.
-        let expected = scene
+        // 956×718 a 70 px: o mundo visível é 0..14 × 0..11.
+        let view = WorldRect::from_corners(
+            WorldPoint::new(0.0, 0.0).expect("finite"),
+            WorldPoint::new(14.0, 11.0).expect("finite"),
+        );
+        let expected: Vec<_> = scene
             .objects()
             .iter()
-            .filter(|object| object.cell.x() <= 13 && object.cell.y() <= 10)
-            .count();
-        assert_eq!(objects.len(), expected);
-        assert!(expected > 0 && expected < 3_000, "{expected}");
+            .filter(|object| object.bounds().intersects(view))
+            .collect();
+        assert_eq!(objects, expected);
+        assert!(!objects.is_empty() && objects.len() < 3_000);
     }
 
     #[test]
     fn whole_map_at_minimum_zoom_on_a_big_screen_draws_every_object() {
         let scene = StressScene::generate(7);
-        let size = ViewportSize::new(2000.0, 2000.0).expect("valid size");
+        let size = ViewportSize::new(2100.0, 2100.0).expect("valid size");
         let objects =
-            visible_objects(camera_at(0.0, 0.0, 10.0), size, &scene).expect("inside the world");
+            visible_objects(camera_at(-2.0, -2.0, 10.0), size, &scene).expect("inside the world");
         assert_eq!(objects.len(), 3_000);
-    }
-
-    #[test]
-    fn object_is_a_07_cell_square_inset_by_015() {
-        let scene = StressScene::generate(7);
-        let first = scene.objects()[0];
-        let origin = (cell_edge(first.cell.x()), cell_edge(first.cell.y()));
-        let rects = visible_objects(
-            camera_at(origin.0, origin.1, 100.0),
-            screen_956_by_718(),
-            &scene,
-        )
-        .expect("inside the world");
-        let rect = rects
-            .iter()
-            .find(|rect| rect.index == 0)
-            .expect("object 0 is visible");
-        assert!(
-            (rect.x - 15.0).abs() < 1e-3 && (rect.y - 15.0).abs() < 1e-3,
-            "{rect:?}"
-        );
-        assert!((rect.side - 70.0).abs() < 1e-3, "{rect:?}");
-        assert_eq!(rect.fill, first.color);
     }
 
     #[test]
@@ -370,9 +333,26 @@ mod tests {
         let grid_at = html.find("class=\"viewport-grid\"").expect("grid");
         assert!(scene_at < grid_at, "{html}");
         assert!(html.contains("class=\"stress-walls\""), "{html}");
-        assert!(
-            html.contains("fill=\"#6f5b3e\"") || html.contains("fill=\"#4d5a44\""),
-            "{html}"
-        );
+    }
+    #[test]
+    fn viewport_draws_each_object_as_a_use_of_its_image_defined_once() {
+        let scene = Rc::new(StressScene::generate(7));
+        let camera = camera_at(0.0, 0.0, 17.5);
+        let seen = visible_objects(camera, screen_956_by_718(), &scene)
+            .expect("inside the world")
+            .len();
+        let props = ViewportProps::builder()
+            .camera(camera)
+            .size(screen_956_by_718())
+            .grid(GridSettings::default())
+            .scene(Some(Rc::clone(&scene)))
+            .build();
+        let mut dom = VirtualDom::new_with_props(Viewport, props);
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        assert_eq!(html.matches("<use ").count(), seen);
+        assert_eq!(html.matches("id=\"obj-b-barril\"").count(), 1);
+        assert!(html.contains("href=\"data:image/png;base64,"));
+        assert!(!html.contains("data-object-missing"));
     }
 }

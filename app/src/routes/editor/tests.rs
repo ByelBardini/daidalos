@@ -143,8 +143,11 @@ fn select_tool_viewport_has_no_hand_cursor() {
 mod autosave;
 mod drawing;
 mod layers_panel;
+mod object_selection;
+mod objects;
 mod opening_edit;
 mod openings;
+mod scatter;
 mod selection;
 mod vertices;
 mod wall_selection;

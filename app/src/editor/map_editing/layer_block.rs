@@ -54,6 +54,8 @@ impl LayerKind {
             Some(Self::Floor)
         } else if tool.is_wall_tool() {
             Some(Self::Walls)
+        } else if matches!(tool, EditorTool::ObjectTool | EditorTool::Scatter) {
+            Some(Self::Objects)
         } else {
             None
         }

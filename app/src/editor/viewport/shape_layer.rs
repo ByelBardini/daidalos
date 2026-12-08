@@ -1,7 +1,8 @@
 //! As camadas do documento no viewport: um `g.map-layer` por camada visível,
 //! de baixo para cima, só com as formas cuja caixa toca a vista (o mesmo
-//! culling do grid). Só as camadas de Chão: as de Paredes têm o desenho delas.
-//! Toda posição de tela sai da [`Camera`].
+//! culling do grid). Aqui se desenham as de Chão; as de Paredes e as de
+//! Objetos têm o desenho delas, e as três saem na ordem do documento. Toda
+//! posição de tela sai da [`Camera`].
 
 use std::fmt::Write as _;
 use std::rc::Rc;
@@ -12,11 +13,16 @@ use daidalos_core::geometry::{ShapeView, WorldPoint, WorldRect};
 use dioxus::prelude::*;
 
 use super::narrow_to_f32;
+use super::object_layer::{
+    ObjectDataCache, ObjectDefs, ObjectGroup, ObjectImage, ObjectImageDef, ObjectLayerSvg,
+    object_layers,
+};
 use super::texture_defs::{PatternSvg, TextureDataCache, TextureDefs};
 use super::wall_layer::{WallGroup, WallLayerSvg, wall_layers};
+use crate::editor::ObjectImports;
 use crate::editor::camera::{Camera, CameraError, ViewportSize};
 use crate::editor::map_editing::LayerKind;
-use crate::services::TextureStore;
+use crate::services::{ObjectStore, TextureStore};
 
 /// Espessura mínima do contorno na tela: abaixo disso ele some.
 const MIN_SHAPE_STROKE_PX: f32 = 0.5;
@@ -130,34 +136,55 @@ pub fn layer_shapes(
 enum DrawnLayer {
     Floor(LayerSvg),
     Walls(WallLayerSvg),
+    Objects(ObjectLayerSvg),
 }
 
-/// As camadas na ordem do documento com as texturas desenhadas: os padrões
-/// usados (sem repetir, de Chão e de Paredes) e quem pinta por `url(#padrão)`.
+/// Quem junta as definições durante o desenho.
+struct MapDefs<'a> {
+    textures: TextureDefs<'a>,
+    objects: ObjectDefs<'a>,
+}
+
+/// O desenho do documento: as camadas e o que o `<defs>` precisa para elas.
+struct DrawnMap {
+    layers: Vec<DrawnLayer>,
+    patterns: Vec<PatternSvg>,
+    images: Vec<ObjectImage>,
+}
+
+/// As camadas na ordem do documento, os padrões usados (sem repetir, de Chão e
+/// de Paredes) e as imagens dos objetos.
 ///
 /// # Errors
 ///
 /// [`CameraError::World`] como em [`layer_shapes`].
-fn textured_layers(
+fn drawn_map(
     camera: Camera,
     size: ViewportSize,
     document: &MapDocument,
-    mut defs: TextureDefs<'_>,
-) -> Result<(Vec<DrawnLayer>, Vec<PatternSvg>), CameraError> {
-    let floors = map_layers(camera, size, document, &mut defs)?;
+    mut defs: MapDefs<'_>,
+) -> Result<DrawnMap, CameraError> {
+    let floors = map_layers(camera, size, document, &mut defs.textures)?;
     let view = visible_world(camera, size)?;
-    let walls = wall_layers(camera, view, document, &mut defs)?;
+    let walls = wall_layers(camera, view, document, &mut defs.textures)?;
+    let objects = object_layers(camera, view, document, &mut defs.objects)?;
     let mut layers: Vec<DrawnLayer> = floors.into_iter().map(DrawnLayer::Floor).collect();
     let drawn = walls.into_iter().filter(|layer| !layer.walls.is_empty());
     layers.extend(drawn.map(DrawnLayer::Walls));
+    layers.extend(objects.into_iter().map(DrawnLayer::Objects));
     layers.sort_by_key(|layer| position_in(document, layer));
-    Ok((layers, defs.into_patterns()))
+    Ok(DrawnMap {
+        layers,
+        patterns: defs.textures.into_patterns(),
+        images: defs.objects.into_images(),
+    })
 }
 
 fn position_in(document: &MapDocument, drawn: &DrawnLayer) -> Option<usize> {
     let id = match drawn {
         DrawnLayer::Floor(layer) => layer.id,
         DrawnLayer::Walls(layer) => layer.id,
+        DrawnLayer::Objects(layer) => layer.id,
     };
     document.layers().iter().position(|layer| layer.id() == id)
 }
@@ -288,24 +315,44 @@ pub(super) fn polygon_points(
     Ok(ScreenShape::Polygon { points: text })
 }
 
-/// As camadas do documento na tela, com as texturas lidas do `TextureStore`
-/// do contexto (sem ele só o pacote inicial aparece). Erro da câmera desenha
-/// nenhuma camada.
+/// As camadas do documento na tela, com as texturas e os objetos importados
+/// lidos do `TextureStore` e do `ObjectStore` do contexto (sem eles só os
+/// pacotes iniciais aparecem). Erro da câmera desenha nenhuma camada.
 #[component]
 pub(super) fn MapLayers(camera: Camera, size: ViewportSize, document: Rc<MapDocument>) -> Element {
-    let cache = use_hook(TextureDataCache::default);
-    let store = try_consume_context::<Arc<dyn TextureStore>>();
-    let defs = TextureDefs::new(camera, store.as_deref(), &cache);
-    let (layers, patterns) =
-        textured_layers(camera, size, &document, defs).unwrap_or_else(|error| {
-            tracing::warn!(%error, "map layers outside the representable world");
-            (Vec::new(), Vec::new())
-        });
+    let texture_cache = use_hook(TextureDataCache::default);
+    let object_cache = use_hook(ObjectDataCache::default);
+    let textures = try_consume_context::<Arc<dyn TextureStore>>();
+    let objects = try_consume_context::<Arc<dyn ObjectStore>>();
+    // Ler assina: um objeto importado redesenha o mapa sem o documento mudar.
+    if let Some(ObjectImports(imports)) = try_consume_context() {
+        imports.read();
+    }
+    let defs = MapDefs {
+        textures: TextureDefs::new(camera, textures.as_deref(), &texture_cache),
+        objects: ObjectDefs::new(objects.as_deref(), &object_cache),
+    };
+    let drawn = drawn_map(camera, size, &document, defs);
+    let DrawnMap {
+        layers,
+        patterns,
+        images,
+    } = drawn.unwrap_or_else(|error| {
+        tracing::warn!(%error, "map layers outside the representable world");
+        DrawnMap {
+            layers: Vec::new(),
+            patterns: Vec::new(),
+            images: Vec::new(),
+        }
+    });
     rsx! {
-        if !patterns.is_empty() {
+        if !patterns.is_empty() || !images.is_empty() {
             defs {
                 for pattern in patterns {
                     TexturePattern { key: "{pattern.id}", pattern }
+                }
+                for image in images {
+                    ObjectImageDef { key: "{image.id}", image }
                 }
             }
         }
@@ -323,6 +370,9 @@ pub(super) fn MapLayers(camera: Camera, size: ViewportSize, document: Rc<MapDocu
                 },
                 DrawnLayer::Walls(layer) => rsx! {
                     WallGroup { key: "{layer.id}", layer }
+                },
+                DrawnLayer::Objects(layer) => rsx! {
+                    ObjectGroup { key: "{layer.id}", layer }
                 },
             }
         }

@@ -28,8 +28,11 @@ use self::stress::{StressState, use_scene_mode};
 use self::style_dock::{NextStyle, Selected, style_bar, use_selection_style};
 use self::view_state::{MapLook, ViewState};
 use self::viewport_pane::{
-    DrawingState, SelectionState, ViewportPane, use_cancel_gestures_on_change, use_drawn_commit,
+    DrawingState, ObjectToolState, ScatterToolState, SelectionState, ViewportPane,
+    use_cancel_gestures_on_change, use_drawn_commit,
 };
+use crate::editor::ObjectImports;
+use crate::editor::frame::ObjectsPanelEvent;
 use crate::editor::frame::{
     ShapeStyle, SidePanels, StatusBar, TitleBar, TitleBarAccount, TitleBarHistory, TitleCrumb,
     ToolBar, WallStyle,
@@ -100,7 +103,14 @@ fn blocked_hint(translator: &Translator, block: &LayerBlock) -> String {
             name,
             needs: LayerKind::Walls,
         } => ("editor-layer-blocked-walls-only", name),
-        LayerBlock::WrongKind { name, .. } => ("editor-layer-blocked-floor-only", name),
+        LayerBlock::WrongKind {
+            name,
+            needs: LayerKind::Floor,
+        } => ("editor-layer-blocked-floor-only", name),
+        LayerBlock::WrongKind {
+            name,
+            needs: LayerKind::Objects,
+        } => ("editor-layer-blocked-objects-only", name),
         LayerBlock::Locked { name } => ("editor-layer-blocked-locked", name),
         LayerBlock::Hidden { name } => ("editor-layer-blocked-hidden", name),
     };
@@ -162,7 +172,14 @@ fn status_hint(
 /// camada ativa (clique, Shift soma/tira, caixa), move, redimensiona pelas 8
 /// alças, Del apaga e Esc limpa, cada gesto um passo de undo, e a barra de
 /// estilo da seleção repinta as selecionadas. Numa camada de Paredes ela pega
-/// paredes e aberturas, move as paredes e troca o estilo delas. Com `save` (a rota), o mapa se salva
+/// paredes e aberturas, move as paredes e troca o estilo delas. Numa camada de
+/// Objetos ela move, escala pelos cantos, gira pela alça redonda, espelha (X,
+/// Y), duplica (Ctrl+D) e apaga, com a barra da seleção. O Objeto,
+/// numa camada de Objetos, mostra o painel Objetos e a barra "Próximo objeto":
+/// o escolhido segue o cursor e o clique o coloca (Shift+roda gira, Alt+roda
+/// escala, X e Y espelham). A Dispersão (S) usa o mesmo painel, marcando
+/// vários, com a barra do pincel: o arraste mostra a prévia e soltar cria todos
+/// num passo de undo (Esc ou sair do viewport desiste). Com `save` (a rota), o mapa se salva
 /// sozinho 2 s depois da última mudança: o estado na barra de título, o aviso
 /// no topo do viewport nas falhas, a edição travada no conflito e a saída pelo
 /// caminho ou pelo Sair segurada pelo "Sair sem salvar?" quando não salvou.
@@ -244,8 +261,30 @@ fn EditorFrame(
     let next_opening = use_signal(|| OpeningKind::Door);
     let drawing = DrawingState::use_new();
     let selecting = SelectionState::use_new();
-    use_cancel_gestures_on_change(drawing, selecting, active, editing);
+    let scatter = ScatterToolState::use_new(editing);
+    use_cancel_gestures_on_change((drawing, selecting, scatter), active, editing);
     let selects = map.is_some() && editable && active() == EditorTool::Select;
+    let objects = ObjectToolState::use_new(editing);
+    let places = map.is_some() && editable && active() == EditorTool::ObjectTool;
+    let scatters = map.is_some() && editable && active() == EditorTool::Scatter;
+    let object_panel = map
+        .as_deref()
+        .filter(|_| places || scatters)
+        .map(|document| {
+            let mut panel = objects.panel_state(document);
+            if scatters {
+                panel.chosen = scatter.chosen();
+            }
+            panel
+        });
+    let ObjectImports(mut imports) = use_context_provider(|| ObjectImports(Signal::new(0)));
+    let on_object_event = use_callback(move |event| match event {
+        ObjectsPanelEvent::Imported => imports += 1,
+        ObjectsPanelEvent::Pick(choice) if *active.peek() == EditorTool::Scatter => {
+            scatter.toggle(choice);
+        }
+        ObjectsPanelEvent::Pick(choice) => objects.pick(choice),
+    });
     let selected = editing
         .read()
         .as_ref()
@@ -255,6 +294,10 @@ fn EditorFrame(
     let hint = status_hint(&translator, stopped, block.as_ref(), selection_hint).or_else(|| {
         let opens = active() == EditorTool::OpeningTool;
         opens.then(|| drawing.opening_hint(&translator, next_opening()))
+    });
+    let hint = hint.or_else(|| {
+        let empty = scatters && scatter.nothing_chosen();
+        empty.then(|| translator.tr("editor-scatter-empty-hint"))
     });
     let refusal = selecting
         .refusal(editing)
@@ -266,7 +309,9 @@ fn EditorFrame(
     let commit = use_drawn_commit(editing, next_shape, next_wall, next_opening);
     let on_drawn = (map.is_some() && editable).then_some(commit);
     let next = on_drawn.and_then(|_| NextStyle::of(active(), next_shape, next_wall, next_opening));
-    let style_bar = style_bar(&translator, selected, on_selection_style, next);
+    let style_bar = style_bar(&translator, selected, on_selection_style, next)
+        .or_else(|| places.then(|| objects.bar(&translator)))
+        .or_else(|| scatters.then(|| scatter.bar()));
     let mode = use_scene_mode();
     let view = ViewState::use_new(mode);
     let stress = StressState::use_new(mode);
@@ -305,11 +350,23 @@ fn EditorFrame(
                     step_history(editing, action);
                     return;
                 }
+                if event.key() == Key::Escape && scatter.cancel() {
+                    return;
+                }
                 if let Some(key) = selection_key(&event.key())
                     && selecting.key(editing, key, editable)
                 {
                     // Backspace não pode voltar a página.
                     event.prevent_default();
+                    return;
+                }
+                if selects && on_selection_style.object_key(&event.key(), event.modifiers()) {
+                    // Ctrl+D abriria os favoritos do WebView2.
+                    event.prevent_default();
+                    return;
+                }
+                if places && objects.key(&event.key(), event.modifiers()) {
+                    tip_shown.set(false);
                     return;
                 }
                 if let Some(used) = drawing.key(&event.key()) {
@@ -365,12 +422,18 @@ fn EditorFrame(
                 editing,
                 selecting,
                 selects,
+                objects,
+                places,
+                scatter,
+                scatters,
             }
             SidePanels {
                 layers,
                 active_layer,
                 layer_opacity,
                 on_layer_event,
+                objects: object_panel,
+                on_object_event,
             }
             StatusBar {
                 tool: active(),

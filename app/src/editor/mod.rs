@@ -7,10 +7,13 @@ pub mod frame;
 pub mod history_keys;
 pub mod map_editing;
 pub mod navigation_keys;
+pub mod object_placing;
+pub mod object_selection;
 pub mod opening_editing;
 pub mod opening_placing;
 pub mod pan_gesture;
 pub mod polygon_drawing;
+pub mod scatter_painting;
 pub mod selection_gesture;
 pub mod shape_drawing;
 pub mod stress_scene;
@@ -19,3 +22,9 @@ pub mod vertex_editing;
 pub mod viewport;
 pub mod wall_drawing;
 pub mod wall_selection;
+
+/// Quantas imagens de objeto entraram no cache desde que o editor abriu. O
+/// documento não muda numa importação, então quem desenha um objeto ausente lê
+/// este sinal do contexto para se redesenhar.
+#[derive(Clone, Copy)]
+pub(crate) struct ObjectImports(pub(crate) dioxus::prelude::Signal<u32>);
