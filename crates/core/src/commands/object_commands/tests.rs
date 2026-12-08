@@ -263,3 +263,41 @@ fn shape_commands_on_an_objects_layer_are_refused_expecting_floor() {
         assert_refused(document_with_objects(&[1]), command, expected);
     }
 }
+
+fn arrange(order: &[(usize, u128)]) -> EditCommand {
+    let order = order.iter().map(|&(at, n)| (at, object_id(n))).collect();
+    EditCommand::ArrangeObjects {
+        layer: OBJECTS,
+        order,
+    }
+}
+
+fn drawn(document: &MapDocument) -> Vec<ObjectId> {
+    let objects = document.layers().iter().flat_map(Layer::objects);
+    objects.map(|object| object.id).collect()
+}
+
+#[test]
+fn arranging_moves_to_the_asked_positions_and_undoes_exactly() {
+    let mut document = document_with_objects(&[1, 2, 3, 4]);
+    let before = document.clone();
+    let inverse = arrange(&[(3, 2), (2, 1)]).apply(&mut document).unwrap();
+    assert_eq!(drawn(&document), [3, 4, 1, 2].map(object_id));
+    inverse.apply(&mut document).unwrap();
+    assert_eq!(document, before);
+}
+
+#[test]
+fn arranging_refuses_bad_positions_and_ids_leaving_the_document() {
+    let mut document = document_with_objects(&[1, 2]);
+    let before = document.clone();
+    for order in [
+        &[(2, 1)][..],
+        &[(0, 1), (0, 2)],
+        &[(0, 9)],
+        &[(0, 1), (1, 1)],
+    ] {
+        assert!(arrange(order).apply(&mut document).is_err(), "{order:?}");
+        assert_eq!(document, before, "{order:?}");
+    }
+}

@@ -57,6 +57,54 @@ pub(super) fn restore_objects(
     Ok(EditCommand::RemoveObjects { layer, ids })
 }
 
+pub(super) fn arrange_objects(
+    document: &mut MapDocument,
+    layer: LayerId,
+    mut order: Vec<(usize, ObjectId)>,
+) -> Result<EditCommand, CommandError> {
+    let target = editable_objects_mut(document, layer)?;
+    let ids: Vec<ObjectId> = order.iter().map(|&(_, id)| id).collect();
+    let mut previous: Vec<(usize, ObjectId)> = object_indices(target, &ids)?
+        .into_iter()
+        .zip(ids.iter().copied())
+        .collect();
+    check_distinct(&ids)?;
+    order.sort_unstable_by_key(|&(index, _)| index);
+    check_arrange_indices(target.len(), &order)?;
+    previous.sort_unstable_by_key(|&(index, _)| index);
+    reinsert(target, &previous, &order);
+    Ok(EditCommand::ArrangeObjects {
+        layer,
+        order: previous,
+    })
+}
+
+/// Tira os objetos de `from` (do maior índice para o menor) e os põe em `to`.
+fn reinsert(target: &mut Vec<PlacedObject>, from: &[(usize, ObjectId)], to: &[(usize, ObjectId)]) {
+    let mut moved: Vec<PlacedObject> = from
+        .iter()
+        .rev()
+        .map(|&(index, _)| target.remove(index))
+        .collect();
+    for &(index, id) in to {
+        if let Some(found) = moved.iter().position(|object| object.id == id) {
+            target.insert(index, moved.swap_remove(found));
+        }
+    }
+}
+
+/// Posições distintas e dentro da camada, já em ordem crescente.
+fn check_arrange_indices(len: usize, order: &[(usize, ObjectId)]) -> Result<(), CommandError> {
+    let mut lowest = 0;
+    for &(index, _) in order {
+        if index < lowest || index >= len {
+            return Err(CommandError::ObjectPositionOutOfRange { index, len });
+        }
+        lowest = index + 1;
+    }
+    Ok(())
+}
+
 pub(super) fn replace_objects(
     document: &mut MapDocument,
     layer: LayerId,

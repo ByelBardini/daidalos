@@ -61,6 +61,14 @@ pub enum CommandError {
         /// O tipo que o comando pede: `floor`, `walls` ou `objects`.
         expected: &'static str,
     },
+    /// Posição de objeto repetida ou fora da camada de `len` objetos.
+    #[error("object position must be distinct and below {len}, got {index}")]
+    ObjectPositionOutOfRange {
+        /// A posição pedida.
+        index: usize,
+        /// Quantos objetos a camada tem.
+        len: usize,
+    },
     /// Posição de camada fora da lista. `len` é o tamanho da lista em que a
     /// camada entra (no mover, a lista sem ela), então a faixa é `0..=len`.
     #[error("layer index must be 0..={len}, got {index}")]

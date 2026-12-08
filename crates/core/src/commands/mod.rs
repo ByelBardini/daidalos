@@ -201,6 +201,15 @@ pub enum EditCommand {
         /// `(índice, objeto)`, do menor índice para o maior.
         objects: Vec<(usize, PlacedObject)>,
     },
+    /// Muda a ordem de desenho dentro da camada: cada id vai para a posição
+    /// pedida (0 = embaixo de todos), em ordem crescente de posição. Inverso:
+    /// [`EditCommand::ArrangeObjects`] com as posições de antes.
+    ArrangeObjects {
+        /// A camada.
+        layer: LayerId,
+        /// Posição e id de cada objeto movido.
+        order: Vec<(usize, ObjectId)>,
+    },
     /// Troca, por id e mantendo a ordem, objetos que já estão na camada
     /// (mover, girar, escalar, espelhar). Inverso: o mesmo comando com os
     /// objetos de antes.
@@ -295,6 +304,9 @@ impl EditCommand {
             }
             Self::RestoreObjects { layer, objects } => {
                 object_commands::restore_objects(document, layer, objects)
+            }
+            Self::ArrangeObjects { layer, order } => {
+                object_commands::arrange_objects(document, layer, order)
             }
             Self::ReplaceObjects { layer, objects } => {
                 object_commands::replace_objects(document, layer, objects)
