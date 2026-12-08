@@ -110,11 +110,21 @@ pub enum IconName {
     Fit,
     /// Ir para a origem (Lucide `locate`).
     Origin,
+    /// Espelhar na horizontal (Lucide `flip-horizontal`).
+    FlipHorizontal,
+    /// Espelhar na vertical (Lucide `flip-vertical`).
+    FlipVertical,
+    /// Duplicar (Lucide `copy`).
+    Copy,
+    /// Trazer para frente (Lucide `bring-to-front`).
+    ToFront,
+    /// Enviar para trás (Lucide `send-to-back`).
+    ToBack,
 }
 
 impl IconName {
     /// Todos os ícones, na ordem da barra de ferramentas e depois os de ação.
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 44] = [
         Self::Select,
         Self::PaintCell,
         Self::TextureBrush,
@@ -154,6 +164,11 @@ impl IconName {
         Self::Minus,
         Self::Fit,
         Self::Origin,
+        Self::FlipHorizontal,
+        Self::FlipVertical,
+        Self::Copy,
+        Self::ToFront,
+        Self::ToBack,
     ];
 
     fn strokes(self) -> &'static [IconStroke] {
@@ -197,6 +212,11 @@ impl IconName {
             Self::Minus => MINUS,
             Self::Fit => FIT,
             Self::Origin => ORIGIN,
+            Self::FlipHorizontal => FLIP_HORIZONTAL,
+            Self::FlipVertical => FLIP_VERTICAL,
+            Self::Copy => COPY,
+            Self::ToFront => TO_FRONT,
+            Self::ToBack => TO_BACK,
         }
     }
 }
@@ -366,6 +386,32 @@ const ORIGIN: &[IconStroke] = &[
     outline("M2 12h4"),
     outline("M18 12h4"),
     outline("M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8"),
+];
+
+const FLIP_HORIZONTAL: &[IconStroke] = &[
+    outline("M8 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h3"),
+    outline("M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"),
+    outline("M12 20v2M12 14v2M12 8v2M12 2v2"),
+];
+const FLIP_VERTICAL: &[IconStroke] = &[
+    outline("M21 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v3"),
+    outline("M21 16v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3"),
+    outline("M4 12H2M10 12H8M16 12h-2M22 12h-2"),
+];
+const COPY: &[IconStroke] = &[
+    outline("M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z"),
+    outline("M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"),
+];
+// O quadrado cheio é o escolhido: por cima (frente) ou vazado por baixo (trás).
+const TO_FRONT: &[IconStroke] = &[
+    solid("M8 8h8v8H8Z"),
+    outline("M4 10a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2"),
+    outline("M14 20a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2"),
+];
+const TO_BACK: &[IconStroke] = &[
+    outline("M3 3h8v8H3Z"),
+    outline("M13 13h8v8h-8Z"),
+    outline("M7 14v1a2 2 0 0 0 2 2h1M14 7h1a2 2 0 0 1 2 2v1"),
 ];
 
 /// Ícone de interface: traço em `currentColor`, escondido do leitor de tela

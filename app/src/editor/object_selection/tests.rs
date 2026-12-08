@@ -257,6 +257,26 @@ fn deleting_removes_the_selected_and_nothing_selected_edits_nothing() {
 }
 
 #[test]
+fn bringing_to_front_and_sending_to_back_reorder_the_layer() {
+    let moved = |action, chosen| match act(action, &[id(chosen)]).expect("edit").command {
+        EditCommand::ArrangeObjects { order, .. } => order,
+        other => unreachable!("{other:?}"),
+    };
+    assert_eq!(moved(ObjectAction::BringToFront, 1), [(1, id(1))]);
+    assert_eq!(moved(ObjectAction::SendToBack, 2), [(0, id(2))]);
+    assert_eq!(act(ObjectAction::BringToFront, &[id(2)]), None);
+    assert_eq!(act(ObjectAction::SendToBack, &[id(1)]), None);
+}
+
+#[test]
+fn brackets_are_the_order_shortcuts() {
+    let none = Modifiers::empty();
+    let from = |text: &str| ObjectAction::from_key(&Key::Character(text.to_owned()), none);
+    assert_eq!(from("]"), Some(ObjectAction::BringToFront));
+    assert_eq!(from("["), Some(ObjectAction::SendToBack));
+}
+
+#[test]
 fn x_y_and_ctrl_d_are_the_selection_shortcuts() {
     let key = |text: &str| Key::Character(text.to_owned());
     let none = Modifiers::empty();

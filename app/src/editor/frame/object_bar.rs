@@ -4,13 +4,14 @@
 use daidalos_core::document::{ObjectScale, Rotation};
 use dioxus::prelude::*;
 
+use crate::components::{Icon, IconName};
 use crate::editor::object_placing::Mirror;
 use crate::i18n::use_translator;
 
 /// A barra do objeto. `flipped` é (horizontal, vertical); o clique num botão
 /// de espelho avisa o eixo. `mixed` é (giro, escala) diferentes entre os
-/// selecionados; com `on_duplicate` e `on_delete` (a barra da seleção), os
-/// botões Duplicar e Apagar. O mouse e a roda ficam na barra (não colocam nem
+/// selecionados; com `on_arrange` (`true` = para a frente), `on_duplicate` e
+/// `on_delete` (a barra da seleção), os botões de ordem, Duplicar e Apagar. O mouse e a roda ficam na barra (não colocam nem
 /// aproximam o mapa).
 ///
 /// # Examples
@@ -47,6 +48,7 @@ pub fn ObjectBar(
     #[props(default)] mixed: (bool, bool),
     on_duplicate: Option<EventHandler<()>>,
     on_delete: Option<EventHandler<()>>,
+    on_arrange: Option<EventHandler<bool>>,
 ) -> Element {
     let translator = use_translator();
     let shown = |differs: bool, text: String| if differs { "—".to_owned() } else { text };
@@ -68,47 +70,72 @@ pub fn ObjectBar(
                 span { class: "object-bar__value", {degrees} }
                 span { class: "style-bar__label", {translator.tr("object-bar-scale")} }
                 span { class: "object-bar__value", {percent} }
-                MirrorButton { axis: Mirror::Horizontal, pressed: flipped.0, on_mirror }
-                MirrorButton { axis: Mirror::Vertical, pressed: flipped.1, on_mirror }
-                if let Some(on_duplicate) = on_duplicate {
-                    ActionButton { action: "duplicate", on_press: on_duplicate }
+            }
+            span { class: "style-bar__divider" }
+            MirrorButtons { flipped, on_mirror }
+            if let Some(on_arrange) = on_arrange {
+                span { class: "style-bar__divider" }
+                ActionButton {
+                    action: "to-front",
+                    icon: IconName::ToFront,
+                    on_press: move |()| on_arrange.call(true),
                 }
-                if let Some(on_delete) = on_delete {
-                    ActionButton { action: "delete", on_press: on_delete }
+                ActionButton {
+                    action: "to-back",
+                    icon: IconName::ToBack,
+                    on_press: move |()| on_arrange.call(false),
                 }
+            }
+            if on_duplicate.is_some() || on_delete.is_some() {
+                span { class: "style-bar__divider" }
+            }
+            if let Some(on_duplicate) = on_duplicate {
+                ActionButton { action: "duplicate", icon: IconName::Copy, on_press: on_duplicate }
+            }
+            if let Some(on_delete) = on_delete {
+                ActionButton { action: "delete", icon: IconName::Trash, on_press: on_delete }
             }
         }
     }
 }
 
 #[component]
-fn ActionButton(action: &'static str, on_press: EventHandler<()>) -> Element {
-    let translator = use_translator();
+fn MirrorButtons(flipped: (bool, bool), on_mirror: EventHandler<Mirror>) -> Element {
     rsx! {
-        button {
-            r#type: "button",
-            class: "object-bar__action",
-            "data-action": action,
-            onclick: move |_| on_press.call(()),
-            {translator.tr(&format!("object-bar-{action}"))}
+        ActionButton {
+            action: "mirror-horizontal",
+            icon: IconName::FlipHorizontal,
+            pressed: flipped.0,
+            on_press: move |()| on_mirror.call(Mirror::Horizontal),
+        }
+        ActionButton {
+            action: "mirror-vertical",
+            icon: IconName::FlipVertical,
+            pressed: flipped.1,
+            on_press: move |()| on_mirror.call(Mirror::Vertical),
         }
     }
 }
 
+/// Botão só com ícone; o nome e o atalho ficam na dica e no leitor de tela.
 #[component]
-fn MirrorButton(axis: Mirror, pressed: bool, on_mirror: EventHandler<Mirror>) -> Element {
-    let translator = use_translator();
-    let key = match axis {
-        Mirror::Horizontal => "object-bar-mirror-horizontal",
-        Mirror::Vertical => "object-bar-mirror-vertical",
-    };
+fn ActionButton(
+    action: &'static str,
+    icon: IconName,
+    pressed: Option<bool>,
+    on_press: EventHandler<()>,
+) -> Element {
+    let label = use_translator().tr(&format!("object-bar-{action}"));
     rsx! {
         button {
             r#type: "button",
-            class: "object-bar__action",
-            aria_pressed: "{pressed}",
-            onclick: move |_| on_mirror.call(axis),
-            {translator.tr(key)}
+            class: "icon-button icon-button--small object-bar__action",
+            title: label.clone(),
+            aria_label: label,
+            aria_pressed: pressed.map(|on| on.to_string()),
+            "data-action": action,
+            onclick: move |_| on_press.call(()),
+            Icon { name: icon }
         }
     }
 }
@@ -140,10 +167,12 @@ mod tests {
         for text in ["Próximo objeto", "Giro", ">15°<", "Escala", ">110 %<"] {
             assert!(html.contains(text), "{text}: {html}");
         }
-        assert!(html.contains("aria-pressed=\"true\">Espelhar H<"), "{html}");
-        assert!(
-            html.contains("aria-pressed=\"false\">Espelhar V<"),
-            "{html}"
-        );
+        for button in [
+            "aria-label=\"Espelhar na horizontal (X)\" aria-pressed=\"true\"",
+            "aria-label=\"Espelhar na vertical (Y)\" aria-pressed=\"false\"",
+        ] {
+            assert!(html.contains(button), "{button}: {html}");
+        }
+        assert!(!html.contains("data-action=\"to-front\""), "{html}");
     }
 }

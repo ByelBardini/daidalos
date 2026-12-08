@@ -31,6 +31,10 @@ pub enum ObjectAction {
     Duplicate,
     /// Apaga.
     Delete,
+    /// Passa a ser desenhado por cima dos outros da camada.
+    BringToFront,
+    /// Passa a ser desenhado por baixo dos outros da camada.
+    SendToBack,
 }
 
 /// O comando de uma ação e a seleção que fica depois dele (`None`: a mesma).
@@ -54,7 +58,7 @@ pub struct ObjectEdit {
 }
 
 impl ObjectAction {
-    /// `X` e `Y` espelham; Ctrl+D duplica. Del segue o caminho da seleção.
+    /// `X` e `Y` espelham; `]` e `[` mudam a ordem; Ctrl+D duplica. Del segue o caminho da seleção.
     #[must_use]
     pub fn from_key(key: &Key, modifiers: Modifiers) -> Option<Self> {
         let Key::Character(text) = key else {
@@ -68,6 +72,8 @@ impl ObjectAction {
             "d" if command => Some(Self::Duplicate),
             "x" if !command => Some(Self::Mirror(Mirror::Horizontal)),
             "y" if !command => Some(Self::Mirror(Mirror::Vertical)),
+            "]" if !command => Some(Self::BringToFront),
+            "[" if !command => Some(Self::SendToBack),
             _ => None,
         }
     }
@@ -85,6 +91,8 @@ impl ObjectAction {
         match self {
             Self::Mirror(axis) => Some(mirrored(layer_id, layer, axis)),
             Self::Duplicate => Some(duplicated(layer_id, layer, ids?)),
+            Self::BringToFront => arranged(layer_id, layer, true),
+            Self::SendToBack => arranged(layer_id, layer, false),
             Self::Delete => Some(ObjectEdit {
                 command: EditCommand::RemoveObjects {
                     layer: layer_id,
@@ -94,6 +102,29 @@ impl ObjectAction {
             }),
         }
     }
+}
+
+/// Os escolhidos vão para o topo (ou o fundo) sem trocar de ordem entre si;
+/// quem já está lá não gera passo de undo.
+fn arranged(layer_id: LayerId, layer: ObjectLayerSelection<'_>, front: bool) -> Option<ObjectEdit> {
+    let chosen: Vec<ObjectId> = layer.chosen().map(|object| object.id).collect();
+    let first = if front {
+        layer.objects.len().saturating_sub(chosen.len())
+    } else {
+        0
+    };
+    let there = layer.objects.iter().skip(first).take(chosen.len());
+    if there.map(|object| object.id).eq(chosen.iter().copied()) {
+        return None;
+    }
+    let order = (first..).zip(chosen).collect();
+    Some(ObjectEdit {
+        command: EditCommand::ArrangeObjects {
+            layer: layer_id,
+            order,
+        },
+        select: None,
+    })
 }
 
 fn mirrored(layer_id: LayerId, layer: ObjectLayerSelection<'_>, axis: Mirror) -> ObjectEdit {

@@ -225,6 +225,14 @@ fn object_selection_bar(
             on_mirror: move |axis: Mirror| {
                 on_action.call(ObjectAction::Mirror(axis));
             },
+            on_arrange: move |front| {
+                let action = if front {
+                    ObjectAction::BringToFront
+                } else {
+                    ObjectAction::SendToBack
+                };
+                on_action.call(action);
+            },
             on_duplicate: move |()| {
                 on_action.call(ObjectAction::Duplicate);
             },
