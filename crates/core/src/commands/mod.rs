@@ -6,6 +6,7 @@
 mod error;
 mod history;
 mod layer_commands;
+mod object_commands;
 mod shape_commands;
 mod wall_commands;
 
@@ -13,8 +14,8 @@ pub use error::CommandError;
 pub use history::{HISTORY_LIMIT, History};
 
 use crate::document::{
-    AreaFill, Layer, LayerId, LayerName, MapDocument, Opacity, Paint, ShapeId, ShapeStroke, Wall,
-    WallId,
+    AreaFill, Layer, LayerId, LayerName, MapDocument, ObjectId, Opacity, Paint, PlacedObject,
+    ShapeId, ShapeStroke, Wall, WallId,
 };
 use crate::geometry::ShapeGeometry;
 use shape_commands::StylePatch;
@@ -174,6 +175,41 @@ pub enum EditCommand {
         /// As paredes novas, cada uma com o id da que substitui.
         walls: Vec<Wall>,
     },
+    /// Põe os objetos no topo da camada de Objetos, na ordem da lista (um
+    /// carimbo da dispersão é um passo só). Inverso:
+    /// [`EditCommand::RemoveObjects`]. Recusa camada de outro tipo, camada
+    /// travada e id de objeto repetido.
+    AddObjects {
+        /// A camada de Objetos.
+        layer: LayerId,
+        /// Os objetos, com os ids novos.
+        objects: Vec<PlacedObject>,
+    },
+    /// Tira os objetos da camada. Inverso: [`EditCommand::RestoreObjects`]
+    /// com cada objeto e o índice de antes.
+    RemoveObjects {
+        /// A camada de Objetos.
+        layer: LayerId,
+        /// Os objetos; todos precisam estar na camada.
+        ids: Vec<ObjectId>,
+    },
+    /// Devolve objetos tirados, cada um no seu índice (em ordem crescente).
+    /// Inverso: [`EditCommand::RemoveObjects`].
+    RestoreObjects {
+        /// A camada de Objetos.
+        layer: LayerId,
+        /// `(índice, objeto)`, do menor índice para o maior.
+        objects: Vec<(usize, PlacedObject)>,
+    },
+    /// Troca, por id e mantendo a ordem, objetos que já estão na camada
+    /// (mover, girar, escalar, espelhar). Inverso: o mesmo comando com os
+    /// objetos de antes.
+    ReplaceObjects {
+        /// A camada de Objetos.
+        layer: LayerId,
+        /// Os objetos novos, cada um com o id do que substitui.
+        objects: Vec<PlacedObject>,
+    },
     /// Vários comandos como um passo só: aplica em ordem e, se um falha,
     /// desfaz os já aplicados (atômico). Inverso: `Batch` dos inversos, do
     /// último para o primeiro.
@@ -202,7 +238,7 @@ impl EditCommand {
     /// ```
     #[expect(
         clippy::too_many_lines,
-        reason = "um braço por variante: só despacha, a regra mora em layer_commands e shape_commands"
+        reason = "um braço por variante: só despacha, a regra mora nos módulos *_commands"
     )]
     pub fn apply(self, document: &mut MapDocument) -> Result<Self, CommandError> {
         if let Some(layer) = self.shape_layer() {
@@ -250,6 +286,18 @@ impl EditCommand {
             }
             Self::ReplaceWalls { layer, walls } => {
                 wall_commands::replace_walls(document, layer, walls)
+            }
+            Self::AddObjects { layer, objects } => {
+                object_commands::add_objects(document, layer, objects)
+            }
+            Self::RemoveObjects { layer, ids } => {
+                object_commands::remove_objects(document, layer, &ids)
+            }
+            Self::RestoreObjects { layer, objects } => {
+                object_commands::restore_objects(document, layer, objects)
+            }
+            Self::ReplaceObjects { layer, objects } => {
+                object_commands::replace_objects(document, layer, objects)
             }
             Self::Batch(commands) => apply_batch(document, commands),
         }

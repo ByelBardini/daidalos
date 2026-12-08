@@ -201,14 +201,15 @@ fn open_kind_menu(dom: &mut VirtualDom) -> ElementId {
 }
 
 #[test]
-fn the_plus_opens_a_menu_with_the_two_layer_kinds_and_nothing_is_created() {
+fn the_plus_opens_a_menu_with_the_three_layer_kinds_and_nothing_is_created() {
     let log = EventLog::default();
     let mut dom = panel_dom(&log, crypt_rows());
     open_kind_menu(&mut dom);
     let html = dioxus_ssr::render(&dom);
     let floor = html.find("Camada de chão").expect("floor item");
     let walls = html.find("Camada de paredes").expect("walls item");
-    assert!(floor < walls, "{html}");
+    let objects = html.find("Camada de objetos").expect("objects item");
+    assert!(floor < walls && walls < objects, "{html}");
     assert_eq!(log.events(), Vec::new());
 }
 
@@ -228,6 +229,20 @@ fn arrow_down_then_enter_creates_a_walls_layer_and_closes_the_menu() {
 }
 
 #[test]
+fn two_arrows_down_then_enter_creates_an_objects_layer() {
+    let log = EventLog::default();
+    let mut dom = panel_dom(&log, crypt_rows());
+    let menu = open_kind_menu(&mut dom);
+    press_key(&dom, menu, Key::ArrowDown);
+    press_key(&dom, menu, Key::ArrowDown);
+    press_key(&dom, menu, Key::Enter);
+    assert_eq!(
+        log.events(),
+        vec![LayersPanelEvent::Create(LayerKind::Objects)]
+    );
+}
+
+#[test]
 fn escape_closes_the_menu_without_creating() {
     let log = EventLog::default();
     let mut dom = panel_dom(&log, crypt_rows());
@@ -242,7 +257,10 @@ fn escape_closes_the_menu_without_creating() {
 fn each_row_shows_its_layer_kind() {
     let mut walls = row(4, "Muros", true, false);
     walls.kind = LayerKind::Walls;
-    let html = render(vec![walls, row(2, "Chão de pedra", true, false)]);
+    let mut objects = row(5, "Móveis", true, false);
+    objects.kind = LayerKind::Objects;
+    let html = render(vec![objects, walls, row(2, "Chão de pedra", true, false)]);
+    assert!(html.contains(">Objetos</span>"), "{html}");
     assert!(html.contains("layer-row__kind\" style=\"font-size: 11px; color: var(--color-placeholder)\">Paredes</span>"), "{html}");
     assert!(html.contains(">Chão</span>"), "{html}");
 }

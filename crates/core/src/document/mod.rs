@@ -8,8 +8,10 @@ mod ids;
 mod layer;
 mod map_document;
 mod migration;
+mod object_ref;
 mod opening;
 mod paint;
+mod placed_object;
 mod texture_ref;
 mod wall;
 mod wall_edit;
@@ -19,16 +21,18 @@ pub use color::{Color, ColorError};
 pub use grid::{
     GridError, GridLineStyle, GridSettings, GridThickness, MAP_BACKGROUND_DEFAULT, Opacity,
 };
-pub use ids::{LayerId, OpeningId, ShapeId, WallId};
+pub use ids::{LayerId, ObjectId, OpeningId, ShapeId, WallId};
 pub use layer::{Layer, LayerContent, LayerName, LayerNameError};
 pub use map_document::{
     DocumentName, DocumentNameError, MapDocument, MapDocumentError, SchemaVersion,
 };
 pub use migration::MigrationError;
+pub use object_ref::{ObjectAssetId, ObjectRef};
 pub use opening::{
     Opening, OpeningKind, OpeningWidth, OpeningWidthError, SegmentFraction, SegmentFractionError,
 };
 pub use paint::Paint;
+pub use placed_object::{ObjectError, ObjectScale, ObjectSize, PlacedObject, Rotation};
 pub use texture_ref::{ContentHash, TextureError, TextureId, TextureRef, TextureScale};
 pub use wall::{Wall, WallError, WallSegment, WallThickness, WallThicknessError};
 pub use wall_edit::{OpeningSpan, WallEditError};

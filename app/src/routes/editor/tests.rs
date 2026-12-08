@@ -352,7 +352,8 @@ mod map_editing {
     #[test]
     fn map_without_layers_asks_for_one() {
         let remove = |id| EditCommand::RemoveLayer { id };
-        let mut dom = frame_after(vec![remove(LayerId::FIRST), remove(LayerId::SECOND)]);
+        let every_layer = [LayerId::FIRST, LayerId::SECOND, LayerId::THIRD];
+        let mut dom = frame_after(every_layer.map(remove).to_vec());
         dom.rebuild_in_place();
         let html = dioxus_ssr::render(&dom);
         assert!(html.contains("Crie uma camada para desenhar."), "{html}");

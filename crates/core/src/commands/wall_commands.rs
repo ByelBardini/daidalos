@@ -84,15 +84,17 @@ pub(super) fn replace_walls(
     })
 }
 
-/// Os comandos de forma só valem na camada de Chão: numa de Paredes a forma
+/// Os comandos de forma só valem na camada de Chão: numa de outro tipo a forma
 /// sumiria em silêncio.
 pub(super) fn ensure_floor(document: &mut MapDocument, id: LayerId) -> Result<(), CommandError> {
     match existing_layer_mut(document, id)?.content() {
         LayerContent::Floor { .. } => Ok(()),
-        LayerContent::Walls { .. } => Err(CommandError::WrongLayerKind {
-            id,
-            expected: "floor",
-        }),
+        LayerContent::Walls { .. } | LayerContent::Objects { .. } => {
+            Err(CommandError::WrongLayerKind {
+                id,
+                expected: "floor",
+            })
+        }
     }
 }
 

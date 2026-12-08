@@ -71,6 +71,7 @@ fn create_layer(
     let layer = match kind {
         LayerKind::Floor => Layer::floor(id, name),
         LayerKind::Walls => Layer::walls_layer(id, name),
+        LayerKind::Objects => Layer::objects_layer(id, name),
     };
     state.execute(EditCommand::AddLayer { layer, index })?;
     state.set_active_layer(id);
@@ -104,6 +105,7 @@ fn apply_layer_event(
 const fn new_layer_base_key(event: &LayersPanelEvent) -> &'static str {
     match event {
         LayersPanelEvent::Create(LayerKind::Walls) => "editor-layers-new-base-walls",
+        LayersPanelEvent::Create(LayerKind::Objects) => "editor-layers-new-base-objects",
         _ => "editor-layers-new-base",
     }
 }

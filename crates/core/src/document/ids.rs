@@ -111,6 +111,21 @@ document_id! {
     OpeningId
 }
 
+document_id! {
+    /// Id de um objeto colocado, único dentro do documento.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::ObjectId;
+    /// use uuid::Uuid;
+    ///
+    /// let id = ObjectId::from_uuid(Uuid::from_u128(3));
+    /// assert_eq!(id.as_uuid(), Uuid::from_u128(3));
+    /// ```
+    ObjectId
+}
+
 impl LayerId {
     /// A camada que todo mapa novo e todo mapa migrado do schema 1 ganha. É
     /// constante porque a migração roda dentro do `serde`, sem parâmetro, e o
@@ -120,6 +135,10 @@ impl LayerId {
     /// A camada de Paredes que todo mapa novo ganha ao lado do Chão. Constante
     /// pelo mesmo motivo de [`LayerId::FIRST`]: o core não sorteia.
     pub const SECOND: Self = Self(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0002));
+
+    /// A camada de Objetos que todo mapa novo ganha por cima das Paredes.
+    /// Constante pelo mesmo motivo de [`LayerId::FIRST`].
+    pub const THIRD: Self = Self(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0003));
 }
 
 #[cfg(test)]
@@ -139,6 +158,14 @@ mod tests {
         assert_eq!(
             LayerId::SECOND.to_string(),
             "00000000-0000-7000-8000-000000000002"
+        );
+    }
+
+    #[test]
+    fn third_layer_id_is_the_fixed_v7_shaped_uuid() {
+        assert_eq!(
+            LayerId::THIRD.to_string(),
+            "00000000-0000-7000-8000-000000000003"
         );
     }
 

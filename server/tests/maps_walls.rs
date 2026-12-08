@@ -1,4 +1,4 @@
-//! `PUT /maps/{id}/document` com a camada de Paredes (schema 5): salvar e ler
+//! `PUT /maps/{id}/document` com a camada de Paredes (schema 6): salvar e ler
 //! paredes com porta e janela, as recusas do core e o isolamento por dono.
 
 mod support;
@@ -72,7 +72,7 @@ fn wall(id: u8, thickness: f64, openings: &Value) -> Value {
 
 fn document_with(walls: &Value) -> Value {
     json!({
-        "schema_version": 5,
+        "schema_version": 6,
         "name": "Cripta",
         "grid": {"color": "#000000", "opacity": 0.25, "thickness": 0.02, "style": "line", "visible": true},
         "background": "#d9cfb8",
@@ -116,7 +116,7 @@ async fn wall_with_a_door_and_a_window_is_saved_and_opened_unchanged(pool: PgPoo
 }
 
 #[sqlx::test]
-async fn new_map_opens_with_floor_and_walls_layers(pool: PgPool) -> TestResult {
+async fn new_map_opens_with_floor_walls_and_objects_layers(pool: PgPool) -> TestResult {
     let library = library(&pool).await?;
     let map = library.map_of_a().await?;
 
@@ -128,12 +128,12 @@ async fn new_map_opens_with_floor_and_walls_layers(pool: PgPool) -> TestResult {
         .iter()
         .map(|layer| &layer["content"]["kind"])
         .collect();
-    assert_eq!(kinds, [&json!("floor"), &json!("walls")]);
+    assert_eq!(kinds, [&json!("floor"), &json!("walls"), &json!("objects")]);
     Ok(())
 }
 
 #[sqlx::test]
-async fn schema_4_document_from_an_old_app_returns_as_schema_5(pool: PgPool) -> TestResult {
+async fn schema_4_document_from_an_old_app_returns_as_schema_6(pool: PgPool) -> TestResult {
     let library = library(&pool).await?;
     let map = library.map_of_a().await?;
     let mut old = document_with(&json!([]));
@@ -146,7 +146,7 @@ async fn schema_4_document_from_an_old_app_returns_as_schema_5(pool: PgPool) -> 
     let opened = library.open_as(&map, &library.owners.token_a).await?;
 
     assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
-    assert_eq!(opened.body["document"]["schema_version"], 5);
+    assert_eq!(opened.body["document"]["schema_version"], 6);
     Ok(())
 }
 

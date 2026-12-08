@@ -127,6 +127,46 @@ fn shapes_mut_on_a_walls_layer_is_an_empty_scratch_that_stays_out_of_the_json() 
     );
 }
 
+fn objects() -> Layer {
+    Layer::objects_layer(LayerId::THIRD, LayerName::new("Objetos").unwrap())
+}
+
+#[test]
+fn new_objects_layer_is_visible_unlocked_opaque_and_empty() {
+    let layer = objects();
+    assert_eq!(layer.id(), LayerId::THIRD);
+    assert!(layer.visible() && !layer.locked());
+    assert_eq!(layer.opacity().get(), 1.0);
+    assert_eq!(layer.objects(), []);
+    assert_eq!(layer.shapes(), []);
+    assert_eq!(layer.walls(), []);
+    assert_eq!(floor().objects(), []);
+    assert_eq!(walls().objects(), []);
+}
+
+#[test]
+fn objects_layer_serializes_with_kind_objects_and_reads_back() {
+    let json = serde_json::to_string(&objects()).unwrap();
+    assert_eq!(
+        json,
+        r#"{"id":"00000000-0000-7000-8000-000000000003","name":"Objetos","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"objects","objects":[]}}"#
+    );
+    assert_eq!(serde_json::from_str::<Layer>(&json).unwrap(), objects());
+}
+
+#[test]
+fn first_objects_is_the_objetos_layer_with_the_third_id() {
+    assert_eq!(Layer::first_objects(), objects());
+}
+
+#[test]
+fn objects_mut_reaches_only_an_objects_layer() {
+    assert!(floor().objects_mut().is_none());
+    assert!(walls().objects_mut().is_none());
+    assert!(objects().walls_mut().is_none());
+    assert_eq!(objects().objects_mut(), Some(&mut Vec::new()));
+}
+
 #[test]
 fn unknown_field_in_floor_content_is_refused() {
     let json = serde_json::to_string(&floor())

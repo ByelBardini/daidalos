@@ -50,13 +50,12 @@ fn three_layers_middle_active(ids: &SequentialIdSource) -> (MapEditing, LayerId)
     (editing, middle)
 }
 
-/// O mapa de uma camada só (o Chão), como era antes das Paredes.
+/// O mapa de uma camada só (o Chão), como era antes das Paredes e dos Objetos.
 fn floor_only() -> MapEditing {
     let mut editing = crypt();
-    let remove = EditCommand::RemoveLayer {
-        id: LayerId::SECOND,
-    };
-    editing.execute(remove).unwrap();
+    for id in [LayerId::SECOND, LayerId::THIRD] {
+        editing.execute(EditCommand::RemoveLayer { id }).unwrap();
+    }
     MapEditing::new(editing.document().clone())
 }
 
@@ -299,9 +298,9 @@ fn undoing_a_shape_drops_it_from_the_selection() {
 }
 
 #[test]
-fn new_document_activates_the_floor_even_with_the_walls_layer_on_top() {
+fn new_document_activates_the_floor_even_with_walls_and_objects_on_top() {
     let editing = crypt();
-    assert_eq!(editing.document().layers().len(), 2);
+    assert_eq!(editing.document().layers().len(), 3);
     assert_eq!(editing.active_layer(), Some(LayerId::FIRST));
 }
 
@@ -434,4 +433,22 @@ fn without_a_layer_every_tool_is_blocked_by_no_layer() {
             Some(LayerBlock::NoLayer)
         );
     }
+}
+
+#[test]
+fn every_drawing_tool_is_the_wrong_kind_on_the_objects_layer() {
+    let mut editing = crypt();
+    editing.set_active_layer(LayerId::THIRD);
+    let layer = editing.document().layer(LayerId::THIRD).unwrap();
+    assert_eq!(LayerKind::of(layer), LayerKind::Objects);
+    for tool in [EditorTool::Rectangle, EditorTool::Wall] {
+        assert!(
+            matches!(
+                editing.active_layer_block_for(tool),
+                Some(LayerBlock::WrongKind { .. })
+            ),
+            "{tool:?}"
+        );
+    }
+    assert_eq!(editing.active_layer_block_for(EditorTool::Select), None);
 }
