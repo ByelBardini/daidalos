@@ -22,6 +22,10 @@ Paths inline derivados de [Lucide](https://lucide.dev) (simplificados no mockup 
 
 Texturas do pacote inicial (`app/assets/textures/`): geradas proceduralmente para o Daidalos; sem material de terceiros.
 
+## Objetos (`objects/`)
+
+Objetos do set inicial (`app/assets/objects/`): gerados proceduralmente para o Daidalos; sem material de terceiros.
+
 Licença do Lucide (ISC):
 
 ```
