@@ -27,7 +27,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 keyring = { version = "3.6", features = ["windows-native"] }
 rfd = "0.15"
 dirs = "6"
-base64 = "0.22"
+base64 = "0.23"
 
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
