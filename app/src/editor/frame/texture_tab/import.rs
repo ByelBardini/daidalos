@@ -67,9 +67,17 @@ fn stored(
 }
 
 fn import_error_text(translator: &Translator, error: &TextureStoreError) -> String {
-    let TextureStoreError::Image(image) = error else {
-        return translator.tr("texture-error-store");
-    };
+    match error {
+        TextureStoreError::Image(image) => image_error_text(translator, image),
+        TextureStoreError::Storage { .. } => translator.tr("texture-error-store"),
+    }
+}
+
+/// O texto de uma imagem recusada, o mesmo para texturas e objetos.
+pub(in crate::editor::frame) fn image_error_text(
+    translator: &Translator,
+    image: &TextureImageError,
+) -> String {
     match image {
         TextureImageError::TooLarge { width, height } => translator.tr_with(
             "texture-error-too-large",
@@ -97,7 +105,7 @@ fn too_heavy_text(translator: &Translator, len: usize) -> String {
 
 /// Devolve o controle ao Dioxus uma vez: a tela pinta "Importando…" antes de o
 /// diálogo (que bloqueia a thread) abrir.
-async fn yield_once() {
+pub(in crate::editor::frame) async fn yield_once() {
     let mut yielded = false;
     std::future::poll_fn(|context| {
         if yielded {

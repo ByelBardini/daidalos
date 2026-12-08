@@ -6,7 +6,10 @@
 mod color_popover;
 mod hsv;
 mod layers_panel;
+mod object_bar;
+mod objects_panel;
 mod opening_style;
+mod scatter_bar;
 mod shape_style;
 mod side_panels;
 mod status_bar;
@@ -21,7 +24,12 @@ pub use hsv::{Hsv, track_fraction};
 pub use layers_panel::{
     LayerRow, LayersPanel, LayersPanelEvent, LayersPanelProps, drop_index, next_layer_name,
 };
+pub use object_bar::{ObjectBar, ObjectBarProps};
+pub use objects_panel::{
+    ObjectChoice, ObjectsPanel, ObjectsPanelEvent, ObjectsPanelProps, ObjectsPanelState,
+};
 pub use opening_style::{OpeningStyleBar, OpeningStyleBarProps};
+pub use scatter_bar::{ScatterBar, ScatterBarProps};
 pub use shape_style::{
     MAP_PALETTE, MixedStyle, STROKE_PRESETS, SelectedShapes, ShapeStyle, StyleEdit,
 };

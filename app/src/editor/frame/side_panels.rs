@@ -1,14 +1,17 @@
-//! Painéis da direita da moldura: Camadas (`layers_panel.rs`). O estilo da
-//! forma mora na barra sobre o viewport (`style_bar.rs`).
+//! Painéis da direita da moldura: Camadas (`layers_panel.rs`) e, nas
+//! ferramentas de objeto, Objetos (`objects_panel.rs`). O estilo da forma mora
+//! na barra sobre o viewport (`style_bar.rs`).
 
 use daidalos_core::document::LayerId;
 use dioxus::prelude::*;
 
 use super::layers_panel::{LayerRow, LayersPanel, LayersPanelEvent};
+use super::objects_panel::{ObjectsPanel, ObjectsPanelEvent, ObjectsPanelState};
 
 /// Coluna dos painéis: Camadas com `layers` (de cima para baixo), a ativa e a
 /// opacidade dela (0–100). Sem `on_layer_event` (sem documento) o painel
-/// Camadas não cria nada.
+/// Camadas não cria nada. O painel Objetos aparece abaixo quando há `objects`
+/// e `on_object_event`.
 ///
 /// # Examples
 ///
@@ -31,6 +34,8 @@ pub fn SidePanels(
     #[props(default)] active_layer: Option<LayerId>,
     #[props(default)] layer_opacity: Option<u8>,
     #[props(default)] on_layer_event: Option<EventHandler<LayersPanelEvent>>,
+    #[props(default)] objects: Option<ObjectsPanelState>,
+    #[props(default)] on_object_event: Option<EventHandler<ObjectsPanelEvent>>,
 ) -> Element {
     rsx! {
         aside { class: "side-panels",
@@ -39,6 +44,9 @@ pub fn SidePanels(
                 active: active_layer,
                 opacity: layer_opacity,
                 on_event: on_layer_event,
+            }
+            if let (Some(state), Some(on_event)) = (objects, on_object_event) {
+                ObjectsPanel { state, on_event }
             }
         }
     }
@@ -65,6 +73,23 @@ mod tests {
             html.contains("aria-label=\"Nova camada\" disabled"),
             "{html}"
         );
+    }
+
+    #[component]
+    fn WithObjects() -> Element {
+        rsx! { SidePanels { objects: ObjectsPanelState::default(), on_object_event: |_| {} } }
+    }
+
+    #[test]
+    fn the_objects_panel_comes_below_layers_only_when_asked() {
+        assert!(!render_empty().contains("objects-panel"));
+        let mut dom = VirtualDom::new(WithObjects);
+        dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        let layers = html.find("Nenhuma camada.").expect("layers are drawn");
+        let objects = html.find("objects-panel").expect("objects are drawn");
+        assert!(layers < objects, "{html}");
     }
 
     #[test]

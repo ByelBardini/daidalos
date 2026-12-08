@@ -1,6 +1,7 @@
 //! As operações de camada. Cada uma devolve o seu inverso; a camada travada
 //! aceita todas (senão não destrava): a trava só recusa edição de forma.
 
+use super::object_commands::check_new_objects;
 use super::{CommandError, EditCommand};
 use crate::document::{Layer, LayerId, LayerName, MapDocument, Opacity, ShapeId};
 
@@ -130,7 +131,7 @@ fn layer_index(document: &MapDocument, id: LayerId) -> Result<usize, CommandErro
 }
 
 /// O documento não abre com id repetido (`MapDocumentError`), então a camada
-/// que entra não pode trazer id de camada nem de forma que já exista.
+/// que entra não pode trazer id de camada, forma ou objeto que já exista.
 fn check_new_ids(document: &MapDocument, layer: &Layer) -> Result<(), CommandError> {
     if document.layer(layer.id()).is_some() {
         return Err(CommandError::DuplicateId {
@@ -141,11 +142,12 @@ fn check_new_ids(document: &MapDocument, layer: &Layer) -> Result<(), CommandErr
         .shapes()
         .iter()
         .find(|shape| document_has_shape(document, shape.id()));
-    taken.map_or(Ok(()), |shape| {
-        Err(CommandError::DuplicateId {
+    if let Some(shape) = taken {
+        return Err(CommandError::DuplicateId {
             id: shape.id().as_uuid(),
-        })
-    })
+        });
+    }
+    check_new_objects(document, layer.objects())
 }
 
 #[cfg(test)]

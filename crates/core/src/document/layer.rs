@@ -4,6 +4,7 @@ use thiserror::Error;
 use super::area_fill::AreaFill;
 use super::grid::Opacity;
 use super::ids::LayerId;
+use super::placed_object::PlacedObject;
 use super::wall::Wall;
 
 /// O nome da camada inicial; cabe em 1..=80 sem espaço nas pontas.
@@ -11,6 +12,9 @@ const FIRST_LAYER_NAME: &str = "Chão";
 
 /// O nome da camada de Paredes do mapa novo.
 const WALLS_LAYER_NAME: &str = "Paredes";
+
+/// O nome da camada de Objetos do mapa novo.
+const OBJECTS_LAYER_NAME: &str = "Objetos";
 
 /// Nome da camada: sem espaço nas pontas, com 1..=80 caracteres.
 ///
@@ -103,8 +107,8 @@ impl From<LayerName> for String {
     }
 }
 
-/// O que a camada guarda, pelo tipo dela: Chão e Paredes; os outros tipos
-/// entram com as ferramentas deles (e outro schema).
+/// O que a camada guarda, pelo tipo dela: Chão, Paredes e Objetos; os outros
+/// tipos entram com as ferramentas deles (e outro schema).
 ///
 /// # Examples
 ///
@@ -127,6 +131,11 @@ pub enum LayerContent {
     Walls {
         /// As paredes, de baixo para cima.
         walls: Vec<Wall>,
+    },
+    /// Objetos, desenhados na ordem do vetor (o último por cima).
+    Objects {
+        /// Os objetos, de baixo para cima.
+        objects: Vec<PlacedObject>,
     },
 }
 
@@ -151,7 +160,7 @@ pub struct Layer {
     locked: bool,
     opacity: Opacity,
     content: LayerContent,
-    /// Vazio sempre: dá o que devolver a `shapes_mut` numa camada de Paredes
+    /// Vazio sempre: dá o que devolver a `shapes_mut` numa camada sem formas
     /// sem entrar no JSON.
     #[serde(skip)]
     no_shapes: Vec<AreaFill>,
@@ -201,6 +210,27 @@ impl Layer {
         }
     }
 
+    /// Camada de Objetos vazia: visível, destravada, opacidade 1.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::{Layer, LayerId, LayerName};
+    ///
+    /// let objects = Layer::objects_layer(LayerId::THIRD, LayerName::new("Objetos")?);
+    /// assert!(objects.objects().is_empty() && objects.shapes().is_empty());
+    /// # Ok::<(), daidalos_core::document::LayerNameError>(())
+    /// ```
+    #[must_use]
+    pub fn objects_layer(id: LayerId, name: LayerName) -> Self {
+        Self {
+            content: LayerContent::Objects {
+                objects: Vec::new(),
+            },
+            ..Self::floor(id, name)
+        }
+    }
+
     /// A camada com que todo mapa novo e todo mapa migrado do schema 1 nasce:
     /// Chão vazio "Chão", id [`LayerId::FIRST`].
     pub(crate) fn first_floor() -> Self {
@@ -210,6 +240,11 @@ impl Layer {
     /// A camada "Paredes" do mapa novo, id [`LayerId::SECOND`].
     pub(crate) fn first_walls() -> Self {
         Self::walls_layer(LayerId::SECOND, LayerName(WALLS_LAYER_NAME.to_owned()))
+    }
+
+    /// A camada "Objetos" do mapa novo, id [`LayerId::THIRD`].
+    pub(crate) fn first_objects() -> Self {
+        Self::objects_layer(LayerId::THIRD, LayerName(OBJECTS_LAYER_NAME.to_owned()))
     }
 
     /// O id da camada.
@@ -304,7 +339,7 @@ impl Layer {
         &self.content
     }
 
-    /// As formas da camada, de baixo para cima; vazio numa camada de Paredes.
+    /// As formas da camada, de baixo para cima; vazio numa camada que não é de Chão.
     ///
     /// # Examples
     ///
@@ -318,11 +353,11 @@ impl Layer {
     pub fn shapes(&self) -> &[AreaFill] {
         match &self.content {
             LayerContent::Floor { shapes } => shapes,
-            LayerContent::Walls { .. } => &[],
+            LayerContent::Walls { .. } | LayerContent::Objects { .. } => &[],
         }
     }
 
-    /// As paredes da camada, de baixo para cima; vazio numa camada de Chão.
+    /// As paredes da camada, de baixo para cima; vazio numa camada que não é de Paredes.
     ///
     /// # Examples
     ///
@@ -336,7 +371,26 @@ impl Layer {
     pub fn walls(&self) -> &[Wall] {
         match &self.content {
             LayerContent::Walls { walls } => walls,
-            LayerContent::Floor { .. } => &[],
+            LayerContent::Floor { .. } | LayerContent::Objects { .. } => &[],
+        }
+    }
+
+    /// Os objetos da camada, de baixo para cima; vazio numa camada que não é de
+    /// Objetos.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::{Layer, LayerId, LayerName};
+    ///
+    /// assert!(Layer::floor(LayerId::FIRST, LayerName::new("Chão")?).objects().is_empty());
+    /// # Ok::<(), daidalos_core::document::LayerNameError>(())
+    /// ```
+    #[must_use]
+    pub fn objects(&self) -> &[PlacedObject] {
+        match &self.content {
+            LayerContent::Objects { objects } => objects,
+            LayerContent::Floor { .. } | LayerContent::Walls { .. } => &[],
         }
     }
 }
@@ -367,14 +421,21 @@ impl Layer {
     pub(crate) fn shapes_mut(&mut self) -> &mut Vec<AreaFill> {
         match &mut self.content {
             LayerContent::Floor { shapes } => shapes,
-            LayerContent::Walls { .. } => &mut self.no_shapes,
+            LayerContent::Walls { .. } | LayerContent::Objects { .. } => &mut self.no_shapes,
         }
     }
 
     pub(crate) fn walls_mut(&mut self) -> Option<&mut Vec<Wall>> {
         match &mut self.content {
             LayerContent::Walls { walls } => Some(walls),
-            LayerContent::Floor { .. } => None,
+            LayerContent::Floor { .. } | LayerContent::Objects { .. } => None,
+        }
+    }
+
+    pub(crate) fn objects_mut(&mut self) -> Option<&mut Vec<PlacedObject>> {
+        match &mut self.content {
+            LayerContent::Objects { objects } => Some(objects),
+            LayerContent::Floor { .. } | LayerContent::Walls { .. } => None,
         }
     }
 }

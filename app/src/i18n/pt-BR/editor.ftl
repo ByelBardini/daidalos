@@ -60,6 +60,11 @@ editor-tool-polygon = Polígono
 editor-tool-polygon-hint = Clique ponto a ponto · clique no primeiro ponto, dê duplo clique ou Enter para fechar · Backspace tira o último ponto · Esc desiste
 editor-tool-wall = Parede
 editor-tool-wall-hint = Clique para pôr pontos · duplo clique ou Enter termina · clique no primeiro ponto fecha · Backspace tira o último ponto · Esc desiste
+editor-tool-object = Objeto
+editor-tool-object-hint = Clique coloca · Shift+roda gira · Alt+roda escala · X e Y espelham
+editor-tool-scatter = Dispersão
+editor-tool-scatter-hint = Arraste para espalhar · clique nos objetos do painel para somar ou tirar
+editor-scatter-empty-hint = Escolha um ou mais objetos no painel para espalhar
 editor-tool-opening = Porta/Janela
 editor-tool-opening-hint = Passe o mouse sobre uma parede para encaixar · clique para colocar · arraste para escolher a largura
 
@@ -70,6 +75,7 @@ editor-layer-blocked-locked = A camada “{ $name }” está travada: destrave p
 editor-layer-blocked-hidden = A camada “{ $name }” está oculta: mostre para desenhar ou selecionar.
 editor-layer-blocked-walls-only = Paredes só vão numa camada de paredes. Escolha a camada Paredes ou crie uma com o +.
 editor-layer-blocked-floor-only = Formas só vão numa camada de chão. Escolha uma camada de chão ou crie uma com o +.
+editor-layer-blocked-objects-only = Objetos só vão numa camada de objetos. Ative uma ou crie com o + em Camadas.
 
 ## Painel Camadas
 
@@ -77,11 +83,14 @@ editor-panel-layers = Camadas
 editor-layers-new = Nova camada
 editor-layers-new-base = Camada
 editor-layers-new-base-walls = Paredes
+editor-layers-new-base-objects = Objetos
 editor-layers-new-menu = Tipo da nova camada
 editor-layers-new-floor = Camada de chão
 editor-layers-new-walls = Camada de paredes
+editor-layers-new-objects = Camada de objetos
 editor-layers-kind-floor = Chão
 editor-layers-kind-walls = Paredes
+editor-layers-kind-objects = Objetos
 editor-layers-delete = Apagar a camada “{ $name }”
 editor-layers-delete-none = Apagar a camada
 editor-layers-list = Camadas, de cima para baixo
@@ -244,3 +253,120 @@ texture-error-format = Use um arquivo PNG, WebP ou JPG.
 texture-error-decode = Não foi possível ler a imagem. Tente outro arquivo.
 texture-error-read = Não foi possível ler o arquivo escolhido.
 texture-error-store = Não foi possível guardar a textura neste computador.
+
+## Painel Objetos e importação (ferramentas Objeto e Dispersão)
+
+object-bar-next = Próximo objeto
+object-bar-rotation = Giro
+object-bar-scale = Escala
+object-bar-mirror-horizontal = Espelhar na horizontal (X)
+object-bar-mirror-vertical = Espelhar na vertical (Y)
+object-bar-to-front = Trazer para frente (])
+object-bar-to-back = Enviar para trás ([)
+object-bar-duplicate = Duplicar (Ctrl+D)
+object-bar-delete = Apagar (Del)
+scatter-bar-title = Dispersão
+scatter-bar-radius = Raio
+scatter-bar-density = Densidade
+scatter-bar-scale-min = Escala mínima
+scatter-bar-scale-max = Escala máxima
+scatter-bar-random-rotation = Girar ao acaso
+editor-object-selection-count = { $count ->
+    [one] 1 objeto selecionado
+   *[other] { $count } objetos selecionados
+}
+editor-object-selection-hint = Arraste para mover · cantos escalam · alça redonda gira · Ctrl+D duplica · Del apaga
+object-panel-title = Objetos
+object-search = Buscar objeto
+object-search-placeholder = Buscar objeto…
+object-search-clear = Limpar busca
+object-search-empty = Nenhum objeto com esse nome.
+object-theme = Tema
+object-theme-dungeon = Masmorra
+object-theme-tavern = Taverna e casa
+object-theme-nature = Natureza
+object-theme-camp = Acampamento
+object-theme-city = Cidade e porto
+object-uploads-title = Seus objetos
+object-uploads-empty = Nenhum objeto importado. Aceita PNG, WebP e JPG até 4 MB e 2048 × 2048 px.
+object-import = Importar imagem…
+object-importing = Importando…
+object-import-title = Importar objeto
+object-import-name = Nome
+object-import-width = Largura em células
+object-import-on-map = No mapa: { $width } × { $height } células
+object-import-cancel = Cancelar
+object-error-name = Dê um nome ao objeto.
+object-error-width = Use uma largura de 0,25 a 20 células.
+object-error-size = Com essa largura, a altura sai da faixa de 0,1 a 40 células. Mude a largura.
+object-error-store = Não foi possível guardar o objeto neste computador.
+object-missing = { $count ->
+    [one] 1 objeto deste mapa não está neste computador. Importe o arquivo de novo para vê-lo.
+   *[other] { $count } objetos deste mapa não estão neste computador. Importe os arquivos de novo para vê-los.
+}
+
+## Nomes dos objetos do set
+
+object-barril = Barril
+object-bau = Baú
+object-caixote = Caixote
+object-mesa-de-pedra = Mesa de pedra
+object-sarcofago = Sarcófago
+object-altar = Altar
+object-estatua = Estátua
+object-pilar = Pilar
+object-braseiro = Braseiro
+object-ossos = Ossos
+object-caveira = Caveira
+object-entulho = Entulho
+object-tocha = Tocha
+object-mesa-redonda = Mesa redonda
+object-mesa-comprida = Mesa comprida
+object-cadeira = Cadeira
+object-banco = Banco
+object-cama = Cama
+object-estante = Estante
+object-balcao = Balcão
+object-lareira = Lareira
+object-tapete = Tapete
+object-caneca = Caneca
+object-vela = Vela
+object-tonel-deitado = Tonel deitado
+object-prato-de-comida = Prato de comida
+object-mesa-larga = Mesa larga
+object-arvore = Árvore
+object-pinheiro = Pinheiro
+object-arbusto = Arbusto
+object-pedregulho = Pedregulho
+object-pedra-pequena = Pedra pequena
+object-tronco-caido = Tronco caído
+object-toco = Toco
+object-cogumelos = Cogumelos
+object-flores = Flores
+object-moita = Moita
+object-vitoria-regia = Vitória-régia
+object-galhos = Galhos
+object-fogueira = Fogueira
+object-barraca = Barraca
+object-saco-de-dormir = Saco de dormir
+object-mochila = Mochila
+object-lenha = Lenha
+object-caldeirao = Caldeirão
+object-carroca = Carroça
+object-suporte-de-armas = Suporte de armas
+object-lanterna = Lanterna
+object-saco = Saco
+object-corda = Corda
+object-alvo-de-treino = Alvo de treino
+object-poco = Poço
+object-barraca-de-feira = Barraca de feira
+object-banca-de-peixe = Banca de peixe
+object-fonte = Fonte
+object-poste = Poste
+object-placa = Placa
+object-barco-a-remo = Barco a remo
+object-ancora = Âncora
+object-rede = Rede
+object-caixas-empilhadas = Caixas empilhadas
+object-bebedouro = Bebedouro
+object-canteiro = Canteiro

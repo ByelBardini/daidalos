@@ -3,12 +3,13 @@
 //! revisão que o autosave vigia; as telas só chamam.
 
 use daidalos_core::commands::{CommandError, EditCommand, History};
-use daidalos_core::document::{AreaFill, Layer, LayerId, MapDocument, ShapeId, Wall};
+use daidalos_core::document::{Layer, LayerId, MapDocument, ObjectId, ShapeId, Wall};
 
 use crate::editor::tool::EditorTool;
 use crate::editor::wall_selection::WallSelection;
 
 mod layer_block;
+mod object_pick;
 
 pub use layer_block::{LayerBlock, LayerKind};
 
@@ -33,6 +34,7 @@ pub struct MapEditing {
     active_layer: Option<LayerId>,
     selection: Vec<ShapeId>,
     wall_selection: WallSelection,
+    object_selection: Vec<ObjectId>,
     revision: u64,
 }
 
@@ -60,6 +62,7 @@ impl MapEditing {
             active_layer,
             selection: Vec::new(),
             wall_selection: WallSelection::default(),
+            object_selection: Vec::new(),
             revision: 0,
         }
     }
@@ -293,6 +296,7 @@ impl MapEditing {
     pub fn clear_selection(&mut self) {
         self.selection.clear();
         self.wall_selection = WallSelection::default();
+        self.object_selection.clear();
     }
 
     /// As paredes e aberturas selecionadas, todas da camada ativa.
@@ -333,7 +337,7 @@ impl MapEditing {
         self.keep_selection_in_active_layer();
     }
 
-    /// Há forma, parede ou abertura selecionada.
+    /// Há forma, parede, abertura ou objeto selecionado.
     ///
     /// # Examples
     ///
@@ -347,7 +351,8 @@ impl MapEditing {
     /// ```
     #[must_use]
     pub fn has_selection(&self) -> bool {
-        !self.selection.is_empty() || !self.wall_selection.is_empty()
+        let areas = !self.selection.is_empty() || !self.wall_selection.is_empty();
+        areas || !self.object_selection.is_empty()
     }
 
     /// As paredes da camada ativa (vazio no Chão ou sem camada).
@@ -442,16 +447,6 @@ impl MapEditing {
             self.active_layer = fallback_layer(&self.document, active_index);
         }
         self.keep_selection_in_active_layer();
-    }
-
-    fn keep_selection_in_active_layer(&mut self) {
-        let Some(layer) = self.active_layer.and_then(|id| self.document.layer(id)) else {
-            self.clear_selection();
-            return;
-        };
-        let present: Vec<ShapeId> = layer.shapes().iter().map(AreaFill::id).collect();
-        self.selection.retain(|id| present.contains(id));
-        self.wall_selection.retain_in(layer.walls());
     }
 
     fn active_layer_ref(&self) -> Option<&Layer> {

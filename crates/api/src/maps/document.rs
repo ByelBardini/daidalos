@@ -71,7 +71,7 @@ mod tests {
 
     fn document_with(content: &str) -> String {
         format!(
-            r##"{{"schema_version":5,"name":"Cripta do Rei Afogado","grid":{{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true}},"background":"#d9cfb8","layers":[{{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{content}}}]}}"##
+            r##"{{"schema_version":6,"name":"Cripta do Rei Afogado","grid":{{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true}},"background":"#d9cfb8","layers":[{{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{content}}}]}}"##
         )
     }
 
@@ -182,5 +182,14 @@ mod tests {
     fn request_accepts_a_wall_with_a_door_that_fits() {
         let json = request_json("", &WALLS_LAYER.replace("WIDTH", "1.0"));
         assert!(serde_json::from_str::<SaveMapDocumentRequest>(&json).is_ok());
+    }
+
+    #[test]
+    fn request_refuses_an_object_scale_of_11_citing_the_value() {
+        let content = r#"{"kind":"objects","objects":[{"id":"00000000-0000-7000-8000-0000000000f1","asset":{"kind":"builtin","id":"barril"},"position":[4.0,4.0],"size":{"width":1.0,"height":1.0},"rotation":0.0,"scale":11.0,"flip_x":false,"flip_y":false}]}"#;
+        let message = serde_json::from_str::<SaveMapDocumentRequest>(&request_json("", content))
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains("got 11"), "{message}");
     }
 }

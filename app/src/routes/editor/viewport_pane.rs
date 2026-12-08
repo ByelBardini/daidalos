@@ -1,6 +1,7 @@
 //! O `main` do viewport da tela do editor e os ouvintes dele (mouse, roda,
 //! menu de contexto, resize), que alimentam o traço (`drawing`) e o gesto da
-//! ferramenta Selecionar (com as teclas da seleção).
+//! ferramenta Selecionar (com as teclas da seleção), a ferramenta Objeto e a
+//! Dispersão.
 
 use std::rc::Rc;
 
@@ -19,13 +20,17 @@ use crate::editor::viewport::{Viewport, wheel_pixels};
 use crate::i18n::use_translator;
 
 mod drawing;
+mod object_gesture;
 mod opening_gesture;
+mod scatter_gesture;
 mod selection;
 mod vertex_gesture;
 mod wall_gesture;
 
 use drawing::active_walls;
 pub(super) use drawing::{DrawingState, Drawn, use_drawn_commit};
+pub(super) use object_gesture::{ObjectToolState, apply_object_action};
+pub(super) use scatter_gesture::ScatterToolState;
 pub(super) use selection::SelectionState;
 
 /// Onde o próximo ponto cairia e se o snap valeu nele (a cruz do snap).
@@ -66,8 +71,7 @@ impl DrawPointer {
 /// desenho) desiste do traço e do gesto da seleção em curso; sair da
 /// Selecionar ou a camada recusar limpa a seleção.
 pub(super) fn use_cancel_gestures_on_change(
-    drawing: DrawingState,
-    selecting: SelectionState,
+    (drawing, selecting, scatter): (DrawingState, SelectionState, ScatterToolState),
     tool: Signal<EditorTool>,
     mut editing: Signal<Option<MapEditing>>,
 ) {
@@ -84,6 +88,7 @@ pub(super) fn use_cancel_gestures_on_change(
         let (tool, (_, blocked)) = (tool(), target());
         drawing.cancel();
         selecting.cancel();
+        scatter.cancel();
         let selected = editing
             .peek()
             .as_ref()
@@ -104,6 +109,10 @@ pub(super) fn use_cancel_gestures_on_change(
 /// Selecionar numa camada que aceita edição), o esquerdo seleciona, move e
 /// redimensiona as formas da camada ativa de `editing`. Desenha as camadas
 /// de `document` (sem ele, só fundo e grid), a seleção e a prévia do traço.
+/// Com `places` (a ferramenta Objeto numa camada que a aceita), o esquerdo
+/// coloca o objeto de `objects`; na ferramenta Objeto, a roda com Shift ou Alt
+/// muda o próximo objeto em vez do zoom. Com `scatters` (a Dispersão), o
+/// arraste esquerdo espalha os marcados de `scatter` e sair do viewport desiste.
 /// Com `overlay`, o estado da leitura no lugar do mapa; `notice` (o aviso do
 /// salvamento) fica no topo, por cima do mapa, e `style_bar` (a barra de
 /// estilo) flutua centrada no topo, abaixo do aviso.
@@ -123,6 +132,10 @@ pub(super) fn ViewportPane(
     editing: Signal<Option<MapEditing>>,
     selecting: SelectionState,
     selects: bool,
+    objects: ObjectToolState,
+    places: bool,
+    scatter: ScatterToolState,
+    scatters: bool,
 ) -> Element {
     let translator = use_translator();
     let mut pan = view.pan;
@@ -141,6 +154,13 @@ pub(super) fn ViewportPane(
         "style-bar-dock style-bar-dock--below-notice"
     } else {
         "style-bar-dock"
+    };
+    let draft = if scatters {
+        scatter.view()
+    } else if places {
+        objects.view()
+    } else {
+        drawing.view(&translator)
     };
     rsx! {
         main {
@@ -166,6 +186,14 @@ pub(super) fn ViewportPane(
                     selecting.press(editing, mouse, event.modifiers().shift());
                     return;
                 }
+                if places && button == MouseButton::Primary {
+                    objects.press(mouse);
+                    return;
+                }
+                if scatters && button == MouseButton::Primary {
+                    scatter.press(mouse);
+                    return;
+                }
                 let Some(on_drawn) = draws.filter(|_| button == MouseButton::Primary) else {
                     return;
                 };
@@ -183,8 +211,12 @@ pub(super) fn ViewportPane(
                 let modifiers = event.modifiers();
                 let snap = effective_snap(snap_on, modifiers.alt());
                 let mouse = DrawPointer { camera: (view.camera)(), at, snap };
-                if selects {
-                    selecting.track(editing, mouse, modifiers.shift());
+                if scatters {
+                    scatter.track(mouse);
+                } else if places {
+                    objects.track(mouse);
+                } else if selects {
+                    selecting.track(editing, mouse, modifiers);
                 } else if draws.is_some() && opens {
                     drawing.aim(&active_walls(editing), mouse, false);
                 } else if draws.is_some() {
@@ -196,6 +228,10 @@ pub(super) fn ViewportPane(
                 pan.write().release_button(button);
                 if selects && button == MouseButton::Primary {
                     selecting.release(editing);
+                    return;
+                }
+                if scatters && button == MouseButton::Primary {
+                    scatter.release();
                     return;
                 }
                 let Some(on_drawn) = draws.filter(|_| button == MouseButton::Primary) else {
@@ -220,8 +256,17 @@ pub(super) fn ViewportPane(
                 cursor.set(None);
                 drawing.leave();
                 selecting.cancel();
+                objects.leave();
+                scatter.leave();
             },
             onwheel: move |event| {
+                let tool_wheel = tool == EditorTool::ObjectTool
+                    && objects.wheel(event.delta(), event.modifiers());
+                if tool_wheel {
+                    // Shift+roda rolaria a página na horizontal.
+                    event.prevent_default();
+                    return;
+                }
                 if let Some(at) = pointer_at(&**event) {
                     view.zoom_wheel(at, wheel_pixels(event.delta()));
                 }
@@ -241,7 +286,7 @@ pub(super) fn ViewportPane(
                     scene,
                     document,
                     selection,
-                    draft: drawing.view(&translator),
+                    draft,
                 }
             }
         }

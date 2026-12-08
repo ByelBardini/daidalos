@@ -138,15 +138,15 @@ mod tests {
     }
 
     #[test]
-    fn schema_1_row_is_written_back_as_schema_5_with_next_version_and_tags() {
+    fn schema_1_row_is_written_back_as_schema_6_with_next_version_and_tags() {
         let document = r##"{"schema_version":1,"name":"Taverna","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8"}"##;
-        let migrated = r##"{"schema_version":5,"name":"Taverna","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8","layers":[{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"floor","shapes":[]}}]}"##;
+        let migrated = r##"{"schema_version":6,"name":"Taverna","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8","layers":[{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"floor","shapes":[]}}]}"##;
         let map = row(document).into_map().unwrap();
 
         let written = WrittenMap::of(&map).unwrap();
 
         assert_eq!(written.document, migrated);
-        assert_eq!((written.schema_version, written.doc_version), (5, 2));
+        assert_eq!((written.schema_version, written.doc_version), (6, 2));
         assert_eq!(map.tags[0].name.as_str(), "Cidade");
     }
 }

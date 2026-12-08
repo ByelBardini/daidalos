@@ -9,7 +9,10 @@ use uuid::Uuid;
 
 use dioxus::prelude::{Key, VirtualDom};
 
+use super::super::blocked_hint;
 use super::map_editing::{frame_after, press};
+use crate::editor::map_editing::{LayerBlock, LayerKind};
+use crate::i18n::Translator;
 use crate::routes::library::fixtures::dom_events::{Listeners, mount, mouse, press_with, rerender};
 use crate::services::IdSource;
 use crate::test_support::SequentialIdSource;
@@ -116,6 +119,41 @@ fn create_walls_adds_paredes_2_as_a_walls_layer_and_ctrl_z_takes_it_out() {
         Modifiers::CONTROL,
     );
     assert_eq!(row_of(&dioxus_ssr::render(&dom), "Paredes 2"), None);
+}
+
+#[test]
+fn create_objects_adds_objetos_2_as_an_objects_layer_and_ctrl_z_takes_it_out() {
+    let mut dom = frame_after(Vec::new());
+    let ids: Arc<dyn IdSource> = Arc::new(SequentialIdSource::default());
+    dom.provide_root_context(ids);
+    let listeners = mount(&mut dom);
+    create_kind(&mut dom, &listeners, 2);
+    let html = dioxus_ssr::render(&dom);
+    let row = html
+        .split("<li ")
+        .find(|piece| piece.contains("title=\"Objetos 2\""))
+        .expect("the new row");
+    assert!(row.contains(">Objetos</span>"), "{html}");
+    press(
+        &mut dom,
+        listeners.of("keydown")[0],
+        "z",
+        Modifiers::CONTROL,
+    );
+    assert_eq!(row_of(&dioxus_ssr::render(&dom), "Objetos 2"), None);
+}
+
+#[test]
+fn the_objects_block_says_objects_only_go_on_an_objects_layer() {
+    let translator = Translator::pt_br().expect("the embedded pt-BR files load");
+    let block = LayerBlock::WrongKind {
+        name: LayerName::new("Chão").expect("valid name"),
+        needs: LayerKind::Objects,
+    };
+    assert_eq!(
+        blocked_hint(&translator, &block),
+        "Objetos só vão numa camada de objetos. Ative uma ou crie com o + em Camadas."
+    );
 }
 
 #[test]

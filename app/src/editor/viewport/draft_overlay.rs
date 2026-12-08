@@ -1,17 +1,25 @@
 //! A prévia do traço por cima do grid (nunca no documento): o retângulo ou a
 //! elipse tracejados do arraste; o polígono com a linha dos pontos, o
 //! tracejado até o cursor, a volta fraca ao primeiro ponto e os quadrados dos
-//! vértices; a parede como o polígono, sem a volta; e a cruz do snap no cursor. As cores vêm do `theme.css`
+//! vértices; a parede como o polígono, sem a volta; e a cruz do snap no cursor; o próximo
+//! objeto, a 50 %; o círculo da dispersão e os objetos do arraste. As cores vêm do `theme.css`
 //! (`--color-primary`, `--color-guide`); toda posição de tela sai da
 //! [`Camera`].
 
+use std::sync::Arc;
+
+use daidalos_core::document::PlacedObject;
 use daidalos_core::geometry::{ShapeGeometry, WorldPoint};
 use dioxus::prelude::*;
 
 use super::ScreenShape;
+use super::object_layer::{
+    ObjectDataCache, ObjectDefs, ObjectImage, ObjectImageDef, ObjectSvg, object_svg,
+};
 use super::shape_layer::{polygon_points, screen_shape};
 use crate::editor::camera::{Camera, CameraError, ScreenPoint};
 use crate::editor::opening_placing::OpeningPreview;
+use crate::services::ObjectStore;
 
 /// Lado do quadrado de um vértice do polígono, em pixels de tela.
 const VERTEX_PX: f32 = 8.0;
@@ -51,6 +59,17 @@ pub enum DraftShape {
         preview: OpeningPreview,
         /// "2 células", só arrastando.
         label: Option<String>,
+    },
+    /// O próximo objeto da ferramenta Objeto, sob o cursor.
+    Object(PlacedObject),
+    /// A dispersão: o círculo do pincel e o que o arraste vai criar.
+    Scatter {
+        /// O cursor; sem ele, sem círculo.
+        center: Option<WorldPoint>,
+        /// Raio do pincel, em células.
+        radius: f32,
+        /// Os objetos do arraste em curso.
+        objects: Vec<PlacedObject>,
     },
 }
 
@@ -148,6 +167,10 @@ pub(super) fn DraftOverlay(camera: Camera, draft: DraftView) -> Element {
                 Some(DraftShape::Polygon { points, cursor }) => rsx! { DraftPolygon { camera, points, cursor, closes: true } },
                 Some(DraftShape::Wall { points, cursor }) => rsx! { DraftPolygon { camera, points, cursor, closes: false } },
                 Some(DraftShape::Opening { preview, label }) => rsx! { DraftOpening { camera, preview, label } },
+                Some(DraftShape::Object(object)) => rsx! { DraftObject { camera, object } },
+                Some(DraftShape::Scatter { center, radius, objects }) => rsx! {
+                    DraftScatter { camera, center, radius, objects }
+                },
                 None => rsx! {},
             }
             if let Some(cross) = cross {
@@ -179,6 +202,86 @@ fn DraftOutline(camera: Camera, shape: ShapeGeometry) -> Element {
             polygon { class: "draft-shape", points }
         },
         Err(_) => rsx! {},
+    }
+}
+
+/// O próximo objeto a 50 %, desenhado como o colocado. A imagem vai direto no
+/// elemento: um id no `<defs>` repetiria o do mapa.
+#[component]
+fn DraftObject(camera: Camera, object: PlacedObject) -> Element {
+    let store = use_hook(try_consume_context::<Arc<dyn ObjectStore>>);
+    let cache = use_hook(ObjectDataCache::default);
+    let mut defs = ObjectDefs::new(store.as_deref(), &cache);
+    let Ok(ObjectSvg::Placed { transform, .. }) = object_svg(camera, &object, &mut defs) else {
+        return rsx! {};
+    };
+    let Some(image) = defs.into_images().pop() else {
+        return rsx! {};
+    };
+    let href = image.href.to_string();
+    rsx! {
+        image {
+            class: "draft-object",
+            href,
+            width: "1",
+            height: "1",
+            "preserveAspectRatio": "none",
+            transform,
+            opacity: "0.5",
+        }
+    }
+}
+
+/// Os `<use>` da prévia e as imagens que eles pedem, com ids próprios para não
+/// repetir os do mapa. Imagem ausente fica fora da prévia.
+fn scattered_uses(
+    camera: Camera,
+    objects: &[PlacedObject],
+    mut defs: ObjectDefs<'_>,
+) -> (Vec<ObjectImage>, Vec<(String, String)>) {
+    let uses = objects
+        .iter()
+        .filter_map(|object| match object_svg(camera, object, &mut defs) {
+            Ok(ObjectSvg::Placed {
+                image, transform, ..
+            }) => Some((format!("#draft-{image}"), transform)),
+            _ => None,
+        })
+        .collect();
+    let mut images = defs.into_images();
+    for image in &mut images {
+        image.id = format!("draft-{}", image.id);
+    }
+    (images, uses)
+}
+
+#[component]
+fn DraftScatter(
+    camera: Camera,
+    center: Option<WorldPoint>,
+    radius: f32,
+    objects: Vec<PlacedObject>,
+) -> Element {
+    let store = use_hook(try_consume_context::<Arc<dyn ObjectStore>>);
+    let cache = use_hook(ObjectDataCache::default);
+    let defs = ObjectDefs::new(store.as_deref(), &cache);
+    let (images, uses) = scattered_uses(camera, &objects, defs);
+    let brush = center.and_then(|at| camera.world_to_screen(at).ok());
+    let reach = radius * camera.zoom().get();
+    rsx! {
+        defs {
+            for image in images {
+                ObjectImageDef { key: "{image.id}", image }
+            }
+        }
+        g { class: "draft-scatter", opacity: "0.5",
+            for (index, (href, transform)) in uses.into_iter().enumerate() {
+                r#use { key: "{index}", href, transform }
+            }
+        }
+        if let Some(at) = brush {
+            circle { class: "draft-brush", cx: "{at.x()}", cy: "{at.y()}", r: "{reach}" }
+        }
     }
 }
 
@@ -253,153 +356,4 @@ fn DraftSegment(class: &'static str, from: ScreenPoint, to: ScreenPoint) -> Elem
 }
 
 #[cfg(test)]
-mod tests {
-    use daidalos_core::geometry::{PixelsPerCell, WorldRect};
-
-    use super::*;
-
-    fn point(x: f32, y: f32) -> WorldPoint {
-        WorldPoint::new(x, y).expect("finite")
-    }
-
-    /// A 70 px por célula com a origem do mundo em (−1, −1) da tela.
-    fn camera() -> Camera {
-        Camera::new(point(-1.0, -1.0), PixelsPerCell::DEFAULT)
-    }
-
-    fn render(draft: DraftView) -> String {
-        let props = DraftOverlayProps {
-            camera: camera(),
-            draft,
-        };
-        let mut dom = VirtualDom::new_with_props(DraftOverlay, props);
-        dom.rebuild_in_place();
-        dioxus_ssr::render(&dom)
-    }
-
-    fn polygon_draft() -> DraftView {
-        DraftView {
-            shape: Some(DraftShape::Polygon {
-                points: vec![point(1.0, 8.0), point(5.0, 8.0), point(6.0, 7.5)],
-                cursor: Some(point(7.0, 9.0)),
-            }),
-            snap_cross: Some(point(7.0, 9.0)),
-        }
-    }
-
-    #[test]
-    fn polygon_preview_has_the_line_the_dash_to_the_cursor_and_the_big_first_vertex() {
-        let html = render(polygon_draft());
-        assert!(
-            html.contains(
-                "<polyline class=\"draft-path\" points=\"140.0,630.0 420.0,630.0 490.0,595.0\""
-            ),
-            "{html}"
-        );
-        assert!(
-            html.contains("class=\"draft-to-cursor\" x1=\"490\" y1=\"595\" x2=\"560\" y2=\"700\""),
-            "{html}"
-        );
-        assert!(
-            html.contains("class=\"draft-closing\" x1=\"560\" y1=\"700\" x2=\"140\" y2=\"630\""),
-            "{html}"
-        );
-        assert!(
-            html.contains("class=\"draft-vertex\" x=\"133\" y=\"623\" width=\"14\" height=\"14\""),
-            "{html}"
-        );
-        assert_eq!(
-            html.matches("width=\"8\" height=\"8\"").count(),
-            2,
-            "{html}"
-        );
-    }
-
-    #[test]
-    fn wall_preview_has_no_closing_line() {
-        let draft = DraftView {
-            shape: Some(DraftShape::Wall {
-                points: vec![point(1.0, 1.0), point(3.0, 1.0)],
-                cursor: Some(point(3.0, 3.0)),
-            }),
-            snap_cross: None,
-        };
-        let html = render(draft);
-        assert!(html.contains("draft-to-cursor"), "{html}");
-        assert!(!html.contains("draft-closing"), "{html}");
-    }
-
-    #[test]
-    fn snap_cross_sits_on_the_cursor() {
-        let html = render(polygon_draft());
-        assert!(
-            html.contains("class=\"snap-cross\" d=\"M552.0 700.0h16M560.0 692.0v16\""),
-            "{html}"
-        );
-    }
-
-    #[test]
-    fn without_snap_there_is_no_cross() {
-        let draft = DraftView {
-            snap_cross: None,
-            ..polygon_draft()
-        };
-        assert!(!render(draft).contains("snap-cross"));
-    }
-
-    #[test]
-    fn single_point_has_no_closing_line() {
-        let draft = DraftView {
-            shape: Some(DraftShape::Polygon {
-                points: vec![point(1.0, 1.0)],
-                cursor: Some(point(3.0, 1.0)),
-            }),
-            snap_cross: None,
-        };
-        let html = render(draft);
-        assert!(html.contains("draft-to-cursor"), "{html}");
-        assert!(!html.contains("draft-closing"), "{html}");
-    }
-
-    #[test]
-    fn rectangle_preview_is_a_dashed_box() {
-        let bounds = WorldRect::from_corners(point(1.0, 1.0), point(9.0, 7.0));
-        let draft = DraftView {
-            shape: Some(DraftShape::Outline(
-                ShapeGeometry::rect(bounds).expect("valid"),
-            )),
-            snap_cross: None,
-        };
-        let html = render(draft);
-        assert!(
-            html.contains(
-                "<rect class=\"draft-shape\" x=\"140\" y=\"140\" width=\"560\" height=\"420\""
-            ),
-            "{html}"
-        );
-    }
-
-    #[test]
-    fn ellipse_preview_uses_the_ellipse_element() {
-        let well = ShapeGeometry::ellipse(point(5.0, 4.0), 1.5, 1.0).expect("valid");
-        let draft = DraftView {
-            shape: Some(DraftShape::Outline(well)),
-            snap_cross: None,
-        };
-        let html = render(draft);
-        assert!(
-            html.contains(
-                "<ellipse class=\"draft-shape\" cx=\"420\" cy=\"350\" rx=\"105\" ry=\"70\""
-            ),
-            "{html}"
-        );
-    }
-
-    #[test]
-    fn empty_draft_draws_only_the_group() {
-        assert_eq!(
-            render(DraftView::default()),
-            "<g class=\"draft-overlay\"></g>"
-        );
-    }
-}
+mod tests;

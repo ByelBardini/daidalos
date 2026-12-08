@@ -1,5 +1,7 @@
 # Seleção das formas e das paredes
 
+Numa camada de Objetos a Selecionar segue outras regras: [`objetos.md`](objetos.md).
+
 A ferramenta Selecionar (V) pega formas da camada ativa, move, redimensiona pelas 8 alças, apaga e repinta; cada gesto é um passo de undo. Hub: [`../editor.md`](../editor.md). Componentes e classes: [`../app/interface.md`](../app/interface.md). Desenho das formas: [`desenho.md`](desenho.md).
 
 ## Regras

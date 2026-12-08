@@ -1,10 +1,15 @@
 //! A cena de carga do spike do SVG (spec §3 e §9): 200×200 células, 3.000
-//! objetos e 300 paredes sintéticos. É gerada por uma semente recebida por
+//! objetos do set inicial e 300 paredes sintéticas. É gerada por uma semente recebida por
 //! parâmetro com um PRNG próprio (sem crate de RNG): a mesma semente dá a
 //! mesma cena, e a medição se repete.
 
-use daidalos_core::document::Color;
-use daidalos_core::geometry::CellCoord;
+use daidalos_core::document::{
+    Color, ObjectAssetId, ObjectId, ObjectRef, ObjectScale, PlacedObject, Rotation,
+};
+use daidalos_core::geometry::{CellCoord, WorldPoint};
+use uuid::Uuid;
+
+use crate::services::{ObjectPack, PackObject};
 
 /// Lado do mapa da cena de carga, em células.
 pub const STRESS_SCENE_CELLS: i32 = 200;
@@ -15,13 +20,6 @@ pub const STRESS_SCENE_WALLS: usize = 300;
 /// A semente da cena que a flag `--stress-scene` abre (a do mockup).
 pub const STRESS_SCENE_SEED: u32 = 7;
 
-/// As cores dos objetos sintéticos, na ordem do mockup `#moldura-carga`.
-pub const STRESS_OBJECT_COLORS: [Color; 4] = [
-    Color::rgb(0x6f, 0x5b, 0x3e),
-    Color::rgb(0x4d, 0x5a, 0x44),
-    Color::rgb(0x7a, 0x6a, 0x55),
-    Color::rgb(0x5b, 0x4a, 0x3a),
-];
 /// A cor das paredes sintéticas.
 pub const STRESS_WALL_COLOR: Color = Color::rgb(0x2b, 0x26, 0x22);
 
@@ -30,15 +28,9 @@ const WALL_STEP_MIN: u32 = 2;
 const WALL_STEP_SPREAD: u32 = 5;
 /// Trechos de parede: de 1 a 3 (de 2 a 4 pontos).
 const WALL_SEGMENTS_SPREAD: u32 = 3;
-
-/// Um objeto sintético: ocupa uma célula, desenhado como quadrado de 0,7.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct StressObject {
-    /// A célula que o objeto ocupa.
-    pub cell: CellCoord,
-    /// A cor de preenchimento.
-    pub color: Color,
-}
+/// O giro anda 37° por objeto: varia sem gastar sorteio, e as paredes ficam
+/// as mesmas do spike.
+const OBJECT_TURN_STEP_DEGREES: usize = 37;
 
 /// Uma parede sintética: polilinha ortogonal pelos cantos de célula.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,9 +50,9 @@ pub struct StressWall {
 /// assert_eq!((scene.objects().len(), scene.walls().len()), (3_000, 300));
 /// assert_eq!(scene, StressScene::generate(7));
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct StressScene {
-    objects: Vec<StressObject>,
+    objects: Vec<PlacedObject>,
     walls: Vec<StressWall>,
 }
 
@@ -69,11 +61,12 @@ impl StressScene {
     #[must_use]
     pub fn generate(seed: u32) -> Self {
         let mut random = ParkMiller::new(seed);
-        let objects = (0..STRESS_SCENE_OBJECTS)
-            .map(|index| StressObject {
-                cell: random.cell(),
-                color: STRESS_OBJECT_COLORS[index % STRESS_OBJECT_COLORS.len()],
-            })
+        let objects = ObjectPack::all()
+            .iter()
+            .cycle()
+            .take(STRESS_SCENE_OBJECTS)
+            .enumerate()
+            .map(|(index, asset)| pack_object(index, asset, random.cell()))
             .collect();
         let walls = (0..STRESS_SCENE_WALLS)
             .map(|_| random_wall(&mut random))
@@ -83,7 +76,7 @@ impl StressScene {
 
     /// Os objetos, na ordem em que foram gerados.
     #[must_use]
-    pub fn objects(&self) -> &[StressObject] {
+    pub fn objects(&self) -> &[PlacedObject] {
         &self.objects
     }
 
@@ -91,6 +84,28 @@ impl StressScene {
     #[must_use]
     pub fn walls(&self) -> &[StressWall] {
         &self.walls
+    }
+}
+
+/// O objeto `index` da cena: a imagem do set no centro da célula `cell`.
+#[expect(
+    clippy::expect_used,
+    reason = "ids do catálogo, célula em 0..200 e giro em 0..360 sempre valem"
+)]
+fn pack_object(index: usize, asset: &PackObject, cell: CellCoord) -> PlacedObject {
+    let centre = |edge: i32| f32::from(u8::try_from(edge).expect("cell in 0..200")) + 0.5;
+    let degrees = u16::try_from(index * OBJECT_TURN_STEP_DEGREES % 360).expect("below 360");
+    PlacedObject {
+        id: ObjectId::from_uuid(Uuid::from_u128(u128::try_from(index).expect("index fits"))),
+        asset: ObjectRef::Builtin {
+            id: ObjectAssetId::new(asset.id).expect("catalog id"),
+        },
+        position: WorldPoint::new(centre(cell.x()), centre(cell.y())).expect("finite"),
+        size: asset.size(),
+        rotation: Rotation::new(f32::from(degrees)).expect("finite"),
+        scale: ObjectScale::DEFAULT,
+        flip_x: false,
+        flip_y: false,
     }
 }
 
@@ -173,14 +188,41 @@ mod tests {
     }
 
     #[test]
-    fn every_object_sits_in_a_cell_of_the_200_by_200_map() {
+    fn every_object_is_centred_on_a_cell_of_the_200_by_200_map() {
         let scene = StressScene::generate(7);
+        let on_a_cell_centre =
+            |value: f32| (0.5..200.0).contains(&value) && (value.fract() - 0.5).abs() < 1e-6;
         let outside: Vec<_> = scene
             .objects()
             .iter()
-            .filter(|object| !inside_map(object.cell, STRESS_SCENE_CELLS - 1))
+            .map(|object| object.position)
+            .filter(|at| !(on_a_cell_centre(at.x()) && on_a_cell_centre(at.y())))
             .collect();
         assert!(outside.is_empty(), "{outside:?}");
+    }
+
+    #[test]
+    fn objects_are_the_whole_pack_at_the_pack_sizes() {
+        let scene = StressScene::generate(7);
+        let mut used = std::collections::HashSet::new();
+        for object in scene.objects() {
+            let in_pack = match &object.asset {
+                ObjectRef::Builtin { id } => ObjectPack::find_id(id),
+                ObjectRef::Upload { .. } => None,
+            }
+            .expect("object of the pack");
+            assert_eq!(object.size, in_pack.size(), "{}", in_pack.id);
+            used.insert(in_pack.id);
+        }
+        assert_eq!(used.len(), ObjectPack::all().len());
+    }
+
+    #[test]
+    fn object_ids_are_unique() {
+        let scene = StressScene::generate(7);
+        let ids: std::collections::HashSet<_> =
+            scene.objects().iter().map(|object| object.id).collect();
+        assert_eq!(ids.len(), 3_000);
     }
 
     #[test]
@@ -239,18 +281,12 @@ mod tests {
     #[test]
     fn seed_zero_does_not_stall_the_generator() {
         let scene = StressScene::generate(0);
-        let first = scene.objects()[0].cell;
-        assert!(scene.objects().iter().any(|object| object.cell != first));
-    }
-
-    #[test]
-    fn objects_cycle_through_the_mockup_colors() {
-        let scene = StressScene::generate(7);
-        let colors: Vec<Color> = scene.objects()[..5]
-            .iter()
-            .map(|object| object.color)
-            .collect();
-        assert_eq!(colors[..4], STRESS_OBJECT_COLORS);
-        assert_eq!(colors[4], STRESS_OBJECT_COLORS[0]);
+        let first = scene.objects()[0].position;
+        assert!(
+            scene
+                .objects()
+                .iter()
+                .any(|object| object.position != first)
+        );
     }
 }

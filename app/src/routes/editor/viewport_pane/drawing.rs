@@ -77,7 +77,9 @@ const fn drag_kind(tool: EditorTool) -> Option<DragShapeKind> {
         | EditorTool::Hand
         | EditorTool::Polygon
         | EditorTool::Wall
-        | EditorTool::OpeningTool => None,
+        | EditorTool::OpeningTool
+        | EditorTool::ObjectTool
+        | EditorTool::Scatter => None,
     }
 }
 

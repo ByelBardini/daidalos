@@ -42,6 +42,7 @@ Bloco-fonte do `:root` de `app/assets/theme.css`:
   --color-guide: #8fb39a;            /* snap, guias, cotas, borda da área de exportação */
   --color-note: #a9d1b4;             /* notas do mestre */
   --color-selection: var(--color-primary);
+  --color-map-paper: #d9cfb8;        /* papel claro sob a miniatura de um objeto */
 
   --radius: 4px;
 }

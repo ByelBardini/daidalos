@@ -22,6 +22,8 @@ pub enum LayerKind {
     Floor,
     /// Paredes: parede, porta e janela.
     Walls,
+    /// Objetos: o que se coloca e espalha sobre o mapa.
+    Objects,
 }
 
 impl LayerKind {
@@ -31,6 +33,7 @@ impl LayerKind {
         match layer.content() {
             LayerContent::Floor { .. } => Self::Floor,
             LayerContent::Walls { .. } => Self::Walls,
+            LayerContent::Objects { .. } => Self::Objects,
         }
     }
 
@@ -51,6 +54,8 @@ impl LayerKind {
             Some(Self::Floor)
         } else if tool.is_wall_tool() {
             Some(Self::Walls)
+        } else if matches!(tool, EditorTool::ObjectTool | EditorTool::Scatter) {
+            Some(Self::Objects)
         } else {
             None
         }

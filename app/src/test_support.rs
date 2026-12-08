@@ -207,6 +207,10 @@ impl IdSource for SequentialIdSource {
     fn opening_id(&self) -> daidalos_core::document::OpeningId {
         daidalos_core::document::OpeningId::from_uuid(self.next_uuid())
     }
+
+    fn object_id(&self) -> daidalos_core::document::ObjectId {
+        daidalos_core::document::ObjectId::from_uuid(self.next_uuid())
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

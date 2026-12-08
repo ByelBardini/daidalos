@@ -7,6 +7,7 @@ use daidalos_core::geometry::{WorldPoint, WorldRect};
 use dioxus::prelude::*;
 
 use crate::editor::camera::{Camera, CameraError, ScreenPoint};
+use crate::editor::object_selection::ScreenFrame;
 use crate::editor::selection_gesture::SelectionHandle;
 
 /// Lado de uma alça da caixa da seleção, em pixels de tela.
@@ -37,6 +38,9 @@ pub struct SelectionView {
     pub picked: Option<usize>,
     /// As pontas da abertura selecionada.
     pub ends: Vec<WorldPoint>,
+    /// Os cantos da caixa de objetos (girada com um só), com 4 alças e a
+    /// redonda para fora do lado de cima; no lugar de `bounds`.
+    pub object_frame: Option<[WorldPoint; 4]>,
 }
 
 /// Uma caixa já na tela.
@@ -67,6 +71,27 @@ fn handle_centers(camera: Camera, bounds: WorldRect) -> Result<Vec<ScreenPoint>,
         .collect()
 }
 
+#[component]
+fn ObjectFrame(frame: ScreenFrame) -> Element {
+    let points = frame.corners.map(|(x, y)| format!("{x},{y}")).join(" ");
+    let ((top_x, top_y), (x, y)) = (frame.top, frame.knob);
+    let half = HANDLE_PX / 2.0;
+    rsx! {
+        polygon { class: "selection-box", points }
+        line { class: "rotate-stem", x1: "{top_x}", y1: "{top_y}", x2: "{x}", y2: "{y}" }
+        circle { class: "rotate-handle", cx: "{x}", cy: "{y}", r: "5" }
+        for (cx, cy) in frame.corners {
+            rect {
+                class: "selection-handle",
+                x: "{cx - half}",
+                y: "{cy - half}",
+                width: "{HANDLE_PX}",
+                height: "{HANDLE_PX}",
+            }
+        }
+    }
+}
+
 /// A seleção por cima do grid. Erro da câmera não desenha a parte.
 #[component]
 pub(super) fn SelectionOverlay(camera: Camera, selection: SelectionView) -> Element {
@@ -82,6 +107,9 @@ pub(super) fn SelectionOverlay(camera: Camera, selection: SelectionView) -> Elem
     let marquee = selection
         .marquee
         .and_then(|area| screen_box(camera, area).inspect_err(warn).ok());
+    let object_frame = selection
+        .object_frame
+        .and_then(|corners| ScreenFrame::of(camera, corners));
     let half = HANDLE_PX / 2.0;
     let on_screen = |points: &[WorldPoint]| -> Vec<ScreenPoint> {
         let found = points.iter().map(|point| camera.world_to_screen(*point));
@@ -94,6 +122,9 @@ pub(super) fn SelectionOverlay(camera: Camera, selection: SelectionView) -> Elem
         g { class: "selection-overlay",
             if let Some(frame) = frame {
                 BoxRect { class: "selection-box", frame }
+            }
+            if let Some(frame) = object_frame {
+                ObjectFrame { frame }
             }
             for at in handles {
                 rect {

@@ -11,6 +11,7 @@ Ressalva: foi medido numa máquina só, de mesa e forte (abaixo). Máquina modes
 ## A cena de carga
 
 - `dx build -p daidalos-app --release` e depois `target\dx\daidalos-app\release\windows\app\daidalos-app.exe --stress-scene`.
+- (A cena abaixo é a do spike; hoje os objetos são os do set, ver [`cena-de-carga.md`](cena-de-carga.md).)
 - A cena: 200×200 células, 3.000 objetos (quadrados de 0,7 célula, um `rect` cada, nas 4 cores do mockup) e 300 paredes (polilinhas ortogonais de 2 a 4 pontos, num `path` só). Semente 7, `StressScene::generate` em `app/src/editor/stress_scene.rs`.
 - Abre a 25 %. Objetos e paredes passam pelo mesmo culling do grid: só o que toca as células visíveis vira elemento.
 - No zoom mínimo (14 %), são ~520 objetos na tela. A 25 %, ~170. A 100 %, ~10.

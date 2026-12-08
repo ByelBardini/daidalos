@@ -173,7 +173,7 @@ fn pattern_id(texture: &TextureRef, scale: f32) -> String {
     format!("tex-{source}-{:08x}", scale.to_bits())
 }
 
-fn data_uri(bytes: &[u8]) -> String {
+pub(super) fn data_uri(bytes: &[u8]) -> String {
     let mime = match bytes {
         [0xFF, 0xD8, ..] => "image/jpeg",
         [b'R', b'I', b'F', b'F', ..] => "image/webp",

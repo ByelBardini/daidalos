@@ -167,8 +167,8 @@ pub fn LayersPanel(
     }
 }
 
-/// O "+" do título: abre o menu "Camada de chão" / "Camada de paredes"; Esc ou
-/// o clique fora fecham sem criar.
+/// O "+" do título: abre o menu "Camada de chão" / "Camada de paredes" / "Camada de
+/// objetos"; Esc ou o clique fora fecham sem criar.
 #[component]
 fn NewLayerButton(disabled: bool, on_event: EventHandler<LayersPanelEvent>) -> Element {
     let translator = use_translator();
@@ -185,6 +185,7 @@ fn NewLayerButton(disabled: bool, on_event: EventHandler<LayersPanelEvent>) -> E
     let items = vec![
         item("editor-layers-new-floor", LayerKind::Floor),
         item("editor-layers-new-walls", LayerKind::Walls),
+        item("editor-layers-new-objects", LayerKind::Objects),
     ];
     rsx! {
         span { class: "layers-new",
@@ -324,6 +325,7 @@ const fn kind_key(kind: LayerKind) -> &'static str {
     match kind {
         LayerKind::Floor => "editor-layers-kind-floor",
         LayerKind::Walls => "editor-layers-kind-walls",
+        LayerKind::Objects => "editor-layers-kind-objects",
     }
 }
 

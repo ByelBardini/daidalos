@@ -1,32 +1,49 @@
 //! A barra de estilo sobre o viewport ligada à tela: a da seleção, que
 //! repinta as selecionadas por comando, ou a da próxima forma, parede ou
-//! abertura.
+//! abertura. Com objetos selecionados, a barra do objeto.
+
+use std::sync::Arc;
 
 use daidalos_core::commands::EditCommand;
-use daidalos_core::document::{Opening, OpeningKind};
+use daidalos_core::document::{Opening, OpeningKind, PlacedObject};
 use dioxus::prelude::*;
 
 use crate::editor::frame::{
-    OpeningStyleBar, SelectedShapes, ShapeStyle, StyleBar, StyleEdit, WallStyle, WallStyleBar,
-    WallStyleEdit,
+    ObjectBar, OpeningStyleBar, SelectedShapes, ShapeStyle, StyleBar, StyleEdit, WallStyle,
+    WallStyleBar, WallStyleEdit,
 };
 use crate::editor::map_editing::MapEditing;
+use crate::editor::object_placing::Mirror;
+use crate::editor::object_selection::ObjectAction;
 use crate::editor::opening_editing::{handled_opening, with_kind};
 use crate::editor::tool::EditorTool;
 use crate::editor::wall_selection::SelectedWalls;
 use crate::i18n::{MessageArg, Translator};
+use crate::services::IdSource;
 
-/// O que está selecionado na camada ativa: formas, paredes ou só aberturas.
+use super::viewport_pane::apply_object_action;
+
+/// O que está selecionado na camada ativa: formas, paredes, só aberturas ou
+/// objetos.
 pub(super) enum Selected {
     Shapes(SelectedShapes),
     Walls(SelectedWalls),
     Opening(Opening),
     Openings,
+    Objects(Vec<PlacedObject>),
 }
 
 impl Selected {
     /// A seleção de `state`; sem seleção, `None`.
     pub(super) fn of(state: &MapEditing) -> Option<Self> {
+        let chosen = state.object_selection();
+        let objects: Vec<PlacedObject> = (state.active_objects().iter())
+            .filter(|object| chosen.contains(&object.id))
+            .cloned()
+            .collect();
+        if !objects.is_empty() {
+            return Some(Self::Objects(objects));
+        }
         if let Some(shapes) = selected_shapes(state) {
             return Some(Self::Shapes(shapes));
         }
@@ -46,6 +63,7 @@ impl Selected {
             Self::Shapes(_) => "editor-selection-hint",
             Self::Walls(_) | Self::Openings => "editor-wall-selection-hint",
             Self::Opening(_) => "editor-opening-selection-hint",
+            Self::Objects(_) => "editor-object-selection-hint",
         }
     }
 }
@@ -87,6 +105,15 @@ pub(super) struct SelectionStyle {
     shapes: EventHandler<StyleEdit>,
     walls: EventHandler<WallStyleEdit>,
     opening: EventHandler<OpeningKind>,
+    objects: Callback<ObjectAction, bool>,
+}
+
+impl SelectionStyle {
+    /// X, Y e Ctrl+D sobre os objetos selecionados; devolve se a tecla foi
+    /// usada.
+    pub(super) fn object_key(self, key: &Key, modifiers: Modifiers) -> bool {
+        ObjectAction::from_key(key, modifiers).is_some_and(|action| self.objects.call(action))
+    }
 }
 
 /// A barra de estilo: a da seleção ("2 formas selecionadas"), se houver;
@@ -113,6 +140,9 @@ pub(super) fn style_bar(
             ));
         }
         Some(Selected::Openings) => return None,
+        Some(Selected::Objects(objects)) => {
+            return object_selection_bar(translator, &objects, on_selection.objects);
+        }
         None => {}
     }
     Some(match next? {
@@ -165,6 +195,52 @@ fn opening_selection_bar(
 ) -> Element {
     let title = counted(translator, "editor-opening-selection-count", 1);
     rsx! { OpeningStyleBar { title, kind: opening.kind, on_change } }
+}
+
+/// A barra dos objetos selecionados: giro e escala do primeiro (ou "—" quando
+/// diferem) e o espelho ligado só quando todos o têm.
+fn object_selection_bar(
+    translator: &Translator,
+    objects: &[PlacedObject],
+    on_action: Callback<ObjectAction, bool>,
+) -> Option<Element> {
+    let first = objects.first()?;
+    let title = counted(translator, "editor-object-selection-count", objects.len());
+    let (rotation, scale) = (first.rotation, first.scale);
+    let mixed = (
+        objects.iter().any(|object| object.rotation != rotation),
+        objects.iter().any(|object| object.scale != scale),
+    );
+    let flipped = (
+        objects.iter().all(|object| object.flip_x),
+        objects.iter().all(|object| object.flip_y),
+    );
+    Some(rsx! {
+        ObjectBar {
+            title,
+            rotation,
+            scale,
+            flipped,
+            mixed,
+            on_mirror: move |axis: Mirror| {
+                on_action.call(ObjectAction::Mirror(axis));
+            },
+            on_arrange: move |front| {
+                let action = if front {
+                    ObjectAction::BringToFront
+                } else {
+                    ObjectAction::SendToBack
+                };
+                on_action.call(action);
+            },
+            on_duplicate: move |()| {
+                on_action.call(ObjectAction::Duplicate);
+            },
+            on_delete: move |()| {
+                on_action.call(ObjectAction::Delete);
+            },
+        }
+    })
 }
 
 /// Troca o tipo da abertura selecionada num passo de undo.
@@ -242,9 +318,14 @@ pub(super) fn use_selection_style(mut editing: Signal<Option<MapEditing>>) -> Se
             swap_kind(state, kind);
         }
     });
+    let ids = use_hook(try_consume_context::<Arc<dyn IdSource>>);
+    let objects = use_callback(move |action: ObjectAction| {
+        apply_object_action(editing, ids.as_deref(), action)
+    });
     SelectionStyle {
         shapes,
         walls,
         opening,
+        objects,
     }
 }
