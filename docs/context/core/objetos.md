@@ -45,7 +45,8 @@ JSON (todos os campos obrigatórios, desconhecido recusado): `{"id":"<uuid>","as
 | `AddObjects { layer, objects }` | põe no topo, na ordem da lista | `RemoveObjects` |
 | `RemoveObjects { layer, ids }` | tira (ids em qualquer ordem) | `RestoreObjects` |
 | `RestoreObjects { layer, objects: Vec<(usize, PlacedObject)> }` | insere em ordem crescente de índice | `RemoveObjects` |
+| `ArrangeObjects { layer, order: Vec<(usize, ObjectId)> }` | muda a ordem de desenho: cada id vai à posição pedida | `ArrangeObjects` com as posições de antes |
 | `ReplaceObjects { layer, objects }` | troca por id, mantendo a ordem | `ReplaceObjects` com os de antes |
 
-- Ordem de conferência: camada (`LayerNotFound`) → tipo (`WrongLayerKind { expected: "objects" }`) → trava (`LayerLocked`, inversos incluídos) → ids (`ObjectNotFound`; `DuplicateId` para id repetido na lista ou no documento) → posições (`IndexOutOfRange`). Recusado, o documento não muda.
+- Ordem de conferência: camada (`LayerNotFound`) → tipo (`WrongLayerKind { expected: "objects" }`) → trava (`LayerLocked`, inversos incluídos) → ids (`ObjectNotFound`; `DuplicateId` para id repetido na lista ou no documento) → posições (`IndexOutOfRange`; no `ArrangeObjects`, `ObjectPositionOutOfRange` para posição repetida ou fora da camada). Recusado, o documento não muda.
 - `AddLayer` também recusa (`DuplicateId`) camada que traz id de objeto já usado ou repetido.

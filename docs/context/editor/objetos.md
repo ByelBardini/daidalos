@@ -7,7 +7,7 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 | Arquivo | O que faz |
 | ------- | --------- |
 | `app/src/editor/object_placing.rs` | `ObjectPlacing` (sem UI): o escolhido (`ObjectChoice`), giro, escala, espelhos (`Mirror`), roda, teclas e `object_at(id, posição)` |
-| `app/src/editor/frame/object_bar.rs` | `ObjectBar`: "Próximo objeto", Giro, Escala, Espelhar H/V (CSS `.object-bar__*`) |
+| `app/src/editor/frame/object_bar.rs` | `ObjectBar`: título, Giro, Escala e botões de ícone com dica (espelhos; na seleção, ordem, duplicar e apagar) (CSS `.object-bar__*`) |
 | `app/src/routes/editor/viewport_pane/object_gesture.rs` | `ObjectToolState`: liga ponteiro, painel, roda, teclas e barra; emite `AddObjects` |
 | `app/src/editor/viewport/draft_overlay.rs` | `DraftShape::Object`: a prévia a 50 % (`image.draft-object`, sem `<defs>`) |
 | `app/src/editor/scatter_painting.rs` | `ScatterPainting` e `ScatterBrush` (sem UI): marcados, valores da barra, traço e `objects(ids)` |
@@ -39,7 +39,7 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 - Clique: o de cima sob o ponto, pela caixa girada. Shift soma ou tira; o arraste no vazio é a caixa (pega o que ela toca). Camada travada ou oculta não seleciona.
 - Mover: com snap, o centro do objeto pego vai ao meio da célula e os outros andam o mesmo tanto.
 - Com um objeto a caixa gira com ele (`OrientedBox`); com vários é a alinhada que envolve o conjunto. 4 cantos e a alça redonda 33 px para fora do lado de cima (`ScreenFrame`, usado no desenho e no acerto). Canto: escala uniforme a partir do centro, presa em 0,1..=10 para o conjunto todo. Redonda: gira em passos de 15° (Alt solta, sem depender do snap do rodapé). Vários giram e escalam em torno do centro do conjunto.
-- X e Y viram cada um no lugar; Ctrl+D copia a (+0,5; +0,5) e seleciona as cópias; Del apaga. Barra "N objetos selecionados" com Espelhar H/V, Duplicar e Apagar; giro e escala mostram "—" quando diferem.
+- X e Y viram cada um no lugar; Ctrl+D copia a (+0,5; +0,5) e seleciona as cópias; Del apaga. `]` traz para frente e `[` envia para trás (topo ou fundo da camada, sem trocar a ordem entre os escolhidos; `ArrangeObjects`). Barra "N objetos selecionados" com espelhos, ordem, Duplicar e Apagar; giro e escala mostram "—" quando diferem.
 - Cada gesto ou ação é um passo de undo; soltar sem mudar não cria passo.
 
 ## Armadilhas
