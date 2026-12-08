@@ -13,6 +13,7 @@ Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a 
 | `MapEditing` (histórico, revisão, camada ativa, seleção, bloqueio), Ctrl+Z/Y e o painel Camadas | [`edicao.md`](editor/edicao.md) |
 | Retângulo, Elipse e Polígono: snap XOR Alt, prévia, barra de estilo e seletor de cor | [`desenho.md`](editor/desenho.md) |
 | Selecionar (formas e paredes): clique, Shift, caixa, mover, alças, Del, estilo da seleção | [`selecao.md`](editor/selecao.md) |
+| Ferramenta Objeto (próximo objeto, prévia, painel, roda, X/Y) a Dispersão e a Selecionar na camada de Objetos | [`objetos.md`](editor/objetos.md) |
 | Autosave: `MapAutosave`, `MapSaveDriver`, avisos, só leitura, guarda da saída | [`salvamento.md`](editor/salvamento.md) |
 | Cena de carga `--stress-scene` e o medidor de fps | [`cena-de-carga.md`](editor/cena-de-carga.md) |
 | Spike do SVG: protocolo, números e decisão (o SVG fica) | [`spike-svg.md`](editor/spike-svg.md) |
@@ -24,6 +25,6 @@ Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a 
 - O mundo é medido em células (unidade do mundo = 1 célula); a tela, em pixels a partir do canto superior esquerdo do viewport.
 - Zoom: `PixelsPerCell` do core, faixa **10..=400** px por célula; **100 % = 70 px** (`PixelsPerCell::DEFAULT`).
 - O desenho do mapa sai sempre do documento (`MapEditing::document()`); a edição passa só por `EditCommand` do core via `MapEditing::execute`, então tudo entra no undo/redo e sobe a `revision()` que o autosave vigia. Nunca mexa no `MapDocument` direto.
-- Ids de camada, forma, parede e abertura vêm do `Arc<dyn IdSource>` do contexto (`UuidV7IdSource`, posto pelo `main.rs`; nos testes, `SequentialIdSource`); sem ele, criar camada ou forma só loga.
+- Ids de camada, forma, parede, abertura e objeto vêm do `Arc<dyn IdSource>` do contexto (`UuidV7IdSource`, posto pelo `main.rs`; nos testes, `SequentialIdSource`); sem ele, criar camada ou forma só loga.
 - Lógica do editor nasce pura (sem UI) em `app/src/editor/` e é testada sem Dioxus; `routes/editor/` só liga sinais, eventos e componentes. Itens dos submódulos de `routes/editor/` são `pub(super)`.
-- Camada ativa travada, oculta ou ausente, ou salvamento parado: as ferramentas de forma e de parede ficam desabilitadas (cada uma só no seu tipo de camada), a seleção é limpa e o rodapé mostra o motivo.
+- Camada ativa travada, oculta ou ausente, ou salvamento parado: as ferramentas de forma, de parede e de objeto ficam desabilitadas (cada uma só no seu tipo de camada), a seleção é limpa e o rodapé mostra o motivo.

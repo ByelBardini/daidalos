@@ -3,11 +3,25 @@
 A cena sintética que mede o viewport SVG sob carga. O spike da spec §3: protocolo, números e decisão (**o SVG fica**) em [`spike-svg.md`](spike-svg.md). Hub: [`../editor.md`](../editor.md).
 
 - `app/src/launch_options.rs`: `LaunchOptions::parse(args)` recebe os argumentos do `main.rs` (o primeiro, o nome do programa, fica de fora). `--stress-scene` → `SceneMode::Stress`; qualquer outro → `LaunchOptionsError::UnknownArgument` ("unknown argument `--x`, expected one of: --stress-scene"), e o `main` sai com código 2 antes da janela. O `main` põe o `SceneMode` no contexto (`with_context`); o `EditorScreen` lê com `try_consume_context` (sem ele, `Normal`), então `VirtualDom::new(EditorScreen)` continua valendo.
-- `app/src/editor/stress_scene.rs`: `StressScene::generate(seed)` com PRNG próprio (Park–Miller, sem crate): 3.000 `StressObject { cell, color }` em `0..200` e 300 `StressWall { corners }` (2 a 4 cantos em `0..=200`, trechos ortogonais de 2 a 6 células). Mesma semente, mesma cena. `STRESS_SCENE_SEED = 7`; as cores do mockup são constantes `Color::rgb`.
-- `app/src/editor/viewport/stress_layer.rs` (submódulo do viewport, reexportado por ele): `visible_objects` (um `ObjectRect` por objeto cuja célula está em `visible_cells`), `wall_path` (as paredes cuja caixa toca as células visíveis, `M…L…` pelos cantos), `wall_stroke_width` (0,25 célula × zoom). O `Viewport` desenha `g.stress-scene` entre o fundo e o grid só com `scene: Some(Rc<StressScene>)`.
+- `app/src/editor/stress_scene.rs`: `StressScene::generate(seed)` com PRNG próprio (Park–Miller, sem crate): 3.000 `PlacedObject` do set inicial (os 63 do `ObjectPack` em rodízio, no tamanho do pacote, centro de célula em `0..200`, giro de 37° em 37°, escala 1, sem espelho) e 300 `StressWall { corners }` (2 a 4 cantos em `0..=200`, trechos ortogonais de 2 a 6 células). Mesma semente, mesma cena. `STRESS_SCENE_SEED = 7`; as paredes são as mesmas do spike.
+- `app/src/editor/viewport/stress_layer.rs` (submódulo do viewport, reexportado por ele): `visible_objects` (os objetos cuja caixa toca a vista), `wall_path` (as paredes cuja caixa toca as células visíveis, `M…L…` pelos cantos), `wall_stroke_width` (0,25 célula × zoom). Os objetos saem pelo mesmo caminho das camadas de Objetos (`object_layer`: `<image>` uma vez no `<defs>`, um `<use>` por objeto). O `Viewport` desenha `g.stress-scene` entre o fundo e o grid só com `scene: Some(Rc<StressScene>)`.
 - `app/src/editor/fps_meter.rs`: `FrameMeter` (janela de 120 intervalos, `record` recusa negativo ou não finito), `FrameStats` (mediana, p95 pelo posto mais próximo, `fps() = 1000 ÷ mediana`) e `FrameRateReadout { Off, Waiting, Measured }`. `collect_frame_times(meter)` roda um laço de `requestAnimationFrame` por `document::eval`, recebe lotes a cada 250 ms (`dioxus.send`) e loga mediana e p95 a cada segundo. Só é chamado na cena de carga (`use_future` no `StressState` de `routes/editor/stress.rs`).
 - Na cena de carga a câmera abre a 25 % com origem `(−1, −1)`, o rodapé mostra `span.status-bar__fps` depois do snap e a dica vira `editor-stress-scene-hint`. Não há documento: formas, camadas e salvamento ficam de fora; o `IdSource` está no contexto mesmo assim.
 
+## Carga com objetos reais (2026-12-07)
+
+Mesma máquina e mesmo protocolo de [`spike-svg.md`](spike-svg.md) (build `dx --release`, entrada pelo CDP, viewport 956×720, monitor 164 Hz), 3 execuções. Duas diferenças: o arraste começa **para dentro** do mapa (a tela fica cheia o tempo todo) e foi anotada a contagem de `<use>` na tela. A medida é a troca de conteúdo do SVG por segundo, não o `requestAnimationFrame`.
+
+| Cenário | Objetos na tela (mediana) | Atualizações/s (3 execuções) | Intervalo mediana / p95 (ms) | Meta ~60 |
+| ------- | ------------------------- | ---------------------------- | ---------------------------- | -------- |
+| pan a 100 % | ~15 | 97, 155, 113 | 6,1–6,7 / 12–24 | atinge |
+| pan a 25 % (zoom de abertura) | ~185 | 56, 89, 80 | 11–16 / 17–33 | no limite (1 execução abaixo) |
+| pan a 14 % (zoom mínimo) | ~550 | **37, 36, 25** | 24–38 / 42–57 | **não atinge** |
+| zoom, um giro por quadro (~0,6 s) | até 134 | 60, 90, 59 | 8–13 / 28–42 | no limite |
+| zoom, giros pelo CDP (~1 s) | até 153 | 43, 45, 40 | 23–25 / 26–30 | inconclusivo (ritmo da entrada) |
+
+Nada foi otimizado (decisão do plano). Os 156–159/s do spike no zoom mínimo eram com `rect` liso, e lá o arraste saía do mapa: os números não são comparáveis um a um. A causa não foi isolada (rasterização das imagens no WebView2 ou o diff no Rust). Ficaram **sem medir**, por a cena não ter documento: o painel Objetos com 3.000 colocados e a prévia da dispersão (até 500 `<use>` por movimento).
+
 ## Testes
 
-- `cargo test -p daidalos-app editor::stress_scene`, `editor::fps_meter`, `editor::viewport::stress_layer` e `launch_options`: cena determinística e do tamanho da spec, mediana/p95/janela, culling de objetos e paredes, a flag e o argumento recusado (sem UI, exceto o SVG por `dioxus-ssr`). O laço do `requestAnimationFrame` só roda no webview, então não tem teste.
+- `cargo test -p daidalos-app editor::stress_scene`, `editor::fps_meter`, `editor::viewport::stress_layer` e `launch_options`: cena determinística, do tamanho da spec e só com o set (SVG: um `<use>` por objeto visível, cada imagem uma vez), mediana/p95/janela, culling de objetos e paredes, a flag e o argumento recusado (sem UI, exceto o SVG por `dioxus-ssr`). O laço do `requestAnimationFrame` só roda no webview, então não tem teste.
