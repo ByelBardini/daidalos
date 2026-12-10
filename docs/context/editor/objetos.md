@@ -39,7 +39,7 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 
 - Só age (`scatters`) nas mesmas condições da Objeto; mostra o painel, a barra e o círculo do raio sob o cursor.
 - No painel, cada clique marca ou desmarca; a marcação é própria da Dispersão (a da Objeto não muda) e fica em memória. Sem marcado, o rodapé diz "Escolha um ou mais objetos no painel para espalhar" e o arraste não faz nada.
-- Padrões: raio 1,5 (0,5–10, passo 0,5), densidade 3 (1–10), escala 60–110 % (10–300 %, passo 10; a mínima e a máxima se empurram), giro ao acaso ligado.
+- Padrões: raio 1,5 (0,5–10, passo 0,5), densidade 3 (1–10), escala 60–110 % (10–300 %, passo 10; a mínima e a máxima se empurram), giro ao acaso ligado. Shift+roda muda o raio em passos de 0,5.
 - Arraste: prévia a 50 % (`DraftShape::Scatter`, com `<defs>` de ids `draft-*`); soltar cria um `AddObjects` só. A prévia e o criado saem de `scatter_along` com a mesma semente, tirada dos bytes de um id novo da `IdSource` (uma por arraste). Teto de 500 por arraste.
 - Sem snap e sem espelho. Esc, sair do viewport ou trocar de ferramenta ou camada desiste.
 - Objeto importado ausente não aparece na prévia.

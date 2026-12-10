@@ -6,7 +6,7 @@ As três ferramentas de chão: os gestos puros (sem UI), a barra e a ligação c
 
 | Arquivo (`app/src/editor/`) | O quê |
 | --------------------------- | ----- |
-| `paint_settings.rs` | `PaintSettings` (valores das três barras, só em memória), `CellSize` 1..=5, `EraserMode::{Piece, Item}`, `PaintTool::{Brush, Cell, Eraser}`, `SizeStep` (`[` e `]`) |
+| `paint_settings.rs` | `PaintSettings` (valores das três barras, só em memória), `CellSize` 1..=5, `EraserMode::{Piece, Item}`, `PaintTool::{Brush, Cell, Eraser}`, `SizeStep` (`[`, `]` e Shift+roda) |
 | `brush_stroke.rs` | `StrokeTrail` (caminho de pincel ou borracha) e `BrushStroke` |
 | `cell_painting.rs` | `CellStroke` e `square_bounds` (o quadrado sob o cursor) |
 | `erasing.rs` | `EraserStroke` e `Erasure { replaced, removed }` |
@@ -29,6 +29,7 @@ As três ferramentas de chão: os gestos puros (sem UI), a barra e a ligação c
 - Soltar o botão **ou sair do viewport** grava. Desistem: Esc, Ctrl+Z/Ctrl+Y (consomem a tecla: o histórico não anda, porque a borracha guarda os itens do começo), trocar de ferramenta ou de camada ativa, a camada travar/ocultar e o salvamento parar. `release` confere de novo a ferramenta e a camada do traço.
 - Cursor: círculo da largura (pincel e borracha por onde passa), círculo de 0,25 célula (borracha "Item inteiro"), quadrado das células (célula).
 - `[` e `]` só sem Ctrl/Alt/Meta e com ferramenta de pintura ativa; os campos das barras e do painel param a propagação das teclas, então digitar neles não muda o tamanho.
+- Shift+roda dá o mesmo passo de `[` e `]` (regra do editor inteiro, no [hub](../editor.md#regras)).
 
 ## Regras
 
@@ -45,3 +46,4 @@ As três ferramentas de chão: os gestos puros (sem UI), a barra e a ligação c
 ## Testes
 
 - `routes::editor::tests::painting`: a moldura com mouse serializado (traço com tinta, largura e desfoque da barra, célula, os dois modos da borracha, desistências, saída do viewport, pan, camada travada, `[`/`]`, revisão e prévia).
+- `routes::editor::tests::size_wheel`: Shift+roda em cada ferramenta com tamanho, sem zoom.
