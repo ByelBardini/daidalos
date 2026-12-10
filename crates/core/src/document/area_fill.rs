@@ -1,129 +1,21 @@
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 
+mod erasure;
+mod stroke;
+
+use super::brush::BrushPath;
 use super::color::Color;
+use super::floor_geometry::FloorGeometry;
 use super::ids::ShapeId;
 use super::paint::Paint;
-use crate::geometry::{ShapeGeometry, WorldRect};
+use crate::geometry::WorldRect;
 
-/// Espessura do contorno em células, garantida em `(0.0, 1.0]`.
-///
-/// # Examples
-///
-/// ```
-/// use daidalos_core::document::StrokeWidth;
-///
-/// assert_eq!(StrokeWidth::new(0.25)?.get(), 0.25);
-/// assert!(StrokeWidth::new(0.0).is_err());
-/// # Ok::<(), daidalos_core::document::StrokeWidthError>(())
-/// ```
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, Deserialize)]
-#[serde(try_from = "f32", into = "f32")]
-pub struct StrokeWidth(f32);
+pub use stroke::{ShapeStroke, StrokeWidth, StrokeWidthError};
 
-/// Espessura do contorno fora da faixa, citando o valor.
-///
-/// # Examples
-///
-/// ```
-/// use daidalos_core::document::{StrokeWidth, StrokeWidthError};
-///
-/// assert_eq!(StrokeWidth::new(1.5), Err(StrokeWidthError::OutOfRange { value: 1.5 }));
-/// ```
-#[derive(Debug, Clone, Copy, PartialEq, Error)]
-pub enum StrokeWidthError {
-    /// Fora de `(0.0, 1.0]` célula, ou `NaN`.
-    #[error("stroke width must be (0.0, 1.0] cells, got {value}")]
-    OutOfRange {
-        /// O valor recusado.
-        value: f32,
-    },
-}
-
-impl StrokeWidth {
-    /// A espessura de um contorno recém-ligado: 0,1 célula.
-    pub const DEFAULT: Self = Self(0.1);
-
-    /// Aceita `(0.0, 1.0]` célula.
-    ///
-    /// # Errors
-    ///
-    /// [`StrokeWidthError::OutOfRange`] para `<= 0`, `> 1` ou `NaN`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use daidalos_core::document::StrokeWidth;
-    ///
-    /// assert!(StrokeWidth::new(1.0).is_ok());
-    /// assert!(StrokeWidth::new(1.01).is_err());
-    /// ```
-    pub fn new(value: f32) -> Result<Self, StrokeWidthError> {
-        if value.is_nan() || value <= 0.0 || value > 1.0 {
-            return Err(StrokeWidthError::OutOfRange { value });
-        }
-        Ok(Self(value))
-    }
-
-    /// A espessura em células.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use daidalos_core::document::StrokeWidth;
-    ///
-    /// assert_eq!(StrokeWidth::DEFAULT.get(), 0.1);
-    /// ```
-    #[must_use]
-    pub const fn get(self) -> f32 {
-        self.0
-    }
-}
-
-impl Default for StrokeWidth {
-    fn default() -> Self {
-        Self::DEFAULT
-    }
-}
-
-impl TryFrom<f32> for StrokeWidth {
-    type Error = StrokeWidthError;
-
-    fn try_from(value: f32) -> Result<Self, Self::Error> {
-        Self::new(value)
-    }
-}
-
-impl From<StrokeWidth> for f32 {
-    fn from(width: StrokeWidth) -> Self {
-        width.get()
-    }
-}
-
-/// Contorno de uma forma. Campos públicos porque cada um já é válido pelo
-/// próprio tipo.
-///
-/// # Examples
-///
-/// ```
-/// use daidalos_core::document::{Color, Paint, ShapeStroke, StrokeWidth};
-///
-/// let paint = Paint::Solid(Color::rgb(0x5b, 0x56, 0x4d));
-/// let stroke = ShapeStroke { paint, width: StrokeWidth::DEFAULT };
-/// assert_eq!(stroke.width.get(), 0.1);
-/// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ShapeStroke {
-    /// A pintura da linha: cor ou textura.
-    pub paint: Paint,
-    /// A espessura, em células.
-    pub width: StrokeWidth,
-}
-
-/// Uma forma pintada (o "Preenchimento" da spec): geometria, pintura do
-/// miolo e contorno opcionais, cada um cor ou textura. Para mudar, constrói-se outra com o
-/// mesmo id.
+/// Um item da camada de Chão (o "Preenchimento" da spec): o que cobre (forma,
+/// traço de pincel ou células), a pintura do miolo e o contorno opcionais, cada
+/// um cor ou textura, e os recortes da borracha. Para mudar, constrói-se outro
+/// com o mesmo id.
 ///
 /// # Examples
 ///
@@ -146,21 +38,25 @@ pub struct ShapeStroke {
 #[serde(from = "AreaFillRepr")]
 pub struct AreaFill {
     id: ShapeId,
-    geometry: ShapeGeometry,
+    geometry: FloorGeometry,
     fill: Option<Paint>,
     stroke: Option<ShapeStroke>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    erasures: Vec<BrushPath>,
 }
 
-/// Forma lida: aceita a pintura do schema 4 e a cor solta do schema 3
+/// Item lido: aceita a pintura do schema 4 e a cor solta do schema 3
 /// (`"fill":"#rrggbb"`, `"stroke":{"color":…}`), que vira `Paint::Solid`. A
 /// escrita é sempre a do schema atual.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AreaFillRepr {
     id: ShapeId,
-    geometry: ShapeGeometry,
+    geometry: FloorGeometry,
     fill: Option<FillInput>,
     stroke: Option<StrokeInput>,
+    #[serde(default)]
+    erasures: Vec<BrushPath>,
 }
 
 #[derive(Deserialize)]
@@ -193,6 +89,7 @@ impl From<AreaFillRepr> for AreaFill {
                 FillInput::Paint(paint) => paint,
                 FillInput::SchemaThree(color) => Paint::Solid(color),
             }),
+            erasures: repr.erasures,
             stroke: repr.stroke.map(|input| match input {
                 StrokeInput::Paint(stroke) => stroke,
                 StrokeInput::SchemaThree(old) => ShapeStroke {
@@ -205,32 +102,35 @@ impl From<AreaFillRepr> for AreaFill {
 }
 
 impl AreaFill {
-    /// Junta as partes já validadas.
+    /// Junta as partes já validadas, sem recorte. Traço e células levam a
+    /// tinta em `fill` e não têm contorno.
     ///
     /// # Examples
     ///
     /// ```
-    /// use daidalos_core::document::{AreaFill, Color, Paint, ShapeId};
-    /// use daidalos_core::geometry::{ShapeGeometry, WorldPoint};
+    /// use daidalos_core::document::{AreaFill, CellSet, Color, FloorGeometry, Paint, ShapeId};
+    /// use daidalos_core::geometry::CellCoord;
     /// use uuid::Uuid;
     ///
-    /// let circle = ShapeGeometry::ellipse(WorldPoint::new(0.0, 0.0)?, 1.0, 1.0)?;
-    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle, Some(Paint::Solid(Color::rgb(0, 0, 0))), None);
-    /// assert!(fill.stroke().is_none());
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// let tile = FloorGeometry::Cells(CellSet::new(vec![CellCoord::new(0, 0)])?);
+    /// let paint = Some(Paint::Solid(Color::rgb(0, 0, 0)));
+    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), tile, paint, None);
+    /// assert!(fill.erasures().is_empty());
+    /// # Ok::<(), daidalos_core::document::CellSetError>(())
     /// ```
     #[must_use]
-    pub const fn new(
+    pub fn new(
         id: ShapeId,
-        geometry: ShapeGeometry,
+        geometry: impl Into<FloorGeometry>,
         fill: Option<Paint>,
         stroke: Option<ShapeStroke>,
     ) -> Self {
         Self {
             id,
-            geometry,
+            geometry: geometry.into(),
             fill,
             stroke,
+            erasures: Vec::new(),
         }
     }
 
@@ -253,7 +153,7 @@ impl AreaFill {
         self.id
     }
 
-    /// A geometria (ler por [`ShapeGeometry::view`]).
+    /// O que o item cobre, antes dos recortes.
     ///
     /// # Examples
     ///
@@ -263,11 +163,11 @@ impl AreaFill {
     /// # use uuid::Uuid;
     /// let circle = ShapeGeometry::ellipse(WorldPoint::new(0.0, 0.0)?, 1.0, 1.0)?;
     /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle.clone(), Some(Paint::Solid(Color::rgb(0, 0, 0))), None);
-    /// assert_eq!(fill.geometry(), &circle);
+    /// assert_eq!(fill.geometry().shape(), Some(&circle));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    pub const fn geometry(&self) -> &ShapeGeometry {
+    pub const fn geometry(&self) -> &FloorGeometry {
         &self.geometry
     }
 
@@ -310,7 +210,8 @@ impl AreaFill {
         self.stroke.as_ref()
     }
 
-    /// A caixa da geometria (sem a espessura do contorno).
+    /// A caixa da geometria, sem a espessura do contorno e sem descontar os
+    /// recortes; a do traço inclui meia largura.
     ///
     /// # Examples
     ///
@@ -324,147 +225,56 @@ impl AreaFill {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    pub const fn bounds(&self) -> WorldRect {
+    pub fn bounds(&self) -> WorldRect {
         self.geometry.bounds()
+    }
+
+    /// O mesmo item com outra pintura e outro contorno; os recortes ficam.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use daidalos_core::document::{AreaFill, Color, Paint, ShapeId};
+    /// # use daidalos_core::geometry::{ShapeGeometry, WorldPoint};
+    /// # use uuid::Uuid;
+    /// # let circle = ShapeGeometry::ellipse(WorldPoint::new(0.0, 0.0)?, 1.0, 1.0)?;
+    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle, None, None);
+    /// let water = Paint::Solid(Color::rgb(0x4f, 0x6f, 0x7a));
+    /// assert_eq!(fill.with_style(Some(water.clone()), None).fill(), Some(&water));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn with_style(&self, fill: Option<Paint>, stroke: Option<ShapeStroke>) -> Self {
+        Self {
+            fill,
+            stroke,
+            ..self.clone()
+        }
+    }
+
+    /// O mesmo item cobrindo outra área; os recortes ficam onde estão (para
+    /// levá-los junto, [`AreaFill::moved_to`]).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use daidalos_core::document::{AreaFill, ShapeId};
+    /// # use daidalos_core::geometry::{ShapeGeometry, WorldPoint};
+    /// # use uuid::Uuid;
+    /// let small = ShapeGeometry::ellipse(WorldPoint::new(0.0, 0.0)?, 1.0, 1.0)?;
+    /// let large = ShapeGeometry::ellipse(WorldPoint::new(0.0, 0.0)?, 4.0, 4.0)?;
+    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), small, None, None);
+    /// assert_eq!(fill.with_geometry(large.clone()).geometry().shape(), Some(&large));
+    /// # Ok::<(), daidalos_core::geometry::ShapeError>(())
+    /// ```
+    #[must_use]
+    pub fn with_geometry(&self, geometry: impl Into<FloorGeometry>) -> Self {
+        Self {
+            geometry: geometry.into(),
+            ..self.clone()
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use uuid::Uuid;
-
-    use super::*;
-
-    #[test]
-    fn zero_width_refuses_citing_it() {
-        let refused = StrokeWidth::new(0.0).unwrap_err();
-        assert_eq!(refused, StrokeWidthError::OutOfRange { value: 0.0 });
-        assert_eq!(
-            refused.to_string(),
-            "stroke width must be (0.0, 1.0] cells, got 0"
-        );
-    }
-
-    #[test]
-    fn width_above_one_cell_refuses_citing_it() {
-        let refused = StrokeWidth::new(1.01).unwrap_err();
-        assert!(refused.to_string().ends_with("got 1.01"), "{refused}");
-    }
-
-    #[test]
-    fn nan_width_is_refused() {
-        assert!(StrokeWidth::new(f32::NAN).is_err());
-    }
-
-    #[test]
-    fn one_cell_is_the_widest_accepted() {
-        assert_eq!(StrokeWidth::new(1.0).unwrap().get(), 1.0);
-    }
-
-    #[test]
-    fn default_width_is_a_tenth_of_a_cell() {
-        assert_eq!(StrokeWidth::default(), StrokeWidth::new(0.1).unwrap());
-    }
-
-    const HEAD: &str = r#"{"id":"00000000-0000-0000-0000-000000000001","geometry":{"kind":"rect","min":[1.0,1.0],"max":[9.0,7.0]},"#;
-    const TEXTURE: &str = r##"{"kind":"texture","texture":{"kind":"builtin","id":"pedra-lisa"},"scale":2.0,"fallback":"#8a8273"}"##;
-
-    fn solid(red: u8, green: u8, blue: u8) -> Paint {
-        Paint::Solid(Color::rgb(red, green, blue))
-    }
-
-    fn read(tail: &str) -> AreaFill {
-        serde_json::from_str(&format!("{HEAD}{tail}")).unwrap()
-    }
-
-    #[test]
-    fn stroke_width_out_of_range_in_json_is_refused() {
-        let json = r##"{"paint":{"kind":"color","color":"#000000"},"width":0}"##;
-        let refused = serde_json::from_str::<ShapeStroke>(json).unwrap_err();
-        assert!(refused.to_string().contains("got 0"), "{refused}");
-    }
-
-    #[test]
-    fn area_fill_round_trips_through_json() {
-        let tail = r##""fill":{"kind":"color","color":"#8a8273"},"stroke":{"paint":{"kind":"color","color":"#5b564d"},"width":0.1}}"##;
-        let shape = read(tail);
-        assert_eq!(shape.id(), ShapeId::from_uuid(Uuid::from_u128(1)));
-        assert_eq!(shape.fill(), Some(&solid(0x8a, 0x82, 0x73)));
-        assert_eq!(
-            serde_json::to_string(&shape).unwrap(),
-            format!("{HEAD}{tail}")
-        );
-    }
-
-    #[test]
-    fn texture_fill_and_texture_stroke_coexist() {
-        let tail = format!(r#""fill":{TEXTURE},"stroke":{{"paint":{TEXTURE},"width":0.1}}}}"#);
-        let shape = read(&tail);
-        assert!(shape.fill().is_some_and(Paint::is_texture));
-        assert!(
-            shape
-                .stroke()
-                .is_some_and(|stroke| stroke.paint.is_texture())
-        );
-        assert_eq!(
-            serde_json::to_string(&shape).unwrap(),
-            format!("{HEAD}{tail}")
-        );
-    }
-
-    #[test]
-    fn shape_with_neither_fill_nor_stroke_is_valid() {
-        let tail = r#""fill":null,"stroke":null}"#;
-        let shape = read(tail);
-        assert!(shape.fill().is_none() && shape.stroke().is_none());
-        assert_eq!(
-            serde_json::to_string(&shape).unwrap(),
-            format!("{HEAD}{tail}")
-        );
-    }
-
-    #[test]
-    fn outline_only_shape_writes_fill_as_null() {
-        let tail =
-            r##""fill":null,"stroke":{"paint":{"kind":"color","color":"#a0503a"},"width":0.1}}"##;
-        let shape = read(tail);
-        assert_eq!(shape.fill(), None);
-        assert_eq!(
-            serde_json::to_string(&shape).unwrap(),
-            format!("{HEAD}{tail}")
-        );
-    }
-
-    #[test]
-    fn schema_3_shape_reads_as_solid_paints_and_writes_schema_4() {
-        let shape = read(r##""fill":"#8a8273","stroke":{"color":"#5b564d","width":0.1}}"##);
-        assert_eq!(shape.fill(), Some(&solid(0x8a, 0x82, 0x73)));
-        let stroke = shape.stroke().unwrap();
-        assert_eq!(stroke.paint, solid(0x5b, 0x56, 0x4d));
-        assert_eq!(stroke.width, StrokeWidth::DEFAULT);
-        let written = serde_json::to_string(&shape).unwrap();
-        assert!(
-            written.contains(r##""fill":{"kind":"color","color":"#8a8273"}"##),
-            "{written}"
-        );
-    }
-
-    #[test]
-    fn schema_3_shape_without_paint_reads_without_paint() {
-        let shape = read(r#""fill":null,"stroke":null}"#);
-        assert!(shape.fill().is_none() && shape.stroke().is_none());
-    }
-
-    #[test]
-    fn area_fill_with_unknown_field_is_refused() {
-        let json = r#"{"id":"00000000-0000-0000-0000-000000000001","geometry":{"kind":"ellipse","center":[0,0],"radii":[1,1]},"fill":null,"stroke":null,"texture":"pedra"}"#;
-        let refused = serde_json::from_str::<AreaFill>(json).unwrap_err();
-        assert!(refused.to_string().contains("texture"), "{refused}");
-    }
-
-    #[test]
-    fn fill_that_is_not_a_paint_nor_a_color_is_refused() {
-        let json = format!(r#"{HEAD}"fill":"pedra","stroke":null}}"#);
-        assert!(serde_json::from_str::<AreaFill>(&json).is_err());
-    }
-}
+mod tests;

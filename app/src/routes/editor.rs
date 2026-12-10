@@ -9,6 +9,7 @@ mod autosave;
 mod layer_events;
 mod lighting_events;
 mod open_map;
+mod paint_events;
 mod save_notice;
 mod stress;
 mod style_dock;
@@ -25,13 +26,15 @@ use dioxus::prelude::*;
 use self::autosave::{LeavePrompt, MapSaving, use_leave_guard, use_map_saving, use_opened_map};
 use self::layer_events::{active_opacity_percent, layer_rows, use_layer_events};
 use self::lighting_events::use_lighting_events;
+use self::paint_events::{paint_bar, paint_hint_key, paint_key};
 use self::save_notice::{SaveNotice, vertex_refusal_text};
 use self::stress::{StressState, use_scene_mode};
 use self::style_dock::{NextStyle, Selected, style_bar, use_selection_style};
 use self::view_state::{MapLook, ViewState};
 use self::viewport_pane::{
-    AreaToolState, DrawingState, LightToolState, ObjectToolState, ScatterToolState, SelectionState,
-    ViewportPane, use_cancel_gestures_on_change, use_drawn_commit,
+    AreaToolState, DrawingState, LightToolState, ObjectToolState, PaintGestureState,
+    ScatterToolState, SelectionState, ViewportPane, use_cancel_gestures_on_change,
+    use_drawn_commit,
 };
 use crate::editor::ObjectImports;
 use crate::editor::frame::ObjectsPanelEvent;
@@ -174,7 +177,10 @@ fn status_hint(
 /// clique ou Enter termina, o primeiro ponto fecha), com o estilo da barra
 /// "Próxima parede". A Porta/Janela põe o vão arrastando sobre a parede.
 /// Camada ativa travada, oculta ou ausente desabilita as
-/// formas e troca a dica do rodapé pelo motivo. A Selecionar pega formas da
+/// formas e troca a dica do rodapé pelo motivo. O Pincel (B), a Célula (C) e a
+/// Borracha (E), numa camada de Chão, mostram a barra deles (os valores ficam
+/// só em memória); o arraste pinta ou apaga num passo de undo, `[` e `]`
+/// mudam o tamanho e Esc ou Ctrl+Z no meio desistem. A Selecionar pega formas da
 /// camada ativa (clique, Shift soma/tira, caixa), move, redimensiona pelas 8
 /// alças, Del apaga e Esc limpa, cada gesto um passo de undo, e a barra de
 /// estilo da seleção repinta as selecionadas. Numa camada de Paredes ela pega
@@ -276,7 +282,8 @@ fn EditorFrame(
     let area = AreaToolState::use_new(editing, drawing);
     let selecting = SelectionState::use_new();
     let scatter = ScatterToolState::use_new(editing);
-    use_cancel_gestures_on_change((drawing, selecting, scatter), active, editing);
+    let painting = PaintGestureState::use_new(editing);
+    use_cancel_gestures_on_change((drawing, selecting, scatter, painting), active, editing);
     let selects = map.is_some() && editable && active() == EditorTool::Select;
     let objects = ObjectToolState::use_new(editing);
     let places = map.is_some() && editable && active() == EditorTool::ObjectTool;
@@ -317,6 +324,8 @@ fn EditorFrame(
         empty.then(|| translator.tr("editor-scatter-empty-hint"))
     });
     let hint = hint.or_else(|| area.hint(&translator).filter(|_| draws_areas));
+    let paints = active().paint_tool().filter(|_| map.is_some() && editable);
+    let hint = hint.or_else(|| paint_hint_key(painting, active()).map(|key| translator.tr(key)));
     let refusal = selecting
         .refusal(editing)
         .filter(|_| selects)
@@ -332,7 +341,8 @@ fn EditorFrame(
         .or_else(|| places.then(|| objects.bar(&translator)))
         .or_else(|| scatters.then(|| scatter.bar()))
         .or_else(|| lights.then(|| lamp.bar(&translator)))
-        .or_else(|| draws_areas.then(|| area.bar(&translator)));
+        .or_else(|| draws_areas.then(|| area.bar(&translator)))
+        .or_else(|| paints.map(|tool| paint_bar(painting, tool)));
     let mode = use_scene_mode();
     let view = ViewState::use_new(mode);
     let stress = StressState::use_new(mode);
@@ -363,6 +373,12 @@ fn EditorFrame(
                     event.prevent_default();
                     tip_shown.set(false);
                     view.navigate(action, content);
+                    return;
+                }
+                if paint_key(painting, paints, &event.key(), event.modifiers()) {
+                    // Ctrl+Z no meio do traço só desiste dele.
+                    event.prevent_default();
+                    tip_shown.set(false);
                     return;
                 }
                 if let Some(action) = history_action(&event.key(), event.modifiers()) {
@@ -449,6 +465,8 @@ fn EditorFrame(
                 scatters,
                 lamp,
                 lights,
+                painting,
+                paints,
             }
             SidePanels {
                 layers,

@@ -1,7 +1,7 @@
 //! O `main` do viewport da tela do editor e os ouvintes dele (mouse, roda,
 //! menu de contexto, resize), que alimentam o traço (`drawing`) e o gesto da
-//! ferramenta Selecionar (com as teclas da seleção), a ferramenta Objeto e a
-//! Dispersão.
+//! ferramenta Selecionar (com as teclas da seleção), a ferramenta Objeto, a
+//! Dispersão e a pintura (Pincel, Célula e Borracha).
 
 use std::rc::Rc;
 
@@ -13,6 +13,7 @@ use dioxus::prelude::*;
 use super::view_state::{MapLook, ViewState, pointer_at};
 use crate::editor::camera::{Camera, ScreenPoint};
 use crate::editor::map_editing::MapEditing;
+use crate::editor::paint_settings::PaintTool;
 use crate::editor::shape_drawing::{drawing_point, effective_snap};
 use crate::editor::stress_scene::StressScene;
 use crate::editor::tool::EditorTool;
@@ -25,6 +26,7 @@ mod light_gesture;
 mod light_selection;
 mod object_gesture;
 mod opening_gesture;
+mod paint_gesture;
 mod scatter_gesture;
 mod selection;
 mod vertex_gesture;
@@ -36,6 +38,7 @@ pub(super) use drawing::{DrawingState, Drawn, use_drawn_commit};
 pub(super) use light_gesture::LightToolState;
 pub(super) use light_selection::apply_lighting_action;
 pub(super) use object_gesture::{ObjectToolState, apply_object_action, apply_object_light};
+pub(super) use paint_gesture::PaintGestureState;
 pub(super) use scatter_gesture::ScatterToolState;
 pub(super) use selection::SelectionState;
 
@@ -103,10 +106,15 @@ impl SnappedCursor {
 }
 
 /// Trocar de ferramenta ou de camada ativa (ou a camada passar a recusar
-/// desenho) desiste do traço e do gesto da seleção em curso; sair da
+/// desenho) desiste do traço, da pintura e do gesto da seleção em curso; sair da
 /// Selecionar ou a camada recusar limpa a seleção.
 pub(super) fn use_cancel_gestures_on_change(
-    (drawing, selecting, scatter): (DrawingState, SelectionState, ScatterToolState),
+    (drawing, selecting, scatter, painting): (
+        DrawingState,
+        SelectionState,
+        ScatterToolState,
+        PaintGestureState,
+    ),
     tool: Signal<EditorTool>,
     mut editing: Signal<Option<MapEditing>>,
 ) {
@@ -124,6 +132,7 @@ pub(super) fn use_cancel_gestures_on_change(
         drawing.cancel();
         selecting.cancel();
         scatter.cancel();
+        painting.cancel();
         let selected = editing
             .peek()
             .as_ref()
@@ -149,6 +158,8 @@ pub(super) fn use_cancel_gestures_on_change(
 /// muda o próximo objeto em vez do zoom. Com `scatters` (a Dispersão), o
 /// arraste esquerdo espalha os marcados de `scatter` e sair do viewport desiste.
 /// Com `lights` (a ferramenta Luz), o clique esquerdo põe a luz de `lamp`.
+/// Com `paints` (Pincel, Célula ou Borracha numa camada de Chão), o arraste
+/// esquerdo pinta por `painting`: soltar ou sair do viewport grava o traço.
 /// Com `overlay`, o estado da leitura no lugar do mapa; `notice` (o aviso do
 /// salvamento) fica no topo, por cima do mapa, e `style_bar` (a barra de
 /// estilo) flutua centrada no topo, abaixo do aviso.
@@ -174,6 +185,8 @@ pub(super) fn ViewportPane(
     scatters: bool,
     lamp: LightToolState,
     lights: bool,
+    painting: PaintGestureState,
+    paints: Option<PaintTool>,
 ) -> Element {
     let translator = use_translator();
     let mut pan = view.pan;
@@ -199,6 +212,8 @@ pub(super) fn ViewportPane(
         objects.view()
     } else if lights {
         lamp.view()
+    } else if let Some(tool) = paints {
+        painting.view(tool)
     } else {
         drawing.view(&translator)
     };
@@ -238,6 +253,10 @@ pub(super) fn ViewportPane(
                     lamp.press(mouse);
                     return;
                 }
+                if let Some(tool) = paints.filter(|_| button == MouseButton::Primary) {
+                    painting.press(tool, mouse);
+                    return;
+                }
                 let Some(on_drawn) = draws.filter(|_| button == MouseButton::Primary) else {
                     return;
                 };
@@ -261,6 +280,8 @@ pub(super) fn ViewportPane(
                     objects.track(mouse);
                 } else if lights {
                     lamp.track(mouse);
+                } else if paints.is_some() {
+                    painting.track(mouse, !pan.peek().is_dragging());
                 } else if selects {
                     selecting.track(editing, mouse, modifiers);
                 } else if draws.is_some() && opens {
@@ -272,6 +293,9 @@ pub(super) fn ViewportPane(
             onmouseup: move |event| {
                 let Some(button) = event.trigger_button() else { return };
                 pan.write().release_button(button);
+                if button == MouseButton::Primary {
+                    painting.release(paints);
+                }
                 if selects && button == MouseButton::Primary {
                     selecting.release(editing);
                     return;
@@ -305,6 +329,7 @@ pub(super) fn ViewportPane(
                 objects.leave();
                 scatter.leave();
                 lamp.leave();
+                painting.leave(paints);
             },
             onwheel: move |event| {
                 let tool_wheel = tool == EditorTool::ObjectTool
@@ -334,6 +359,7 @@ pub(super) fn ViewportPane(
                     document,
                     selection,
                     draft,
+                    pending: painting.pending(paints),
                 }
             }
         }

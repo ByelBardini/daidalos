@@ -2,7 +2,8 @@
 //! camada ativa (Shift soma ou tira), arrastar move a seleção, as 8 alças da
 //! caixa da seleção redimensionam e o arraste no vazio seleciona em caixa.
 //! Recebe pontos do mundo; a distância de tela das alças sai da [`Camera`].
-//! Mover e redimensionar viram um `ReplaceGeometry` só (um passo de undo).
+//! Mover e redimensionar viram um `ReplaceShapes` só (um passo de undo). Só
+//! as formas entram: traço e célula são tinta e ficam fora da seleção.
 
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{AreaFill, LayerId, ShapeId};
@@ -32,9 +33,14 @@ pub struct LayerSelection<'layer> {
 }
 
 impl<'layer> LayerSelection<'layer> {
-    fn chosen(self) -> impl Iterator<Item = &'layer AreaFill> {
+    fn forms(self) -> impl DoubleEndedIterator<Item = &'layer AreaFill> {
         self.shapes
             .iter()
+            .filter(|item| item.geometry().shape().is_some())
+    }
+
+    fn chosen(self) -> impl Iterator<Item = &'layer AreaFill> {
+        self.forms()
             .filter(move |shape| self.selected.contains(&shape.id()))
     }
 
@@ -54,14 +60,11 @@ impl<'layer> LayerSelection<'layer> {
         self.chosen().map(AreaFill::bounds).reduce(WorldRect::union)
     }
 
-    /// A forma de cima sob `point` (`contains`, de trás para a frente).
+    /// A forma de cima que pinta `point` (de trás para a frente): o buraco
+    /// que a borracha abriu não a pega.
     #[must_use]
     pub fn topmost_at(self, point: WorldPoint) -> Option<ShapeId> {
-        let hit = self
-            .shapes
-            .iter()
-            .rev()
-            .find(|shape| shape.geometry().contains(point));
+        let hit = self.forms().rev().find(|shape| shape.paints(point));
         hit.map(AreaFill::id)
     }
 
@@ -149,7 +152,7 @@ pub enum SelectionGesture {
 /// O que soltar o botão faz.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SelectionRelease {
-    /// Mover ou redimensionar: o comando que troca a geometria.
+    /// Mover ou redimensionar: o comando que troca as formas.
     Command(EditCommand),
     /// A seleção em caixa: a seleção nova.
     Select(Vec<ShapeId>),
@@ -234,15 +237,14 @@ impl SelectionGesture {
         }
     }
 
-    /// A geometria nova de cada forma selecionada durante mover ou
-    /// redimensionar; sem mudança, sem seleção ou geometria recusada pelo
+    /// Cada forma selecionada como fica durante mover ou redimensionar; sem mudança, sem seleção ou geometria recusada pelo
     /// core, `None`.
     #[must_use]
-    pub fn preview(&self, layer: LayerSelection<'_>) -> Option<Vec<(ShapeId, ShapeGeometry)>> {
+    pub fn preview(&self, layer: LayerSelection<'_>) -> Option<Vec<AreaFill>> {
         let changed = |map: &dyn Fn(&ShapeGeometry) -> Option<ShapeGeometry>| {
             let changes: Option<Vec<_>> = layer
                 .chosen()
-                .map(|shape| Some((shape.id(), map(shape.geometry())?)))
+                .map(|item| item.moved_to(map(item.geometry().shape()?)?).ok())
                 .collect();
             changes.filter(|changes| !changes.is_empty())
         };
@@ -277,10 +279,10 @@ impl SelectionGesture {
         {
             return boxed(layer, WorldRect::from_corners(start, end), additive);
         }
-        let changes = self.preview(layer)?;
-        Some(SelectionRelease::Command(EditCommand::ReplaceGeometry {
+        let shapes = self.preview(layer)?;
+        Some(SelectionRelease::Command(EditCommand::ReplaceShapes {
             layer: layer_id,
-            changes,
+            shapes,
         }))
     }
 }
@@ -367,8 +369,7 @@ fn boxed(layer: LayerSelection<'_>, area: WorldRect, additive: bool) -> Option<S
         Vec::new()
     };
     let touched = layer
-        .shapes
-        .iter()
+        .forms()
         .filter(|shape| shape.bounds().intersects(area));
     for shape in touched {
         if !next.contains(&shape.id()) {

@@ -5,6 +5,7 @@
 use dioxus::prelude::{Key, Modifiers};
 
 use crate::components::IconName;
+use crate::editor::paint_settings::PaintTool;
 
 /// Ferramenta ativa do editor, na ordem da barra de ferramentas.
 ///
@@ -23,9 +24,15 @@ pub enum EditorTool {
     Select,
     /// Mão (`H`): arrasta a vista com o botão esquerdo.
     Hand,
+    /// Pincel (`B`): pinta o chão à mão livre.
+    Brush,
+    /// Pintar célula (`C`): pinta quadrados do grid.
+    PaintCell,
+    /// Borracha (`E`): apaga a pintura e as formas do chão.
+    Eraser,
     /// Retângulo (`R`).
     Rectangle,
-    /// Elipse (`L`; o `E` fica para a borracha da spec).
+    /// Elipse (`L`; o `E` é da borracha).
     Ellipse,
     /// Polígono (`P`).
     Polygon,
@@ -46,9 +53,12 @@ pub enum EditorTool {
 
 impl EditorTool {
     /// Todas as ferramentas, na ordem da barra.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 14] = [
         Self::Select,
         Self::Hand,
+        Self::Brush,
+        Self::PaintCell,
+        Self::Eraser,
         Self::Rectangle,
         Self::Ellipse,
         Self::Polygon,
@@ -74,6 +84,9 @@ impl EditorTool {
         match self {
             Self::Select => Some('V'),
             Self::Hand => Some('H'),
+            Self::Brush => Some('B'),
+            Self::PaintCell => Some('C'),
+            Self::Eraser => Some('E'),
             Self::Rectangle => Some('R'),
             Self::Ellipse => Some('L'),
             Self::Polygon => Some('P'),
@@ -101,6 +114,9 @@ impl EditorTool {
         match self {
             Self::Select => IconName::Select,
             Self::Hand => IconName::Hand,
+            Self::Brush => IconName::TextureBrush,
+            Self::PaintCell => IconName::PaintCell,
+            Self::Eraser => IconName::Eraser,
             Self::Rectangle => IconName::Rectangle,
             Self::Ellipse => IconName::Ellipse,
             Self::Polygon => IconName::Polygon,
@@ -127,6 +143,9 @@ impl EditorTool {
         match self {
             Self::Select => "editor-tool-select",
             Self::Hand => "editor-tool-hand",
+            Self::Brush => "editor-tool-brush",
+            Self::PaintCell => "editor-tool-cell",
+            Self::Eraser => "editor-tool-eraser",
             Self::Rectangle => "editor-tool-rectangle",
             Self::Ellipse => "editor-tool-ellipse",
             Self::Polygon => "editor-tool-polygon",
@@ -153,6 +172,9 @@ impl EditorTool {
         match self {
             Self::Select => "editor-tool-select-hint",
             Self::Hand => "editor-tool-hand-hint",
+            Self::Brush => "editor-tool-brush-hint",
+            Self::PaintCell => "editor-tool-cell-hint",
+            Self::Eraser => "editor-tool-eraser-hint",
             Self::Rectangle => "editor-tool-rectangle-hint",
             Self::Ellipse => "editor-tool-ellipse-hint",
             Self::Polygon => "editor-tool-polygon-hint",
@@ -166,7 +188,7 @@ impl EditorTool {
     }
 
     /// Se a ferramenta abre um grupo novo na barra (separador antes dela):
-    /// navegação | formas | paredes | objetos | iluminação.
+    /// navegação | pintura | formas | paredes | objetos | iluminação.
     ///
     /// # Examples
     ///
@@ -181,7 +203,7 @@ impl EditorTool {
     pub const fn starts_group(self) -> bool {
         matches!(
             self,
-            Self::Rectangle | Self::Wall | Self::ObjectTool | Self::Light
+            Self::Brush | Self::Rectangle | Self::Wall | Self::ObjectTool | Self::Light
         )
     }
 
@@ -215,6 +237,28 @@ impl EditorTool {
     #[must_use]
     pub const fn is_wall_tool(self) -> bool {
         matches!(self, Self::Wall | Self::OpeningTool)
+    }
+
+    /// Os valores de pintura que a ferramenta usa; `None` fora do Pincel, da
+    /// Célula e da Borracha.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::editor::paint_settings::PaintTool;
+    /// use daidalos_app::editor::tool::EditorTool;
+    ///
+    /// assert_eq!(EditorTool::PaintCell.paint_tool(), Some(PaintTool::Cell));
+    /// assert_eq!(EditorTool::Polygon.paint_tool(), None);
+    /// ```
+    #[must_use]
+    pub const fn paint_tool(self) -> Option<PaintTool> {
+        match self {
+            Self::Brush => Some(PaintTool::Brush),
+            Self::PaintCell => Some(PaintTool::Cell),
+            Self::Eraser => Some(PaintTool::Eraser),
+            _ => None,
+        }
     }
 
     /// A ferramenta de uma tecla, sem diferença de maiúscula.
@@ -275,10 +319,13 @@ mod tests {
     }
 
     #[test]
-    fn bar_has_the_eleven_working_tools_in_order() {
+    fn bar_has_the_fourteen_working_tools_in_order() {
         let expected = [
             EditorTool::Select,
             EditorTool::Hand,
+            EditorTool::Brush,
+            EditorTool::PaintCell,
+            EditorTool::Eraser,
             EditorTool::Rectangle,
             EditorTool::Ellipse,
             EditorTool::Polygon,
@@ -289,7 +336,7 @@ mod tests {
             EditorTool::Light,
             EditorTool::AreaLight,
         ];
-        assert_eq!(EditorTool::ALL, expected);
+        assert_eq!(EditorTool::ALL.as_slice(), expected);
     }
 
     #[test]
@@ -304,6 +351,9 @@ mod tests {
         let expected = [
             ('v', EditorTool::Select),
             ('h', EditorTool::Hand),
+            ('b', EditorTool::Brush),
+            ('c', EditorTool::PaintCell),
+            ('e', EditorTool::Eraser),
             ('r', EditorTool::Rectangle),
             ('l', EditorTool::Ellipse),
             ('p', EditorTool::Polygon),
@@ -321,7 +371,7 @@ mod tests {
 
     #[test]
     fn shortcuts_of_tools_that_left_pick_nothing() {
-        for key in ['b', 'g', 'e', 'n', 'x', ' '] {
+        for key in ['g', 'f', 'n', 'x', ' '] {
             assert_eq!(EditorTool::from_shortcut(key), None, "key {key:?}");
         }
     }
@@ -369,12 +419,13 @@ mod tests {
     }
 
     #[test]
-    fn the_rectangle_the_wall_the_object_and_the_light_start_a_group() {
+    fn painting_shapes_walls_objects_and_light_start_a_group() {
         let starters: Vec<EditorTool> = EditorTool::ALL
             .into_iter()
             .filter(|tool| tool.starts_group())
             .collect();
         let expected = [
+            EditorTool::Brush,
             EditorTool::Rectangle,
             EditorTool::Wall,
             EditorTool::ObjectTool,
@@ -409,6 +460,23 @@ mod tests {
         assert_eq!(EditorTool::OpeningTool.icon(), IconName::Door);
         assert_eq!(EditorTool::Wall.name_key(), "editor-tool-wall");
         assert_eq!(EditorTool::OpeningTool.name_key(), "editor-tool-opening");
+    }
+
+    #[test]
+    fn only_brush_cell_and_eraser_have_paint_values() {
+        let painting: Vec<(EditorTool, PaintTool)> = EditorTool::ALL
+            .into_iter()
+            .filter_map(|tool| tool.paint_tool().map(|paint| (tool, paint)))
+            .collect();
+        let expected = [
+            (EditorTool::Brush, PaintTool::Brush),
+            (EditorTool::PaintCell, PaintTool::Cell),
+            (EditorTool::Eraser, PaintTool::Eraser),
+        ];
+        assert_eq!(painting, expected);
+        assert_eq!(EditorTool::Brush.icon(), IconName::TextureBrush);
+        assert_eq!(EditorTool::PaintCell.icon(), IconName::PaintCell);
+        assert_eq!(EditorTool::Eraser.icon(), IconName::Eraser);
     }
 
     #[test]

@@ -5,7 +5,6 @@
 use super::layer_commands::{document_has_shape, existing_layer_mut};
 use super::{CommandError, EditCommand};
 use crate::document::{AreaFill, Layer, LayerId, MapDocument, Paint, ShapeId, ShapeStroke};
-use crate::geometry::ShapeGeometry;
 
 /// O que o `SetShapeStyle` troca; `None` deixa o valor da forma como está.
 pub(super) struct StylePatch {
@@ -78,23 +77,19 @@ pub(super) fn restore_shapes(
     Ok(EditCommand::RemoveShapes { layer, ids })
 }
 
-pub(super) fn replace_geometry(
+pub(super) fn replace_shapes(
     document: &mut MapDocument,
     layer: LayerId,
-    changes: Vec<(ShapeId, ShapeGeometry)>,
+    shapes: Vec<AreaFill>,
 ) -> Result<EditCommand, CommandError> {
-    let previous = rewrite_shapes(document, layer, changes, |shape, geometry| {
-        let rewritten = AreaFill::new(
-            shape.id(),
-            geometry,
-            shape.fill().cloned(),
-            shape.stroke().cloned(),
-        );
-        (rewritten, shape.geometry().clone())
-    })?;
-    Ok(EditCommand::ReplaceGeometry {
+    let changes = shapes
+        .into_iter()
+        .map(|shape| (shape.id(), shape))
+        .collect();
+    let previous = rewrite_shapes(document, layer, changes, |old, shape| (shape, old.clone()))?;
+    Ok(EditCommand::ReplaceShapes {
         layer,
-        changes: previous,
+        shapes: previous.into_iter().map(|(_, shape)| shape).collect(),
     })
 }
 
@@ -130,7 +125,7 @@ pub(super) fn restore_styles(
         .map(|(id, fill, stroke)| (id, (fill, stroke)))
         .collect();
     let previous = rewrite_shapes(document, layer, changes, |shape, (fill, stroke)| {
-        let rewritten = AreaFill::new(shape.id(), shape.geometry().clone(), fill, stroke);
+        let rewritten = shape.with_style(fill, stroke);
         (rewritten, (shape.fill().cloned(), shape.stroke().cloned()))
     })?;
     let styles = previous

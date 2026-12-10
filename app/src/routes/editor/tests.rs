@@ -151,6 +151,8 @@ mod object_selection;
 mod objects;
 mod opening_edit;
 mod openings;
+mod paint_tools;
+mod painting;
 mod scatter;
 mod selection;
 mod vertices;

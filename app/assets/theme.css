@@ -209,6 +209,14 @@ kbd {
   border-radius: 0;
 }
 
+/* Janela baixa (mínimo 1024 × 640): as 14 ferramentas encolhem para caber sem
+   rolagem, que cortaria os tooltips. */
+@media (max-height: 760px) {
+  .icon-button--tool {
+    height: 36px;
+  }
+}
+
 .icon-button--tool .icon {
   width: 20px;
   height: 20px;
@@ -793,6 +801,21 @@ kbd {
   font-family: var(--font-mono);
   font-size: 13px;
   color: var(--color-foreground);
+}
+
+/* Barra de pintura (editor/frame/paint_bar.rs): a da borracha tem de caber nos
+   700 px de viewport da janela mínima sem espremer os rótulos. */
+.paint-bar .style-bar__group {
+  gap: 6px;
+  padding: 0 4px;
+}
+
+.paint-bar .style-bar__label {
+  flex: none;
+}
+
+.paint-bar .segmented__option {
+  padding: 0 8px;
 }
 
 .segmented {

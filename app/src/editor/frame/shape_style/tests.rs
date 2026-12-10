@@ -38,7 +38,8 @@ fn water_stroke() -> ShapeStroke {
 
 #[test]
 fn style_makes_the_area_fill_with_each_part_only_when_on() {
-    let well = || square(3, None, None).geometry().clone();
+    let item = square(3, None, None);
+    let well = || item.geometry().shape().expect("a shape").clone();
     let standard = ShapeStyle::default().area_fill(id(3), well());
     assert_eq!(standard.fill(), Some(&solid(MAP_PALETTE[0].0)));
     assert_eq!(standard.stroke(), None);
@@ -173,4 +174,24 @@ fn a_textured_shape_keeps_its_paint_in_the_shown_style() {
     let selected = SelectedShapes::of(&shapes, &[id(1)]).expect("one selected");
     assert_eq!(selected.style.fill, sand_texture());
     assert!(selected.style.fill_on);
+}
+
+#[test]
+fn a_stroke_in_the_selected_ids_is_left_out_of_the_style_bar() {
+    use daidalos_core::document::{BrushPath, BrushWidth, FloorGeometry, Softness};
+    use daidalos_core::geometry::WorldPoint;
+
+    let at = WorldPoint::new(1.0, 1.0).expect("finite");
+    let dab = BrushPath::new(vec![at], BrushWidth::DEFAULT, Softness::DEFAULT).expect("one point");
+    let stroke = AreaFill::new(
+        id(2),
+        FloorGeometry::Brush(dab),
+        Some(solid(MAP_PALETTE[4].0)),
+        None,
+    );
+    let items = [stroke, square(1, None, None)];
+    let selected = SelectedShapes::of(&items, &[id(1), id(2)]).expect("one shape");
+    assert_eq!(selected.ids, vec![id(1)]);
+    assert!(!selected.mixed.fill, "{:?}", selected.mixed);
+    assert_eq!(SelectedShapes::of(&items, &[id(2)]), None);
 }

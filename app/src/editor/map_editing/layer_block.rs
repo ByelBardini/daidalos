@@ -18,7 +18,7 @@ use crate::editor::tool::EditorTool;
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LayerKind {
-    /// Chão: retângulo, elipse e polígono.
+    /// Chão: pincel, célula, borracha, retângulo, elipse e polígono.
     Floor,
     /// Paredes: parede, porta e janela.
     Walls,
@@ -63,7 +63,7 @@ impl LayerKind {
     /// ```
     #[must_use]
     pub const fn needed_by(tool: EditorTool) -> Option<Self> {
-        if tool.is_shape() {
+        if tool.is_shape() || tool.paint_tool().is_some() {
             Some(Self::Floor)
         } else if tool.is_wall_tool() {
             Some(Self::Walls)
@@ -107,4 +107,25 @@ pub enum LayerBlock {
         /// O tipo de camada que a ferramenta pede.
         needs: LayerKind,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn painting_and_shapes_ask_for_a_floor_layer() {
+        for tool in [
+            EditorTool::Brush,
+            EditorTool::PaintCell,
+            EditorTool::Eraser,
+            EditorTool::Rectangle,
+        ] {
+            assert_eq!(
+                LayerKind::needed_by(tool),
+                Some(LayerKind::Floor),
+                "{tool:?}"
+            );
+        }
+    }
 }

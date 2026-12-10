@@ -53,10 +53,12 @@ fn rect(x0: f32, y0: f32, x1: f32, y1: f32) -> WorldRect {
 fn boxes(shapes: &[AreaFill]) -> Vec<WorldRect> {
     shapes
         .iter()
-        .map(|shape| match shape.geometry().view() {
-            ShapeView::Rect(bounds) => bounds,
-            ShapeView::Ellipse { .. } | ShapeView::Polygon(_) => shape.bounds(),
-        })
+        .map(
+            |shape| match shape.geometry().shape().expect("a shape").view() {
+                ShapeView::Rect(bounds) => bounds,
+                ShapeView::Ellipse { .. } | ShapeView::Polygon(_) => shape.bounds(),
+            },
+        )
         .collect()
 }
 

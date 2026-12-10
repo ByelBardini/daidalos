@@ -248,6 +248,15 @@ fn swatch_label(translator: &Translator, keys: SwatchKeys, paint: &Paint, mixed:
     }
 }
 
+/// O que a barra escreve ao lado da amostra: o nome da textura ou o
+/// hexadecimal.
+pub(super) fn paint_name(translator: &Translator, paint: &Paint) -> String {
+    match paint {
+        Paint::Solid(color) => color.to_hex(),
+        Paint::Texture { texture, .. } => texture_name(translator, texture),
+    }
+}
+
 fn texture_name(translator: &Translator, texture: &TextureRef) -> String {
     let in_pack = match texture {
         TextureRef::Builtin { id } => TexturePack::find_id(id),

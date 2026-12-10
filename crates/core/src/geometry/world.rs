@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use super::WorldRect;
+
 /// Menor `i32` como `f32` (exato: é -2³¹).
 const I32_LOWER_F32: f32 = -2_147_483_648.0;
 /// Primeiro `f32` acima do maior `i32` (2³¹); `i32::MAX` não cabe exato em `f32`.
@@ -38,7 +40,10 @@ pub struct WorldPoint {
 /// assert_eq!(cell, CellCoord::new(-1, 2));
 /// # Ok::<(), daidalos_core::geometry::WorldError>(())
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+///
+/// No JSON é o par `[x, y]` de inteiros.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(from = "[i32; 2]", into = "[i32; 2]")]
 pub struct CellCoord {
     x: i32,
     y: i32,
@@ -202,6 +207,31 @@ impl CellCoord {
         Ok(Self { x, y })
     }
 
+    /// O quadrado que a célula ocupa no mundo, de `(x, y)` a `(x+1, y+1)`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::geometry::{CellCoord, WorldPoint};
+    ///
+    /// let square = CellCoord::new(2, -3).bounds();
+    /// assert_eq!(square.min(), WorldPoint::new(2.0, -3.0)?);
+    /// assert_eq!(square.max(), WorldPoint::new(3.0, -2.0)?);
+    /// # Ok::<(), daidalos_core::geometry::WorldError>(())
+    /// ```
+    #[must_use]
+    pub fn bounds(self) -> WorldRect {
+        let (x, y) = (nearest_f32(self.x), nearest_f32(self.y));
+        let (min, max) = (
+            WorldPoint { x, y },
+            WorldPoint {
+                x: x + 1.0,
+                y: y + 1.0,
+            },
+        );
+        WorldRect::from_corners(min, max)
+    }
+
     /// Coluna da célula.
     ///
     /// # Examples
@@ -229,6 +259,29 @@ impl CellCoord {
     pub const fn y(self) -> i32 {
         self.y
     }
+}
+
+impl From<[i32; 2]> for CellCoord {
+    fn from([x, y]: [i32; 2]) -> Self {
+        Self::new(x, y)
+    }
+}
+
+impl From<CellCoord> for [i32; 2] {
+    fn from(cell: CellCoord) -> Self {
+        [cell.x, cell.y]
+    }
+}
+
+/// O `f32` mais próximo do inteiro: exato até 2²⁴ células, finito sempre.
+fn nearest_f32(value: i32) -> f32 {
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_precision_loss,
+        reason = "arredonda para o f32 mais próximo; não trunca nem dá a volta"
+    )]
+    let nearest = value as f32;
+    nearest
 }
 
 /// `floor` de um `f32` finito como `i32`, ou `None` fora do alcance.
@@ -320,6 +373,22 @@ mod tests {
     fn world_point_refuses_non_finite_json() {
         assert!(serde_json::from_str::<WorldPoint>("[1e40, 0]").is_err());
         assert!(serde_json::from_str::<WorldPoint>("[1, 2, 3]").is_err());
+    }
+
+    #[test]
+    fn cell_bounds_go_one_cell_right_and_down() {
+        let square = CellCoord::new(-2, 5).bounds();
+        assert_eq!(square.min(), WorldPoint::new(-2.0, 5.0).unwrap());
+        assert_eq!(square.max(), WorldPoint::new(-1.0, 6.0).unwrap());
+    }
+
+    #[test]
+    fn cell_serializes_as_a_pair_of_integers() {
+        let cell = CellCoord::new(3, -7);
+        let json = serde_json::to_string(&cell).unwrap();
+        assert_eq!(json, "[3,-7]");
+        assert_eq!(serde_json::from_str::<CellCoord>(&json).unwrap(), cell);
+        assert!(serde_json::from_str::<CellCoord>("[1.5,0]").is_err());
     }
 
     #[test]

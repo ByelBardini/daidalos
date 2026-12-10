@@ -3,6 +3,7 @@
 mod oriented_box;
 mod pixels_per_cell;
 mod polygon;
+mod polyline;
 mod scatter;
 mod shape;
 mod snap;
@@ -13,9 +14,11 @@ mod world_rect;
 
 pub use oriented_box::OrientedBox;
 pub use pixels_per_cell::{PixelsPerCell, PixelsPerCellError};
+pub(crate) use polyline::{distance_to_polyline, distance_to_ring};
 pub use scatter::{
     MAX_SCATTER_PER_STROKE, ScatterError, ScatterPlacement, ScatterSettings, scatter_along,
 };
+pub(crate) use shape::AffineMap;
 pub use shape::{ShapeError, ShapeGeometry, ShapeView};
 pub use snap::snap_to_grid;
 pub use wall_hit::{OpeningSlot, SegmentHit, nearest_segment, slot_along};

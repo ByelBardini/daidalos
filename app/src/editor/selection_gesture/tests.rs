@@ -1,5 +1,7 @@
-use daidalos_core::document::{Color, Paint};
-use daidalos_core::geometry::{PixelsPerCell, ShapeView};
+use daidalos_core::document::{
+    BrushPath, BrushWidth, CellSet, Color, FloorGeometry, Paint, Softness,
+};
+use daidalos_core::geometry::{CellCoord, PixelsPerCell};
 use uuid::Uuid;
 
 use super::*;
@@ -35,13 +37,6 @@ fn camera() -> Camera {
     Camera::new(point(-1.0, -1.0), PixelsPerCell::DEFAULT)
 }
 
-fn bounds_of(geometry: &ShapeGeometry) -> WorldRect {
-    match geometry.view() {
-        ShapeView::Rect(bounds) => bounds,
-        ShapeView::Ellipse { .. } | ShapeView::Polygon(_) => geometry.bounds(),
-    }
-}
-
 /// Aperta, arrasta até `to` e solta.
 fn gesture_to(
     shapes: &[AreaFill],
@@ -54,20 +49,23 @@ fn gesture_to(
     gesture.release(LayerId::FIRST, layer(shapes, selected))
 }
 
-fn replaced(release: Option<SelectionRelease>) -> Vec<(ShapeId, WorldRect)> {
-    let changes = match release {
-        Some(SelectionRelease::Command(EditCommand::ReplaceGeometry { layer, changes })) => {
+fn replaced_items(release: Option<SelectionRelease>) -> Vec<AreaFill> {
+    match release {
+        Some(SelectionRelease::Command(EditCommand::ReplaceShapes { layer, shapes })) => {
             assert_eq!(layer, LayerId::FIRST);
-            changes
+            shapes
         }
         other => {
-            assert!(other.is_none(), "expected a ReplaceGeometry, got {other:?}");
+            assert!(other.is_none(), "expected a ReplaceShapes, got {other:?}");
             Vec::new()
         }
-    };
-    changes
+    }
+}
+
+fn replaced(release: Option<SelectionRelease>) -> Vec<(ShapeId, WorldRect)> {
+    replaced_items(release)
         .iter()
-        .map(|(shape, geometry)| (*shape, bounds_of(geometry)))
+        .map(|item| (item.id(), item.bounds()))
         .collect()
 }
 
@@ -320,4 +318,92 @@ fn delete_and_backspace_remove_the_selection_and_escape_clears() {
             ids: vec![id(1), id(2)]
         })
     );
+}
+
+fn dab(x: f32, y: f32, width: f32) -> BrushPath {
+    let width = BrushWidth::new(width).expect("valid width");
+    BrushPath::new(vec![point(x, y)], width, Softness::DEFAULT).expect("one point")
+}
+
+fn painted(n: u128, geometry: impl Into<FloorGeometry>) -> AreaFill {
+    let paint = Paint::Solid(Color::rgb(0x6f, 0x7f, 0x4f));
+    AreaFill::new(id(n), geometry, Some(paint), None)
+}
+
+/// Um traço e um canteiro de células por cima de `(0,0)-(2,2)`.
+fn paint_over() -> [AreaFill; 2] {
+    let cells = CellSet::new(vec![CellCoord::new(0, 0)]).expect("one cell");
+    [
+        painted(8, FloorGeometry::Brush(dab(1.0, 1.0, 2.0))),
+        painted(9, FloorGeometry::Cells(cells)),
+    ]
+}
+
+#[test]
+fn click_and_box_over_a_stroke_and_cells_select_nothing() {
+    let items = paint_over();
+    let (gesture, selection) =
+        SelectionGesture::press(layer(&items, &[]), point(0.5, 0.5), None, false);
+    assert_eq!(selection, None);
+    assert!(gesture.marquee().is_some(), "{gesture:?}");
+    let release = gesture_to(
+        &items,
+        &[],
+        (point(-1.0, -1.0), None),
+        (point(3.0, 3.0), false, false),
+    );
+    assert_eq!(release, Some(SelectionRelease::Select(Vec::new())));
+}
+
+#[test]
+fn shape_under_a_stroke_is_still_picked_by_click_and_box() {
+    let [stroke, cells] = paint_over();
+    let items = [room(1, rect(0.0, 0.0, 2.0, 2.0)), stroke, cells];
+    let (_, selection) = SelectionGesture::press(layer(&items, &[]), point(0.5, 0.5), None, false);
+    assert_eq!(selection, Some(vec![id(1)]));
+    let release = gesture_to(
+        &items,
+        &[],
+        (point(-1.0, -1.0), None),
+        (point(3.0, 3.0), false, false),
+    );
+    assert_eq!(release, Some(SelectionRelease::Select(vec![id(1)])));
+}
+
+#[test]
+fn a_stroke_left_in_the_selection_does_not_widen_the_box() {
+    let items = [
+        room(1, rect(4.0, 4.0, 6.0, 6.0)),
+        painted(8, FloorGeometry::Brush(dab(1.0, 1.0, 2.0))),
+    ];
+    let selected = [id(1), id(8)];
+    assert_eq!(
+        layer(&items, &selected).bounds(),
+        Some(rect(4.0, 4.0, 6.0, 6.0))
+    );
+}
+
+#[test]
+fn click_in_the_hole_of_an_erased_shape_does_not_select_it() {
+    let items = [room(1, rect(0.0, 0.0, 6.0, 6.0)).erased(dab(2.0, 2.0, 2.0))];
+    let (_, in_the_hole) =
+        SelectionGesture::press(layer(&items, &[]), point(2.0, 2.0), None, false);
+    assert_eq!(in_the_hole, None);
+    let (_, on_the_paint) =
+        SelectionGesture::press(layer(&items, &[]), point(5.0, 5.0), None, false);
+    assert_eq!(on_the_paint, Some(vec![id(1)]));
+}
+
+#[test]
+fn moving_an_erased_shape_carries_its_cut_along() {
+    let items = [room(1, rect(2.0, 2.0, 6.0, 6.0)).erased(dab(3.0, 3.0, 1.0))];
+    let release = gesture_to(
+        &items,
+        &[id(1)],
+        (point(5.0, 5.0), None),
+        (point(7.0, 5.0), true, false),
+    );
+    let shapes = replaced_items(release);
+    assert_eq!(shapes[0].bounds(), rect(4.0, 2.0, 8.0, 6.0));
+    assert_eq!(shapes[0].erasures(), [dab(5.0, 3.0, 1.0)]);
 }

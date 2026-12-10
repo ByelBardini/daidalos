@@ -63,7 +63,9 @@ impl MapEditing {
             self.clear_selection();
             return;
         };
-        let shapes: Vec<ShapeId> = layer.shapes().iter().map(AreaFill::id).collect();
+        let forms = layer.shapes().iter();
+        let forms = forms.filter(|item| item.geometry().shape().is_some());
+        let shapes: Vec<ShapeId> = forms.map(AreaFill::id).collect();
         self.selection.retain(|id| shapes.contains(id));
         self.wall_selection.retain_in(layer.walls());
         let objects = layer.objects();
