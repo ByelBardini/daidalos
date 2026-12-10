@@ -2,7 +2,9 @@
 //! barra. O traço em si é o das formas (`shape_drawing`, `polygon_drawing`),
 //! com a ferramenta que [`AreaShape::drawing_tool`] aponta.
 
-use daidalos_core::document::{Ambient, AreaEffect, AreaId, Color, Darkness, LightArea};
+use daidalos_core::document::{
+    Ambient, AreaEffect, AreaId, Color, Darkness, LightArea, LightSource,
+};
 use daidalos_core::geometry::ShapeGeometry;
 
 use crate::editor::tool::EditorTool;
@@ -51,11 +53,13 @@ pub enum AreaEffectKind {
     Ambient,
     /// Nada ilumina ali.
     MagicDarkness,
+    /// A área é uma fonte de luz.
+    Light,
 }
 
 impl AreaEffectKind {
     /// Todos, na ordem da barra.
-    pub const ALL: [Self; 2] = [Self::Ambient, Self::MagicDarkness];
+    pub const ALL: [Self; 3] = [Self::Ambient, Self::MagicDarkness, Self::Light];
 }
 
 /// O efeito escolhido na barra. A cor e a escuridão ficam guardadas enquanto a
@@ -73,10 +77,12 @@ impl AreaEffectKind {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AreaTint {
-    /// Ambiente ou escuridão mágica.
+    /// Ambiente, escuridão mágica ou luz.
     pub kind: AreaEffectKind,
     /// A cor e a escuridão do efeito "Ambiente".
     pub ambient: Ambient,
+    /// A luz do efeito "Luz": a mesma de um ponto.
+    pub glow: LightSource,
 }
 
 impl Default for AreaTint {
@@ -90,6 +96,7 @@ impl Default for AreaTint {
                 color: Color::rgb(0xff, 0xff, 0xff),
                 darkness,
             },
+            glow: LightSource::DEFAULT,
         }
     }
 }
@@ -102,6 +109,12 @@ impl From<AreaEffect> for AreaTint {
             AreaEffect::Ambient(ambient) => Self {
                 kind: AreaEffectKind::Ambient,
                 ambient,
+                ..Self::default()
+            },
+            AreaEffect::Light(glow) => Self {
+                kind: AreaEffectKind::Light,
+                glow,
+                ..Self::default()
             },
             AreaEffect::MagicDarkness => Self {
                 kind: AreaEffectKind::MagicDarkness,
@@ -118,6 +131,7 @@ impl AreaTint {
         match self.kind {
             AreaEffectKind::Ambient => AreaEffect::Ambient(self.ambient),
             AreaEffectKind::MagicDarkness => AreaEffect::MagicDarkness,
+            AreaEffectKind::Light => AreaEffect::Light(self.glow),
         }
     }
 }
@@ -205,6 +219,17 @@ mod tests {
         assert_eq!(brush.area(id(), room()).effect, AreaEffect::MagicDarkness);
         brush.tint.kind = AreaEffectKind::Ambient;
         assert_eq!(brush.tint.effect(), AreaEffect::Ambient(brush.tint.ambient));
+    }
+
+    #[test]
+    fn a_light_area_goes_to_the_document_and_back() {
+        let mut tint = AreaTint {
+            kind: AreaEffectKind::Light,
+            ..AreaTint::default()
+        };
+        tint.glow.color = Color::rgb(1, 2, 3);
+        assert_eq!(tint.effect(), AreaEffect::Light(tint.glow));
+        assert_eq!(AreaTint::from(tint.effect()), tint);
     }
 
     #[test]

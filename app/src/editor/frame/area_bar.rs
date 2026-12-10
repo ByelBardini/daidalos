@@ -9,6 +9,7 @@ use dioxus::prelude::*;
 use super::bar_number::BarNumber;
 use super::bar_slider::{BarSlider, Track};
 use super::color_popover::ColorPopover;
+use super::light_bar::LightControls;
 use crate::editor::area_drawing::{AreaEffectKind, AreaShape, AreaTint};
 use crate::editor::light_selection::{AreaEdit, AreaMix};
 use crate::i18n::number::format_number;
@@ -60,15 +61,16 @@ pub fn AreaBar(
                     event.stop_propagation();
                 }
             },
-            span { class: "style-bar__title", "{title}" }
-            span { class: "style-bar__divider" }
-            {shapes}
-            EffectChoice { tint, mixed: mixed.kind, on_change }
-            if tint.kind == AreaEffectKind::Ambient && !mixed.kind {
-                DarknessKnob { tint, mixed: mixed.darkness, on_change }
-                AreaColor { tint, mixed: mixed.color, on_change }
+            div { class: "area-bar__row",
+                span { class: "style-bar__title", "{title}" }
+                span { class: "style-bar__divider" }
+                {shapes}
+                EffectChoice { tint, mixed: mixed.kind, on_change }
+                {children}
             }
-            {children}
+            if !mixed.kind && tint.kind != AreaEffectKind::MagicDarkness {
+                div { class: "area-bar__row", EffectControls { tint, mixed, on_change } }
+            }
         }
     }
 }
@@ -78,6 +80,7 @@ const fn effect_key(kind: AreaEffectKind) -> &'static str {
     match kind {
         AreaEffectKind::Ambient => "area-bar-ambient",
         AreaEffectKind::MagicDarkness => "area-bar-magic-darkness",
+        AreaEffectKind::Light => "area-bar-light",
     }
 }
 
@@ -145,6 +148,25 @@ fn EffectChoice(tint: AreaTint, mixed: bool, on_change: EventHandler<AreaEdit>) 
     }
 }
 
+/// A segunda linha: escuridão e cor do "Ambiente", ou os controles da luz (os
+/// mesmos de um ponto de luz).
+#[component]
+fn EffectControls(tint: AreaTint, mixed: AreaMix, on_change: EventHandler<AreaEdit>) -> Element {
+    if tint.kind == AreaEffectKind::Light {
+        return rsx! {
+            LightControls {
+                source: tint.glow,
+                mixed: mixed.light,
+                on_change: move |edit| on_change.call(AreaEdit::Light(edit)),
+            }
+        };
+    }
+    rsx! {
+        DarknessKnob { tint, mixed: mixed.darkness, on_change }
+        AreaColor { tint, mixed: mixed.color, on_change }
+    }
+}
+
 /// A escuridão em %: o número acompanha o arraste, o valor sai ao soltar ou ao
 /// confirmar o campo.
 #[component]
@@ -193,7 +215,7 @@ fn DarknessKnob(tint: AreaTint, mixed: bool, on_change: EventHandler<AreaEdit>) 
     }
 }
 
-/// A amostra da cor do ambiente da área, que abre o seletor.
+/// A amostra da cor do efeito, que abre o seletor.
 #[component]
 fn AreaColor(tint: AreaTint, mixed: bool, on_change: EventHandler<AreaEdit>) -> Element {
     let translator = use_translator();
@@ -314,6 +336,25 @@ mod tests {
         let sent = log.0.borrow().clone();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0], AreaEdit::Kind(AreaEffectKind::MagicDarkness));
+    }
+
+    #[test]
+    fn a_light_area_has_the_controls_of_a_light_and_no_darkness() {
+        let tint = AreaTint {
+            kind: AreaEffectKind::Light,
+            ..AreaTint::default()
+        };
+        let (dom, _, _) = bar(tint);
+        let html = dioxus_ssr::render(&dom);
+        for present in [
+            r#"aria-label="Raio: valor" value="4""#,
+            r#"aria-label="Intensidade: valor" value="90""#,
+            r#"aria-label="Suavidade: valor" value="50""#,
+            "Cor da luz: #ffd9a0",
+        ] {
+            assert!(html.contains(present), "{present}: {html}");
+        }
+        assert!(!html.contains("Escuridão: valor"), "{html}");
     }
 
     #[component]

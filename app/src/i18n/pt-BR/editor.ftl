@@ -147,6 +147,7 @@ area-bar-shape = Forma da área
 area-bar-effect = Efeito da área
 area-bar-ambient = Ambiente
 area-bar-magic-darkness = Escuridão mágica
+area-bar-light = Luz
 area-bar-darkness = Escuridão
 area-bar-color = Cor da área
 area-bar-color-of = Cor da área: { $hex }

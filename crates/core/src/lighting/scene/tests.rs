@@ -204,3 +204,35 @@ fn objects_layer_opacity_does_not_change_the_light() {
         LightSource::DEFAULT.intensity.get()
     );
 }
+
+#[test]
+fn a_light_area_is_a_source_with_its_reach_scaled_by_the_layer() {
+    let light = AreaEffect::Light(LightSource::DEFAULT);
+    let mut layer = lighting_layer(1, Vec::new(), vec![area(1, 2.0, light)]);
+    layer.set_opacity(half());
+    let scene = scene(&with_layers(vec![layer]));
+    assert!(scene.areas.is_empty() && scene.darkness.is_empty() && scene.lights.is_empty());
+    let glow = &scene.glows[0];
+    assert_eq!(glow.geometry, rect(2.0));
+    assert_eq!(glow.radius, LightSource::DEFAULT.radius);
+    assert!((glow.strength.get() - 0.45).abs() < 1e-6);
+    let farthest = glow.reach.iter().flatten().map(|point| point.x());
+    assert!(farthest.fold(0.0, f32::max) > 5.0, "{:?}", glow.reach);
+}
+
+#[test]
+fn a_wall_keeps_the_light_of_an_area_on_its_side() {
+    let light = AreaEffect::Light(LightSource::DEFAULT);
+    let mut map = lit(
+        map_with(
+            vec![wall(1, &[(2.0, -20.0), (2.0, 20.0)], Vec::new())],
+            Vec::new(),
+        ),
+        Ambient::default(),
+    );
+    let layer = lighting_layer(9, Vec::new(), vec![area(1, 2.0, light)]);
+    map.layers_mut().push(layer);
+    let glow = &scene(&map).glows[0];
+    let farthest = glow.reach.iter().flatten().map(|point| point.x());
+    assert!(farthest.fold(0.0, f32::max) <= 2.001, "{:?}", glow.reach);
+}

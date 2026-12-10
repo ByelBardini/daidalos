@@ -303,3 +303,28 @@ fn changed_document_computes_a_new_scene() {
     let second = cache.scene_of(&Rc::new(changed)).expect("lit");
     assert_eq!((first.lights.len(), second.lights.len()), (0, 1));
 }
+
+#[test]
+fn a_light_area_shines_past_its_edge_and_stays_inside_its_reach() {
+    let effect = AreaEffect::Light(LightSource::DEFAULT);
+    let html = render(with_areas(lit(new_map()), vec![area(1, 1.0, 3.0, effect)]));
+    assert!(html.contains("class=\"lighting-glow\""), "{html}");
+    // Raio 4 e suavidade 0,5 a 70 px: contorno até 3 células, desvio de 0,5.
+    assert!(html.contains("stroke-width=\"420\""), "{html}");
+    assert!(html.contains("stdDeviation=\"35\""), "{html}");
+    assert!(
+        html.contains("clip-path=\"url(#lighting-reach-0)\""),
+        "{html}"
+    );
+    assert!(html.contains("opacity=\"0.9\""), "{html}");
+}
+
+#[test]
+fn a_light_area_with_a_hard_edge_has_no_filter() {
+    let mut glow = LightSource::DEFAULT;
+    glow.softness = daidalos_core::document::LightSoftness::new(0.0).expect("in range");
+    let effect = AreaEffect::Light(glow);
+    let html = render(with_areas(lit(new_map()), vec![area(1, 1.0, 3.0, effect)]));
+    assert!(html.contains("class=\"lighting-glow\""), "{html}");
+    assert!(!html.contains("stdDeviation"), "{html}");
+}

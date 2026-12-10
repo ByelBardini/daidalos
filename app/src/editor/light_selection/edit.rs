@@ -73,6 +73,8 @@ pub enum AreaEdit {
     Darkness(Darkness),
     /// A cor do "Ambiente".
     Color(Color),
+    /// Um valor da luz do efeito "Luz".
+    Light(LightEdit),
 }
 
 impl AreaEdit {
@@ -83,6 +85,7 @@ impl AreaEdit {
             Self::Kind(kind) => tint.kind = kind,
             Self::Darkness(darkness) => tint.ambient.darkness = darkness,
             Self::Color(color) => tint.ambient.color = color,
+            Self::Light(edit) => tint.glow = edit.apply(tint.glow),
         }
         tint
     }
@@ -148,27 +151,33 @@ impl LightMix {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AreaMix {
-    /// Há "Ambiente" e escuridão mágica juntos.
+    /// Há efeitos diferentes juntos.
     pub kind: bool,
     /// Escuridões diferentes.
     pub darkness: bool,
     /// Cores diferentes.
     pub color: bool,
+    /// O que difere na luz das áreas com o efeito "Luz".
+    pub light: LightMix,
 }
 
 impl AreaMix {
     /// Compara todas com a primeira.
     #[must_use]
     pub fn of(areas: &[LightArea]) -> Self {
+        let sources = areas.iter().map(|area| AreaTint::from(area.effect).glow);
+        let light = LightMix::of_sources(sources);
         let mut tints = areas.iter().map(|area| AreaTint::from(area.effect));
         let Some(first) = tints.next() else {
             return Self::default();
         };
-        tints.fold(Self::default(), |mix, tint| Self {
+        let mix = tints.fold(Self::default(), |mix, tint| Self {
             kind: mix.kind || tint.kind != first.kind,
             darkness: mix.darkness || tint.ambient.darkness != first.ambient.darkness,
             color: mix.color || tint.ambient.color != first.ambient.color,
-        })
+            light: LightMix::default(),
+        });
+        Self { light, ..mix }
     }
 }
 

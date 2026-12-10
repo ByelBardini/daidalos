@@ -1,5 +1,5 @@
 //! A luz no viewport: um `g.lighting` que multiplica o mapa, composto como
-//! manda a [`LightScene`] do core (base, áreas, luzes em *screen*, escuridão
+//! manda a [`LightScene`] do core (base, áreas, luzes e áreas acesas em *screen*, escuridão
 //! mágica). A cena sai do documento e é guardada entre os redesenhos; só a
 //! conta mundo → tela (da [`Camera`]) refaz no pan e no zoom.
 
@@ -10,6 +10,10 @@ use daidalos_core::document::MapDocument;
 use daidalos_core::geometry::{ShapeGeometry, WorldRect};
 use daidalos_core::lighting::{LightScene, SceneLight, light_scene};
 use dioxus::prelude::*;
+
+mod glow;
+
+use glow::{GlowShape, GlowSvg, seen_glows};
 
 use super::shape_layer::{ScreenShape, polygon_points, screen_shape, visible_world};
 use crate::editor::camera::{Camera, CameraError, ViewportSize};
@@ -54,6 +58,7 @@ struct LightingSvg {
     base: String,
     areas: Vec<FilledOutline>,
     lights: Vec<LightSvg>,
+    glows: Vec<GlowSvg>,
     darkness: Vec<FilledOutline>,
 }
 
@@ -99,6 +104,7 @@ fn lighting_svg(
         base: scene.base.to_hex(),
         areas: areas.collect::<Result<_, _>>()?,
         lights: seen_lights(camera, view, &scene.lights)?,
+        glows: seen_glows(camera, view, &scene.glows)?,
         darkness: darkness.collect::<Result<_, _>>()?,
     })
 }
@@ -199,6 +205,9 @@ fn LightingGroup(drawn: LightingSvg) -> Element {
                 FilledShape { key: "{index}", class: "lighting-area", shape: area }
             }
             LightSpots { lights: drawn.lights }
+            for (index, glow) in drawn.glows.into_iter().enumerate() {
+                GlowShape { key: "{index}", glow }
+            }
             for (index, dark) in drawn.darkness.into_iter().enumerate() {
                 FilledShape { key: "{index}", class: "lighting-darkness", shape: dark }
             }

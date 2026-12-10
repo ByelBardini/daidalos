@@ -118,6 +118,9 @@ pub enum AreaEffect {
     Ambient(Ambient),
     /// Nada ilumina ali.
     MagicDarkness,
+    /// A área inteira é uma fonte: a luz sai do contorno até o raio, e as
+    /// paredes fazem sombra.
+    Light(LightSource),
 }
 
 /// Forma gravada: variante sem campos nomeados ignoraria o
@@ -125,11 +128,26 @@ pub enum AreaEffect {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum AreaEffectRepr {
-    Ambient { color: Color, darkness: Darkness },
+    Ambient {
+        color: Color,
+        darkness: Darkness,
+    },
     MagicDarkness {},
+    Light {
+        color: Color,
+        intensity: LightIntensity,
+        // Áreas gravadas antes de a luz delas ter alcance.
+        #[serde(default = "default_reach")]
+        radius: LightRadius,
+        softness: LightSoftness,
+    },
 }
 
-/// Uma área clara ou escura de uma camada de Iluminação.
+const fn default_reach() -> LightRadius {
+    LightRadius::DEFAULT
+}
+
+/// Uma área clara, escura ou acesa de uma camada de Iluminação.
 ///
 /// # Examples
 ///
@@ -183,6 +201,17 @@ impl From<AreaEffect> for AreaEffectRepr {
         match effect {
             AreaEffect::Ambient(Ambient { color, darkness }) => Self::Ambient { color, darkness },
             AreaEffect::MagicDarkness => Self::MagicDarkness {},
+            AreaEffect::Light(LightSource {
+                color,
+                intensity,
+                radius,
+                softness,
+            }) => Self::Light {
+                color,
+                intensity,
+                radius,
+                softness,
+            },
         }
     }
 }
@@ -194,6 +223,17 @@ impl From<AreaEffectRepr> for AreaEffect {
                 Self::Ambient(Ambient { color, darkness })
             }
             AreaEffectRepr::MagicDarkness {} => Self::MagicDarkness,
+            AreaEffectRepr::Light {
+                color,
+                intensity,
+                radius,
+                softness,
+            } => Self::Light(LightSource {
+                color,
+                intensity,
+                radius,
+                softness,
+            }),
         }
     }
 }

@@ -1,3 +1,4 @@
+use super::emitters::emitter_points;
 use super::{LightBlockers, visibility_polygon};
 use crate::document::{
     Ambient, AreaEffect, Color, Layer, LightRadius, LightSoftness, LightSource, MapDocument,
@@ -29,6 +30,8 @@ pub struct LightScene {
     pub lights: Vec<SceneLight>,
     /// Áreas de escuridão mágica.
     pub darkness: Vec<SceneDarkness>,
+    /// Áreas que emitem luz: somam como as luzes, sem sombra.
+    pub glows: Vec<SceneGlow>,
 }
 
 /// Uma área que troca o ambiente.
@@ -82,6 +85,45 @@ pub struct SceneDarkness {
     pub geometry: ShapeGeometry,
     /// Quanto escurece (a opacidade da camada).
     pub strength: Opacity,
+}
+
+/// Uma área que é fonte de luz. A força é cheia até `radius × (1 − softness)`
+/// do contorno e cai até zero em `radius`; só aparece dentro de `reach`.
+///
+/// # Examples
+///
+/// ```
+/// use daidalos_core::document::{LightSource, Opacity};
+/// use daidalos_core::geometry::{ShapeGeometry, WorldPoint, WorldRect};
+/// use daidalos_core::lighting::SceneGlow;
+///
+/// let corners = (WorldPoint::new(0.0, 0.0)?, WorldPoint::new(2.0, 2.0)?);
+/// let glow = SceneGlow {
+///     geometry: ShapeGeometry::rect(WorldRect::from_corners(corners.0, corners.1))?,
+///     color: LightSource::DEFAULT.color,
+///     radius: LightSource::DEFAULT.radius,
+///     softness: LightSource::DEFAULT.softness,
+///     strength: Opacity::new(0.9)?,
+///     reach: Vec::new(),
+/// };
+/// assert_eq!(glow.radius.get(), 4.0);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct SceneGlow {
+    /// O contorno que emite.
+    pub geometry: ShapeGeometry,
+    /// Cor.
+    pub color: Color,
+    /// Alcance a partir do contorno, em células.
+    pub radius: LightRadius,
+    /// Fração do alcance em que a força cai.
+    pub softness: LightSoftness,
+    /// A intensidade vezes a opacidade da camada de Iluminação.
+    pub strength: Opacity,
+    /// O que a luz alcança: a união dos polígonos de visibilidade dos pontos
+    /// emissores da área (é o que faz a sombra).
+    pub reach: Vec<Vec<WorldPoint>>,
 }
 
 /// Uma luz já recortada pelas sombras. A força é cheia até
@@ -145,6 +187,7 @@ pub fn light_scene(document: &MapDocument) -> Option<LightScene> {
         areas: Vec::new(),
         lights: Vec::new(),
         darkness: Vec::new(),
+        glows: Vec::new(),
     };
     let blockers = LightBlockers::from_document(document);
     for layer in document.layers().iter().filter(|layer| layer.visible()) {
@@ -165,10 +208,18 @@ impl LightScene {
             self.lights.push(lit);
         }
         for area in layer.areas() {
-            self.add_area(area.geometry.clone(), area.effect, strength);
+            let geometry = area.geometry.clone();
+            match area.effect {
+                AreaEffect::Light(source) => {
+                    let glow = scene_glow(geometry, source, strength, blockers);
+                    self.glows.push(glow);
+                }
+                effect => self.add_area(geometry, effect, strength),
+            }
         }
     }
 
+    /// Ambiente e escuridão mágica; a luz vira `SceneGlow` em quem chama.
     fn add_area(&mut self, geometry: ShapeGeometry, effect: AreaEffect, strength: Opacity) {
         match effect {
             AreaEffect::Ambient(ambient) => self.areas.push(SceneArea {
@@ -179,6 +230,7 @@ impl LightScene {
             AreaEffect::MagicDarkness => {
                 self.darkness.push(SceneDarkness { geometry, strength });
             }
+            AreaEffect::Light(_) => {}
         }
     }
 
@@ -206,6 +258,26 @@ fn scene_light(
         softness: source.softness,
         strength: scaled(source.intensity.get(), layer),
         polygon: visibility_polygon(position, source.radius, blockers),
+    }
+}
+
+fn scene_glow(
+    geometry: ShapeGeometry,
+    source: LightSource,
+    layer: Opacity,
+    blockers: &LightBlockers,
+) -> SceneGlow {
+    let reach = emitter_points(&geometry)
+        .into_iter()
+        .map(|point| visibility_polygon(point, source.radius, blockers))
+        .collect();
+    SceneGlow {
+        geometry,
+        color: source.color,
+        radius: source.radius,
+        softness: source.softness,
+        strength: scaled(source.intensity.get(), layer),
+        reach,
     }
 }
 

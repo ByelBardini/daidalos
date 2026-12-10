@@ -1026,6 +1026,30 @@ kbd {
   left: auto;
 }
 
+/* Barra da área em duas linhas: o que ela é em cima, os valores embaixo */
+.area-bar {
+  flex-direction: column;
+  align-items: stretch;
+  height: auto;
+  gap: 0;
+}
+
+.area-bar__row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 30px;
+}
+
+.area-bar__row + .area-bar__row {
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 6px;
+  height: 37px;
+  border-top: 1px solid var(--color-divider);
+}
+
 .color-popover:focus-visible {
   outline: none;
 }

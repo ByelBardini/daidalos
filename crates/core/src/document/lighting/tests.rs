@@ -116,7 +116,11 @@ fn point_light_round_trips_through_json() {
 
 #[test]
 fn light_area_round_trips_with_both_effects() {
-    for effect in [dusk(), AreaEffect::MagicDarkness] {
+    for effect in [
+        dusk(),
+        AreaEffect::MagicDarkness,
+        AreaEffect::Light(LightSource::DEFAULT),
+    ] {
         let json = serde_json::to_string(&area(effect)).unwrap();
         let back: LightArea = serde_json::from_str(&json).unwrap();
         assert_eq!(back, area(effect), "{json}");
@@ -150,6 +154,8 @@ fn every_lighting_struct_refuses_an_unknown_field() {
     assert_refuses_extra(&area(AreaEffect::MagicDarkness));
     assert_refuses_extra(&dusk());
     assert_refuses_extra(&AreaEffect::MagicDarkness);
+    assert_refuses_extra(&AreaEffect::Light(LightSource::DEFAULT));
+    assert_refuses_extra(&LightSource::DEFAULT);
 }
 
 #[test]
@@ -157,4 +163,11 @@ fn out_of_range_radius_in_json_is_refused_citing_the_value() {
     let json = SOURCE_JSON.replace("4.0", "41.0");
     let refused = serde_json::from_str::<LightSource>(&json).unwrap_err();
     assert!(refused.to_string().contains("41"), "{refused}");
+}
+
+#[test]
+fn a_light_area_saved_without_reach_gets_the_default_radius() {
+    let saved = r##"{"kind":"light","color":"#ffd9a0","intensity":0.9,"softness":0.5}"##;
+    let effect: AreaEffect = serde_json::from_str(saved).unwrap();
+    assert_eq!(effect, AreaEffect::Light(LightSource::DEFAULT));
 }
