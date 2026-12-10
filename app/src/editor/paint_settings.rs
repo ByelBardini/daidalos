@@ -2,9 +2,12 @@
 //! passos das teclas `[` e `]`. Só em memória: não vão para o documento.
 
 use daidalos_core::document::{BrushWidth, Paint, Softness};
+use dioxus::html::geometry::WheelDelta;
+use dioxus::prelude::Modifiers;
 use thiserror::Error;
 
 use crate::editor::frame::ShapeStyle;
+use crate::editor::object_placing::wheel_direction;
 
 /// Até esta largura o passo das teclas é o fino.
 const FINE_UP_TO: f32 = 2.0;
@@ -143,6 +146,23 @@ impl SizeStep {
             '[' => Some(Self::Down),
             ']' => Some(Self::Up),
             _ => None,
+        }
+    }
+
+    /// Shift+roda para cima aumenta, para baixo diminui; sem Shift, ou com
+    /// Ctrl, a roda é do zoom.
+    #[must_use]
+    pub fn from_wheel(delta: WheelDelta, modifiers: Modifiers) -> Option<Self> {
+        if !modifiers.contains(Modifiers::SHIFT) || modifiers.contains(Modifiers::CONTROL) {
+            return None;
+        }
+        let direction = wheel_direction(delta);
+        if direction < 0.0 {
+            Some(Self::Up)
+        } else if direction > 0.0 {
+            Some(Self::Down)
+        } else {
+            None
         }
     }
 }
@@ -299,6 +319,28 @@ mod tests {
             ..with_width(3.0)
         };
         assert_eq!(item.stepped(PaintTool::Eraser, SizeStep::Up), item);
+    }
+
+    #[test]
+    fn shift_wheel_up_grows_and_down_shrinks_on_either_axis() {
+        let step = |x, y| SizeStep::from_wheel(WheelDelta::pixels(x, y, 0.0), Modifiers::SHIFT);
+        assert_eq!(step(-100.0, 0.0), Some(SizeStep::Up));
+        assert_eq!(step(0.0, -100.0), Some(SizeStep::Up));
+        assert_eq!(step(100.0, 0.0), Some(SizeStep::Down));
+        assert_eq!(step(0.0, 0.0), None);
+    }
+
+    #[test]
+    fn a_wheel_without_shift_or_with_ctrl_is_no_step() {
+        let ctrl_shift = Modifiers::CONTROL | Modifiers::SHIFT;
+        for modifiers in [Modifiers::empty(), Modifiers::ALT, ctrl_shift] {
+            let delta = WheelDelta::pixels(0.0, -100.0, 0.0);
+            assert_eq!(
+                SizeStep::from_wheel(delta, modifiers),
+                None,
+                "{modifiers:?}"
+            );
+        }
     }
 
     #[test]

@@ -13,6 +13,7 @@ use uuid::Uuid;
 use super::DrawPointer;
 use crate::editor::frame::{ObjectChoice, ScatterBar};
 use crate::editor::map_editing::MapEditing;
+use crate::editor::paint_settings::SizeStep;
 use crate::editor::scatter_painting::ScatterPainting;
 use crate::editor::viewport::{DraftShape, DraftView};
 use crate::services::IdSource;
@@ -133,6 +134,12 @@ impl ScatterToolState {
             .iter()
             .map(|choice| choice.asset.clone())
             .collect()
+    }
+
+    /// Um passo de Shift+roda no raio do pincel.
+    pub(super) fn step(mut self, step: SizeStep) {
+        let brush = self.painting.peek().brush();
+        self.painting.write().set_brush(brush.stepped_radius(step));
     }
 
     /// A barra "Dispersão".

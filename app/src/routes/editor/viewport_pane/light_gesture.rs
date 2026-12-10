@@ -14,6 +14,7 @@ use crate::editor::frame::LightBar;
 use crate::editor::light_placing::LightPlacing;
 use crate::editor::light_selection::LightEdit;
 use crate::editor::map_editing::MapEditing;
+use crate::editor::paint_settings::SizeStep;
 use crate::editor::viewport::{DraftShape, DraftView};
 use crate::i18n::Translator;
 use crate::services::IdSource;
@@ -79,6 +80,11 @@ impl LightToolState {
         if let Some(cursor) = SnappedCursor::of(mouse) {
             self.place.call(cursor);
         }
+    }
+
+    /// Um passo de Shift+roda no raio da próxima luz.
+    pub(super) fn step(mut self, step: SizeStep) {
+        self.placing.write().step_radius(step);
     }
 
     /// A barra "Próxima luz".

@@ -220,7 +220,7 @@ pub(crate) fn off_walls(
 
 /// `1` para baixo (ou direita), `-1` para cima, `0` parado. Com Shift o
 /// webview entrega a roda no eixo horizontal, então vale o eixo que mexeu.
-fn wheel_direction(delta: WheelDelta) -> f32 {
+pub(crate) fn wheel_direction(delta: WheelDelta) -> f32 {
     let (x, y) = match delta {
         WheelDelta::Pixels(vector) => (vector.x, vector.y),
         WheelDelta::Lines(vector) => (vector.x, vector.y),

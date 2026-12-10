@@ -13,7 +13,7 @@ use dioxus::prelude::*;
 use super::view_state::{MapLook, ViewState, pointer_at};
 use crate::editor::camera::{Camera, ScreenPoint};
 use crate::editor::map_editing::MapEditing;
-use crate::editor::paint_settings::PaintTool;
+use crate::editor::paint_settings::{PaintTool, SizeStep};
 use crate::editor::shape_drawing::{drawing_point, effective_snap};
 use crate::editor::stress_scene::StressScene;
 use crate::editor::tool::EditorTool;
@@ -105,6 +105,34 @@ impl SnappedCursor {
     }
 }
 
+/// As ferramentas com tamanho que podem agir agora.
+#[derive(Clone, Copy)]
+struct SizedTools {
+    paints: Option<PaintTool>,
+    painting: PaintGestureState,
+    scatter: Option<ScatterToolState>,
+    lamp: Option<LightToolState>,
+    area: Option<AreaToolState>,
+}
+
+impl SizedTools {
+    /// Aplica o passo à ferramenta ativa; `false` quando ela não tem tamanho.
+    fn step(self, step: SizeStep) -> bool {
+        if let Some(tool) = self.paints {
+            self.painting.step(tool, step);
+        } else if let Some(scatter) = self.scatter {
+            scatter.step(step);
+        } else if let Some(lamp) = self.lamp {
+            lamp.step(step);
+        } else if let Some(area) = self.area {
+            area.step(step);
+        } else {
+            return false;
+        }
+        true
+    }
+}
+
 /// Trocar de ferramenta ou de camada ativa (ou a camada passar a recusar
 /// desenho) desiste do traço, da pintura e do gesto da seleção em curso; sair da
 /// Selecionar ou a camada recusar limpa a seleção.
@@ -155,7 +183,8 @@ pub(super) fn use_cancel_gestures_on_change(
 /// de `document` (sem ele, só fundo e grid), a seleção e a prévia do traço.
 /// Com `places` (a ferramenta Objeto numa camada que a aceita), o esquerdo
 /// coloca o objeto de `objects`; na ferramenta Objeto, a roda com Shift ou Alt
-/// muda o próximo objeto em vez do zoom. Com `scatters` (a Dispersão), o
+/// muda o próximo objeto em vez do zoom. No Pincel, Célula, Borracha,
+/// Dispersão, Luz e Área de luz (`sized_area`), Shift+roda muda o tamanho. Com `scatters` (a Dispersão), o
 /// arraste esquerdo espalha os marcados de `scatter` e sair do viewport desiste.
 /// Com `lights` (a ferramenta Luz), o clique esquerdo põe a luz de `lamp`.
 /// Com `paints` (Pincel, Célula ou Borracha numa camada de Chão), o arraste
@@ -187,6 +216,7 @@ pub(super) fn ViewportPane(
     lights: bool,
     painting: PaintGestureState,
     paints: Option<PaintTool>,
+    sized_area: Option<AreaToolState>,
 ) -> Element {
     let translator = use_translator();
     let mut pan = view.pan;
@@ -201,6 +231,13 @@ pub(super) fn ViewportPane(
         None => view.viewport_class(hand_tool).to_owned(),
     };
     let (document, selection) = selecting.shown(editing, document);
+    let sized = SizedTools {
+        paints,
+        painting,
+        scatter: scatters.then_some(scatter),
+        lamp: lights.then_some(lamp),
+        area: sized_area,
+    };
     let dock = if notice.is_some() {
         "style-bar-dock style-bar-dock--below-notice"
     } else {
@@ -332,8 +369,11 @@ pub(super) fn ViewportPane(
                 painting.leave(paints);
             },
             onwheel: move |event| {
-                let tool_wheel = tool == EditorTool::ObjectTool
-                    && objects.wheel(event.delta(), event.modifiers());
+                let (delta, modifiers) = (event.delta(), event.modifiers());
+                let turns_object = tool == EditorTool::ObjectTool
+                    && objects.wheel(delta, modifiers);
+                let tool_wheel = turns_object
+                    || SizeStep::from_wheel(delta, modifiers).is_some_and(|step| sized.step(step));
                 if tool_wheel {
                     // Shift+roda rolaria a página na horizontal.
                     event.prevent_default();

@@ -20,19 +20,19 @@ fn each_shortcut_picks_its_tool_and_shows_its_bar_and_hint() {
             "b",
             "Pincel",
             "Pincel (B)",
-            "Arraste para pintar · [ e ] mudam a largura · Esc desiste do traço",
+            "Arraste para pintar · [ ] ou Shift+roda mudam a largura · Esc desiste do traço",
         ),
         (
             "c",
             "Célula",
             "Célula (C)",
-            "Arraste para pintar células · [ e ] mudam o tamanho",
+            "Arraste para pintar células · [ ] ou Shift+roda mudam o tamanho",
         ),
         (
             "e",
             "Borracha",
             "Borracha (E)",
-            "Arraste para apagar · [ e ] mudam a largura · Esc desiste",
+            "Arraste para apagar · [ ] ou Shift+roda mudam a largura · Esc desiste",
         ),
     ];
     for (key, title, label, hint) in cases {

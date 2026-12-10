@@ -7,6 +7,7 @@ use daidalos_core::geometry::{ScatterPlacement, ScatterSettings, WorldPoint, sca
 
 use crate::editor::frame::ObjectChoice;
 use crate::editor::object_placing::{born_lighting, off_walls};
+use crate::editor::paint_settings::SizeStep;
 
 /// Os valores da barra "Dispersão", sempre dentro das faixas dela.
 ///
@@ -80,6 +81,16 @@ impl ScatterBrush {
     pub fn with_radius(self, radius: f32) -> Self {
         let radius = radius.clamp(Self::MIN_RADIUS, Self::MAX_RADIUS);
         Self { radius, ..self }
+    }
+
+    /// Com o raio um passo de Shift+roda maior ou menor.
+    #[must_use]
+    pub(crate) fn stepped_radius(self, step: SizeStep) -> Self {
+        let change = match step {
+            SizeStep::Down => -0.5,
+            SizeStep::Up => 0.5,
+        };
+        self.with_radius(self.radius + change)
     }
 
     /// Com outra densidade, presa na faixa.

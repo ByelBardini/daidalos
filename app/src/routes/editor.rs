@@ -467,6 +467,7 @@ fn EditorFrame(
                 lights,
                 painting,
                 paints,
+                sized_area: draws_areas.then_some(area),
             }
             SidePanels {
                 layers,

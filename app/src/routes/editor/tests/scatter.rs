@@ -119,7 +119,7 @@ fn the_panel_marks_and_unmarks_several() {
     );
     assert!(!html.contains(EMPTY_HINT), "{html}");
     assert!(
-        html.contains("Arraste para espalhar · clique nos objetos do painel para somar ou tirar"),
+        html.contains("Arraste para espalhar · clique nos objetos do painel para somar ou tirar · Shift+roda muda o raio"),
         "{html}"
     );
     scene.pick("Barril");

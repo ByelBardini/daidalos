@@ -1,21 +1,15 @@
 //! A ferramenta Objeto na moldura: o escolhido no painel entra por
 //! `AddObjects` na camada de Objetos, com snap, giro, escala e espelho.
 
-use std::rc::Rc;
-
 use daidalos_core::document::{LayerId, ObjectRef, PlacedObject};
 use dioxus::core::ElementId;
-use dioxus::html::geometry::{ClientPoint, Coordinates, ElementPoint, PagePoint, ScreenPoint};
-use dioxus::html::input_data::{MouseButton, MouseButtonSet};
-use dioxus::html::point_interaction::SerializedPointInteraction;
-use dioxus::html::{
-    Modifiers, PlatformEventData, SerializedHtmlEventConverter, SerializedWheelData,
-    set_event_converter,
-};
+use dioxus::html::Modifiers;
+use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 
 use super::drawing::{Hand, Snapshot, click, pan_one_cell, point, pointer, watched_frame};
 use super::map_editing::{frame_after, press};
+use super::size_wheel::spin;
 use crate::routes::library::fixtures::dom_events::{Listeners, mouse, rerender};
 
 struct Scene {
@@ -69,31 +63,8 @@ impl Scene {
         press(&mut self.dom, self.frame, key, modifiers);
     }
 
-    fn wheel(&mut self, (x, y): (f64, f64), modifiers: Modifiers) {
-        set_event_converter(Box::new(SerializedHtmlEventConverter));
-        let at = Coordinates::new(
-            ScreenPoint::new(210.0, 210.0),
-            ClientPoint::new(210.0, 210.0),
-            ElementPoint::new(210.0, 210.0),
-            PagePoint::new(210.0, 210.0),
-        );
-        let data = SerializedWheelData {
-            mouse: SerializedPointInteraction::new(
-                Some(MouseButton::Primary),
-                MouseButtonSet::default(),
-                at,
-                modifiers,
-            ),
-            delta_mode: 0,
-            delta_x: x,
-            delta_y: y,
-            delta_z: 0.0,
-        };
-        let event = PlatformEventData::new(Box::new(data));
-        self.dom
-            .runtime()
-            .handle_event("wheel", Event::new(Rc::new(event), true), self.viewport);
-        rerender(&mut self.dom);
+    fn wheel(&mut self, delta: (f64, f64), modifiers: Modifiers) {
+        spin(&mut self.dom, self.viewport, delta, modifiers);
     }
 
     fn hover(&mut self, at: (f64, f64)) -> String {

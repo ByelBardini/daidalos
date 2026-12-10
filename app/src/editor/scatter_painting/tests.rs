@@ -162,3 +162,12 @@ fn moving_without_a_stroke_paints_nothing() {
     painting.extend(point(4.0, 1.0));
     assert!(!painting.is_painting());
 }
+
+#[test]
+fn a_radius_step_is_half_a_cell_and_stays_in_the_range() {
+    let brush = ScatterBrush::default();
+    let wider = brush.stepped_radius(SizeStep::Up);
+    assert!((wider.radius() - 2.0).abs() < f32::EPSILON);
+    let smallest = brush.with_radius(ScatterBrush::MIN_RADIUS);
+    assert_eq!(smallest.stepped_radius(SizeStep::Down), smallest);
+}
