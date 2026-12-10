@@ -159,7 +159,7 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 **Iluminação (`Lighting`)** (fase 3)
 - O ambiente (cor + escuridão) e o liga/desliga são **do mapa**, não da camada; mapa novo e antigo nascem desligados
 - `PointLight`: posição, raio, cor, intensidade, suavidade da queda
-- `LightArea`: retângulo, elipse ou polígono que troca o ambiente ali ou é escuridão mágica (nada ilumina)
+- `LightArea`: retângulo, elipse ou polígono que troca o ambiente ali, é escuridão mágica (nada ilumina) ou é uma fonte de luz (cor, intensidade, raio a partir do contorno e suavidade; paredes fazem sombra)
 - Objeto pode emitir luz (do centro; o raio não escala) e bloquear luz (pela caixa girada)
 - Sombras projetadas pelas paredes e pelos objetos que bloqueiam (polígono de visibilidade); porta bloqueia, janela deixa passar
 

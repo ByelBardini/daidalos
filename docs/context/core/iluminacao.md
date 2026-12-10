@@ -4,7 +4,7 @@ A iluminação no core: os valores que o documento guarda (schema 7), os comando
 
 | Arquivo | Tipos públicos (todos reexportados em `document`) |
 | ------- | ------------------------------------------------- |
-| `src/document/lighting.rs` (testes em `lighting/tests.rs`) | `LightSource { color, intensity, radius, softness }` (`DEFAULT`), `Ambient { color, darkness }`, `LightingSettings { enabled, ambient }`, `PointLight { id, position, source }`, `LightArea { id, geometry: ShapeGeometry, effect }`, `AreaEffect::{Ambient(Ambient), MagicDarkness}` |
+| `src/document/lighting.rs` (testes em `lighting/tests.rs`) | `LightSource { color, intensity, radius, softness }` (`DEFAULT`), `Ambient { color, darkness }`, `LightingSettings { enabled, ambient }`, `PointLight { id, position, source }`, `LightArea { id, geometry: ShapeGeometry, effect }`, `AreaEffect::{Ambient(Ambient), MagicDarkness, Light(LightSource)}` |
 | `src/document/lighting/values.rs` | `LightRadius`, `LightIntensity`, `LightSoftness`, `Darkness` (`new`, `get`), `LightingError::{RadiusOutOfRange, IntensityOutOfRange, SoftnessOutOfRange, DarknessOutOfRange}`; gerados por uma macro privada |
 | `src/document/ids.rs` | `LightId`, `AreaId` |
 
@@ -22,6 +22,7 @@ Os campos das structs são públicos: cada um já é válido pelo próprio tipo.
 ## Significado
 
 - Luz: força cheia até `radius × (1 − softness)`, caindo linear até 0 em `radius`.
+- Área com efeito "Luz": a mesma fonte, com a distância contada a partir do contorno (dentro da forma a força é cheia) e a sombra das paredes. A borda da queda é um desfoque, não a rampa linear do ponto.
 - Ambiente: multiplicador do mapa = branco × (1 − `darkness`) + `color` × `darkness`.
 
 ## Padrões
@@ -35,7 +36,7 @@ Desconhecido é recusado em todos.
 
 - Fonte: `{"color":"#ffd9a0","intensity":0.9,"radius":4.0,"softness":0.5}`
 - Configuração: `{"enabled":false,"ambient":{"color":"#1b2440","darkness":0.7}}`
-- Efeito: `{"kind":"ambient","color":"#6b3f2a","darkness":0.45}` ou `{"kind":"magic_darkness"}` (passa pela cópia privada `AreaEffectRepr`: variante unitária marcada por `kind` aceitaria campo extra).
+- Efeito: `{"kind":"ambient","color":"#6b3f2a","darkness":0.45}`, `{"kind":"magic_darkness"}` ou `{"kind":"light","color":"#ffd9a0","intensity":0.9,"radius":4.0,"softness":0.5}` (sem `radius`, vale o padrão). Passa pela cópia privada `AreaEffectRepr`: variante unitária marcada por `kind` aceitaria campo extra.
 
 ## No documento
 
@@ -66,6 +67,7 @@ Desconhecido é recusado em todos.
 | `blockers.rs` | `LightBlockers::from_document(&MapDocument)` (uma vez por documento, vale para todas as luzes) |
 | `visibility.rs` (testes em `visibility/tests.rs`) | `visibility_polygon(origin, radius: LightRadius, &LightBlockers) -> Vec<WorldPoint>` |
 | `nudge.rs` | `nudge_off_walls(position, toward, &MapDocument) -> WorldPoint` |
+| `emitters.rs` | privado: os pontos de onde sai a luz de uma área |
 
 - Barram: paredes (porta inclusive; só o vão de janela passa) e as caixas giradas dos objetos com `blocks_light`, tudo de camada visível. A espessura da parede não conta: vale a linha.
 - O polígono cabe no quadrado `origin ± radius`, com vértices em ordem angular; a queda circular é de quem desenha.
@@ -80,12 +82,15 @@ Armadilha: não dê folga nas pontas do segmento ao lançar o raio; maior que o 
 
 | Tipo (em `daidalos_core::lighting`) | Campos |
 | ----------------------------------- | ------ |
-| `LightScene` | `base: Color`, `areas: Vec<SceneArea>`, `lights: Vec<SceneLight>`, `darkness: Vec<SceneDarkness>` |
+| `LightScene` | `base: Color`, `areas: Vec<SceneArea>`, `lights: Vec<SceneLight>`, `glows: Vec<SceneGlow>`, `darkness: Vec<SceneDarkness>` |
 | `SceneArea` | `geometry: ShapeGeometry`, `color: Color`, `strength: Opacity` |
 | `SceneLight` | `position: WorldPoint`, `color`, `radius: LightRadius`, `softness: LightSoftness`, `strength: Opacity`, `polygon: Vec<WorldPoint>` |
+| `SceneGlow` (área com efeito "Luz") | `geometry: ShapeGeometry`, `color`, `radius: LightRadius`, `softness: LightSoftness`, `strength: Opacity`, `reach: Vec<Vec<WorldPoint>>` |
 | `SceneDarkness` | `geometry: ShapeGeometry`, `strength: Opacity` |
 
-- Composição, nesta ordem: `base` → `areas` (de baixo para cima, cobrindo) → `lights` somadas em *screen* → `darkness`. O resultado multiplica o mapa.
+- Composição, nesta ordem: `base` → `areas` (de baixo para cima, cobrindo) → `lights` e `glows` somadas em *screen* → `darkness`. O resultado multiplica o mapa.
 - `base` e `SceneArea::color` já são o multiplicador pronto (a fórmula de "Significado", canal a canal, arredondada).
-- `SceneLight::strength` é a intensidade × opacidade da camada de Iluminação; em objeto aceso é só a intensidade (a opacidade da camada de Objetos não muda a luz) e a posição é o centro dele.
+- `SceneGlow::reach` é um polígono de visibilidade por ponto emissor; a luz só aparece dentro da união deles (é a sombra). Quem desenha recorta por ela.
+- Os pontos emissores são uma grade de 1 a 36 dentro da forma, recuados 0,15 célula da caixa: área desenhada rente à parede não pode emitir de cima dela, porque o segmento que passa pela origem é ignorado e a luz vazaria para o outro lado.
+- `SceneLight::strength` e `SceneGlow::strength` são a intensidade × opacidade da camada de Iluminação; em objeto aceso é só a intensidade (a opacidade da camada de Objetos não muda a luz) e a posição é o centro dele.
 - Camada oculta não contribui; camada de Iluminação com opacidade 0 fica de fora.

@@ -12,7 +12,7 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 | `app/src/routes/editor/viewport_pane/object_gesture.rs` | `ObjectToolState`: liga ponteiro, painel, roda, teclas e barra; emite `AddObjects` |
 | `app/src/editor/viewport/draft_overlay.rs` | `DraftShape::Object`: a prévia a 50 % (`image.draft-object`, sem `<defs>`) |
 | `app/src/editor/scatter_painting.rs` | `ScatterPainting` e `ScatterBrush` (sem UI): marcados, valores da barra, traço e `objects(ids)` |
-| `app/src/editor/frame/scatter_bar.rs` | `ScatterBar`: Raio, Densidade, Escala mínima/máxima, "Girar ao acaso" (controles em `frame/bar_slider.rs`) |
+| `app/src/editor/frame/scatter_bar.rs` | `ScatterBar`: Raio, Densidade, Escala mínima/máxima, "Girar ao acaso" (controles em `frame/bar_slider.rs` e `bar_number.rs`) |
 | `viewport_pane/scatter_gesture.rs` | `ScatterToolState`: semente, arraste, `AddObjects` ao soltar |
 | `app/src/editor/object_selection.rs` (+ `object_selection/action.rs`, `lighting.rs`) | A Selecionar sem UI: `ObjectLayerSelection`, `ObjectGesture`, `ObjectAction`, `ObjectLighting` (o que a barra mostra) e `ObjectLightEdit` (`Emits`, `Light`, `Blocks`) |
 | `editor/frame/object_light_controls.rs` | `ObjectLightControls`: a segunda linha da barra da seleção |
