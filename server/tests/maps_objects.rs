@@ -1,4 +1,4 @@
-//! `PUT /maps/{id}/document` com a camada de Objetos (schema 7): salvar e ler
+//! `PUT /maps/{id}/document` com a camada de Objetos (schema 8): salvar e ler
 //! objetos do set e importados, a recusa do core e o isolamento por dono.
 
 mod support;
@@ -84,7 +84,7 @@ fn layer(id: u8, name: &str, content: &Value) -> Value {
 
 fn document_with(objects: &Value) -> Value {
     json!({
-        "schema_version": 7,
+        "schema_version": 8,
         "name": "Cripta",
         "grid": {"color": "#000000", "opacity": 0.25, "thickness": 0.02, "style": "line", "visible": true},
         "background": "#d9cfb8",
@@ -136,7 +136,7 @@ async fn object_scale_11_is_400_and_saves_nothing(pool: PgPool) -> TestResult {
 }
 
 #[sqlx::test]
-async fn schema_5_document_in_the_database_opens_as_schema_7(pool: PgPool) -> TestResult {
+async fn schema_5_document_in_the_database_opens_as_schema_8(pool: PgPool) -> TestResult {
     let library = library(&pool).await?;
     let map = library.map_of_a().await?;
     let mut old = document_with(&json!([]));
@@ -152,7 +152,7 @@ async fn schema_5_document_in_the_database_opens_as_schema_7(pool: PgPool) -> Te
     let opened = library.open_as(&map, &library.owners.token_a).await?;
 
     assert_eq!(opened.status, StatusCode::OK, "{}", opened.body);
-    old["schema_version"] = json!(7);
+    old["schema_version"] = json!(8);
     old["lighting"] = lighting.unwrap_or_default();
     assert_eq!(opened.body["document"], old);
     Ok(())
