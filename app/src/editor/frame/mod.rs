@@ -4,6 +4,7 @@
 //! partes com o viewport mora na tela (`routes::editor`).
 
 mod area_bar;
+mod bar_number;
 mod bar_slider;
 mod color_popover;
 mod hsv;

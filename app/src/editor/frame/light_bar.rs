@@ -5,6 +5,7 @@
 use daidalos_core::document::{Color, LightIntensity, LightRadius, LightSoftness, LightSource};
 use dioxus::prelude::*;
 
+use super::bar_number::BarNumber;
 use super::bar_slider::{BarSlider, Track};
 use super::color_popover::ColorPopover;
 use crate::editor::light_selection::{LightEdit, LightMix};
@@ -67,14 +68,18 @@ impl Knob {
         }
     }
 
-    /// O número ao lado do controle.
-    fn shown(self, translator: &Translator, value: f32) -> String {
+    /// O número no campo ao lado do controle.
+    fn shown(self, value: f32) -> String {
         let value = f64::from(value);
         if self == Self::Radius {
             return format_number(value, natural_fraction_digits(value, 1));
         }
-        let percent = MessageArg::from(value.round());
-        translator.tr_with("light-bar-percent", &[("percent", percent)])
+        format_number(value.round(), 0)
+    }
+
+    /// A unidade depois do campo; o raio, em células, não tem.
+    fn unit(self, translator: &Translator) -> Option<String> {
+        (self != Self::Radius).then(|| translator.tr("bar-number-percent"))
     }
 }
 
@@ -159,25 +164,31 @@ fn KnobControl(
     let mut track = knob.track(&translator, source);
     track.value = dragging().unwrap_or(track.value);
     let shown = if mixed && dragging().is_none() {
-        "—".to_owned()
+        String::new()
     } else {
-        knob.shown(&translator, track.value)
+        knob.shown(track.value)
     };
+    let release = use_callback(move |value: f32| {
+        dragging.set(None);
+        let changes = |edit: &LightEdit| mixed || edit.apply(source) != source;
+        if let Some(edit) = knob.edit(value).filter(changes) {
+            on_change.call(edit);
+        }
+    });
     rsx! {
         div { class: "style-bar__group",
             span { class: "style-bar__label", "{track.label}" }
             BarSlider {
-                track,
+                track: track.clone(),
                 on_slide: move |value| dragging.set(Some(value)),
-                on_release: move |value| {
-                    dragging.set(None);
-                    let changes = |edit: &LightEdit| mixed || edit.apply(source) != source;
-                    if let Some(edit) = knob.edit(value).filter(changes) {
-                        on_change.call(edit);
-                    }
-                },
+                on_release: release,
             }
-            span { class: "object-bar__value", "{shown}" }
+            BarNumber {
+                track,
+                shown,
+                unit: knob.unit(&translator),
+                on_commit: release,
+            }
         }
     }
 }
@@ -270,9 +281,9 @@ mod tests {
             "Raio",
             "Suavidade",
             "Intensidade",
-            ">4<",
-            ">50 %<",
-            ">90 %<",
+            r#"aria-label="Raio: valor" value="4""#,
+            r#"aria-label="Suavidade: valor" value="50""#,
+            r#"aria-label="Intensidade: valor" value="90""#,
             "Cor da luz: #ffd9a0",
         ] {
             assert!(html.contains(present), "{present}: {html}");
@@ -287,7 +298,10 @@ mod tests {
         dom.render_immediate_to_vec();
         assert!(log.0.borrow().is_empty());
         let html = dioxus_ssr::render(&dom);
-        assert!(html.contains(">12,5<"), "{html}");
+        assert!(
+            html.contains(r#"aria-label="Raio: valor" value="12,5""#),
+            "{html}"
+        );
     }
 
     fn applied(knob: Knob, value: f32) -> LightSource {
@@ -342,9 +356,16 @@ mod tests {
         dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
         dom.rebuild_in_place();
         let html = dioxus_ssr::render(&dom);
-        for text in [">—<", ">50 %<", "style-swatch--mixed"] {
+        for text in [
+            r#"aria-label="Raio: valor" value="""#,
+            r#"aria-label="Suavidade: valor" value="50""#,
+            "style-swatch--mixed",
+        ] {
             assert!(html.contains(text), "{text}: {html}");
         }
-        assert!(!html.contains(">4<"), "{html}");
+        assert!(
+            !html.contains(r#"aria-label="Raio: valor" value="4""#),
+            "{html}"
+        );
     }
 }

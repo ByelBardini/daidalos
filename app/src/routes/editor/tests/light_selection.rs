@@ -256,8 +256,14 @@ fn the_light_bar_shows_a_dash_when_values_differ_and_changes_only_that_one() {
     let bar = scene.click(SECOND_LIGHT);
     scene.shift_click(FIRST_LIGHT);
     let html = scene.html();
-    assert!(html.contains(">—<"), "{html}");
-    assert!(html.contains(">50 %<"), "{html}");
+    assert!(
+        html.contains(r#"aria-label="Raio: valor" value="""#),
+        "{html}"
+    );
+    assert!(
+        html.contains(r#"aria-label="Suavidade: valor" value="50""#),
+        "{html}"
+    );
     // A suavidade vale para as duas; raio e intensidade ficam de cada uma.
     scene.slide(&bar, "Suavidade", "20");
     let lights = scene.lights();

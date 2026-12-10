@@ -721,6 +721,34 @@ kbd {
   color: var(--color-foreground);
 }
 
+/* O número ao lado do controle também se digita (editor/frame/bar_number.rs) */
+.bar-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.bar-number__field {
+  box-sizing: border-box;
+  width: calc(4ch + 6px);
+  height: 24px;
+  padding: 0 2px;
+  border: 1px solid var(--color-input);
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.bar-number__field:focus-visible {
+  outline: none;
+  border-color: var(--color-primary);
+}
+
+.bar-number__field::placeholder {
+  color: inherit;
+}
+
 .object-bar__slider {
   flex: none;
   width: 72px;

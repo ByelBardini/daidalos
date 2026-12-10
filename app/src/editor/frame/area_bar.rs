@@ -6,10 +6,12 @@
 use daidalos_core::document::{Color, Darkness};
 use dioxus::prelude::*;
 
+use super::bar_number::BarNumber;
 use super::bar_slider::{BarSlider, Track};
 use super::color_popover::ColorPopover;
 use crate::editor::area_drawing::{AreaEffectKind, AreaShape, AreaTint};
 use crate::editor::light_selection::{AreaEdit, AreaMix};
+use crate::i18n::number::format_number;
 use crate::i18n::{MessageArg, use_translator};
 
 /// A barra com o título `title` e o efeito `tint`. Cada escolha vai a
@@ -143,7 +145,8 @@ fn EffectChoice(tint: AreaTint, mixed: bool, on_change: EventHandler<AreaEdit>) 
     }
 }
 
-/// A escuridão em %: o número acompanha o arraste, o valor sai ao soltar.
+/// A escuridão em %: o número acompanha o arraste, o valor sai ao soltar ou ao
+/// confirmar o campo.
 #[component]
 fn DarknessKnob(tint: AreaTint, mixed: bool, on_change: EventHandler<AreaEdit>) -> Element {
     let translator = use_translator();
@@ -157,30 +160,35 @@ fn DarknessKnob(tint: AreaTint, mixed: bool, on_change: EventHandler<AreaEdit>) 
         value,
     };
     let shown = if mixed && dragging().is_none() {
-        "—".to_owned()
+        String::new()
     } else {
-        let percent = MessageArg::from(f64::from(value));
-        translator.tr_with("light-bar-percent", &[("percent", percent)])
+        format_number(f64::from(value), 0)
     };
+    let release = use_callback(move |next: f32| {
+        dragging.set(None);
+        match Darkness::new(next / 100.0) {
+            Ok(darkness) => {
+                if mixed || darkness != tint.ambient.darkness {
+                    on_change.call(AreaEdit::Darkness(darkness));
+                }
+            }
+            Err(error) => tracing::warn!(%error, "area bar value refused"),
+        }
+    });
     rsx! {
         div { class: "style-bar__group",
             span { class: "style-bar__label", "{track.label}" }
             BarSlider {
                 track: track.clone(),
                 on_slide: move |next| dragging.set(Some(next)),
-                on_release: move |next: f32| {
-                    dragging.set(None);
-                    match Darkness::new(next / 100.0) {
-                        Ok(darkness) => {
-                            if mixed || darkness != tint.ambient.darkness {
-                                on_change.call(AreaEdit::Darkness(darkness));
-                            }
-                        }
-                        Err(error) => tracing::warn!(%error, "area bar value refused"),
-                    }
-                },
+                on_release: release,
             }
-            span { class: "object-bar__value", "{shown}" }
+            BarNumber {
+                track,
+                shown,
+                unit: translator.tr("bar-number-percent"),
+                on_commit: release,
+            }
         }
     }
 }
@@ -273,7 +281,7 @@ mod tests {
             "Próxima área",
             "Ambiente",
             "Escuridão mágica",
-            ">0 %<",
+            r#"aria-label="Escuridão: valor" value="0""#,
             "Cor da área: #ffffff",
         ] {
             assert!(html.contains(present), "{present}: {html}");
@@ -343,6 +351,9 @@ mod tests {
         dom.render_immediate_to_vec();
         assert!(log.0.borrow().is_empty());
         let html = dioxus_ssr::render(&dom);
-        assert!(html.contains(">35 %<"), "{html}");
+        assert!(
+            html.contains(r#"aria-label="Escuridão: valor" value="35""#),
+            "{html}"
+        );
     }
 }

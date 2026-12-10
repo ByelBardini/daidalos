@@ -121,7 +121,7 @@ fn a_picks_the_tool_with_its_bar_and_hint() {
         "Ambiente",
         "Escuridão mágica",
         "Cor da área: #ffffff",
-        ">0 %<",
+        r#"aria-label="Escuridão: valor" value="0""#,
         "Arraste para desenhar a área",
     ] {
         assert!(html.contains(present), "{present}: {html}");

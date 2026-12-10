@@ -3,6 +3,7 @@
 
 use dioxus::prelude::*;
 
+use super::bar_number::BarNumber;
 use super::bar_slider::{BarSlider, Track};
 use crate::components::CheckboxField;
 use crate::editor::scatter_painting::ScatterBrush;
@@ -26,7 +27,7 @@ use crate::i18n::{Translator, use_translator};
 /// # let mut dom = VirtualDom::new(bar);
 /// # dom.provide_root_context(Translator::pt_br().expect("pt-BR loads"));
 /// # dom.rebuild_in_place();
-/// # assert!(dioxus_ssr::render(&dom).contains("60–110 %"));
+/// # assert!(dioxus_ssr::render(&dom).contains("Escala máxima"));
 /// ```
 #[component]
 pub fn ScatterBar(brush: ScatterBrush, on_change: EventHandler<ScatterBrush>) -> Element {
@@ -61,7 +62,18 @@ pub fn ScatterBar(brush: ScatterBrush, on_change: EventHandler<ScatterBrush>) ->
                     track: scale_track(&translator, "scatter-bar-scale-max", high),
                     on_slide: move |value: f32| on_change.call(brush.with_scale_max(percent(value))),
                 }
-                span { class: "object-bar__value", "{low}–{high} %" }
+                BarNumber {
+                    track: scale_track(&translator, "scatter-bar-scale-min", low),
+                    shown: "{low}",
+                    on_commit: move |value: f32| on_change.call(brush.with_scale_min(percent(value))),
+                }
+                span { class: "object-bar__value", "–" }
+                BarNumber {
+                    track: scale_track(&translator, "scatter-bar-scale-max", high),
+                    shown: "{high}",
+                    unit: translator.tr("bar-number-percent"),
+                    on_commit: move |value: f32| on_change.call(brush.with_scale_max(percent(value))),
+                }
                 CheckboxField {
                     checked: brush.random_rotation(),
                     label: translator.tr("scatter-bar-random-rotation"),
@@ -92,6 +104,11 @@ fn Strength(brush: ScatterBrush, on_change: EventHandler<ScatterBrush>) -> Eleme
         step: 1.0,
         value: f32::from(brush.density()),
     };
+    let set_density = use_callback(move |value: f32| {
+        // `as` truncaria: o texto inteiro do controle vira u8.
+        let density = format!("{value:.0}").parse().unwrap_or(1);
+        on_change.call(brush.with_density(density));
+    });
     rsx! {
         div { class: "style-bar__group",
             span { class: "style-bar__label", "{radius_track.label}" }
@@ -99,17 +116,21 @@ fn Strength(brush: ScatterBrush, on_change: EventHandler<ScatterBrush>) -> Eleme
                 track: radius_track.clone(),
                 on_slide: move |value| on_change.call(brush.with_radius(value)),
             }
-            span { class: "object-bar__value", "{shown}" }
+            BarNumber {
+                track: radius_track,
+                shown,
+                on_commit: move |value| on_change.call(brush.with_radius(value)),
+            }
             span { class: "style-bar__label", "{density_track.label}" }
             BarSlider {
                 track: density_track.clone(),
-                on_slide: move |value: f32| {
-                    // `as` truncaria: o texto inteiro do controle vira u8.
-                    let density = format!("{value:.0}").parse().unwrap_or(1);
-                    on_change.call(brush.with_density(density));
-                },
+                on_slide: set_density,
             }
-            span { class: "object-bar__value", "{brush.density()}" }
+            BarNumber {
+                track: density_track,
+                shown: "{brush.density()}",
+                on_commit: set_density,
+            }
         }
     }
 }

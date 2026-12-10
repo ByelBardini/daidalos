@@ -97,9 +97,10 @@ fn the_tool_shows_panel_bar_with_defaults_and_the_empty_reason() {
     for text in [
         "class=\"objects-panel\"",
         "aria-label=\"Dispersão (S)\" aria-pressed=\"true\"",
-        ">1,5<",
-        ">3<",
-        ">60–110 %<",
+        r#"aria-label="Raio: valor" value="1,5""#,
+        r#"aria-label="Densidade: valor" value="3""#,
+        r#"aria-label="Escala mínima: valor" value="60""#,
+        r#"aria-label="Escala máxima: valor" value="110""#,
         "data-checked=\"true\"",
         EMPTY_HINT,
     ] {

@@ -135,7 +135,8 @@ light-bar-next = Próxima luz
 light-bar-radius = Raio
 light-bar-softness = Suavidade
 light-bar-intensity = Intensidade
-light-bar-percent = { $percent } %
+bar-number-of = { $name }: valor
+bar-number-percent = %
 light-bar-color = Cor da luz
 light-bar-color-of = Cor da luz: { $hex }
 
