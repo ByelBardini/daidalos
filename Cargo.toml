@@ -26,7 +26,7 @@ unic-langid = "0.9"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 keyring = { version = "3.6", features = ["windows-native"] }
 rfd = "0.15"
-dirs = "6"
+dirs = "7"
 base64 = "0.23"
 
 axum = "0.8"
