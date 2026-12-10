@@ -6,16 +6,19 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 
 | Arquivo | O que faz |
 | ------- | --------- |
-| `app/src/editor/object_placing.rs` | `ObjectPlacing` (sem UI): o escolhido (`ObjectChoice`), giro, escala, espelhos (`Mirror`), roda, teclas e `object_at(id, posição)` |
+| `app/src/editor/object_placing.rs` | `ObjectPlacing` (sem UI): o escolhido (`ObjectChoice`), giro, escala, espelhos (`Mirror`), roda, teclas, `object_at(id, posição)`, `placed_on` (com o encosto na parede), `born_lighting` e `off_walls` |
+| `app/src/services/objects/pack.rs` | Catálogo do set; `PackObject::light()` e `blocks_light()` |
 | `app/src/editor/frame/object_bar.rs` | `ObjectBar`: título, Giro, Escala e botões de ícone com dica (espelhos; na seleção, ordem, duplicar e apagar) (CSS `.object-bar__*`) |
 | `app/src/routes/editor/viewport_pane/object_gesture.rs` | `ObjectToolState`: liga ponteiro, painel, roda, teclas e barra; emite `AddObjects` |
 | `app/src/editor/viewport/draft_overlay.rs` | `DraftShape::Object`: a prévia a 50 % (`image.draft-object`, sem `<defs>`) |
 | `app/src/editor/scatter_painting.rs` | `ScatterPainting` e `ScatterBrush` (sem UI): marcados, valores da barra, traço e `objects(ids)` |
-| `app/src/editor/frame/scatter_bar.rs` | `ScatterBar`: Raio, Densidade, Escala mínima/máxima, "Girar ao acaso" |
+| `app/src/editor/frame/scatter_bar.rs` | `ScatterBar`: Raio, Densidade, Escala mínima/máxima, "Girar ao acaso" (controles em `frame/bar_slider.rs`) |
 | `viewport_pane/scatter_gesture.rs` | `ScatterToolState`: semente, arraste, `AddObjects` ao soltar |
-| `app/src/editor/object_selection.rs` (+ `object_selection/action.rs`) | A Selecionar sem UI: `ObjectLayerSelection`, `ObjectGesture`, `ObjectAction` |
+| `app/src/editor/object_selection.rs` (+ `object_selection/action.rs`, `lighting.rs`) | A Selecionar sem UI: `ObjectLayerSelection`, `ObjectGesture`, `ObjectAction`, `ObjectLighting` (o que a barra mostra) e `ObjectLightEdit` (`Emits`, `Light`, `Blocks`) |
+| `editor/frame/object_light_controls.rs` | `ObjectLightControls`: a segunda linha da barra da seleção |
+| `routes/editor/style_dock/objects.rs` | A barra dos selecionados ligada aos comandos |
 | `app/src/editor/map_editing/object_pick.rs` | `object_selection`, `select_objects`, `active_objects` |
-| `viewport_pane/object_gesture.rs` | `ObjectPointer` (gesto e prévia) e `apply_object_action` (barra e teclado) |
+| `viewport_pane/object_gesture.rs` | `ObjectPointer` (gesto e prévia), `apply_object_action` (barra e teclado) e `apply_object_light` |
 
 ## Comportamento
 
@@ -24,6 +27,13 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 - Shift+roda gira 15° (para baixo soma; lê `deltaY` ou, se zero, `deltaX`). Alt+roda muda a escala em 10 pontos (para cima aumenta), presa em 0,1..=10. Na ferramenta Objeto essas rodas nunca dão zoom; a roda sozinha segue no zoom.
 - X e Y (sem Ctrl, Alt ou Meta) espelham; os botões da barra também.
 - O escolhido, o giro, a escala e os espelhos ficam na tela enquanto o mapa está aberto, inclusive ao trocar de ferramenta.
+
+## Luz e sombra ao nascer
+
+- Acesos (intensidade 0,9, suavidade 0,5; cor e raio): `tocha` `#ffb45c` 6, `vela` `#ffcf8a` 2, `lanterna` `#ffd9a0` 5, `braseiro` e `lareira` `#ff9a4a` 5, `fogueira` `#ff8c3a` 7, `poste` `#ffe2b0` 6.
+- Bloqueiam a luz: `pilar`, `estante`, `pedregulho`, `caixas-empilhadas`, `estatua`, `arvore`, `pinheiro`.
+- Os outros e os importados nascem sem nada. Vale para a Objeto e a Dispersão; objeto já no mapa não muda.
+- Só o objeto aceso é encostado (`nudge_off_walls`, ver [`../core/iluminacao.md`](../core/iluminacao.md)): na Objeto, para o lado do cursor sem snap, inclusive na prévia; na Dispersão, para o lado do ponto do traço (amostra do cursor) mais próximo do objeto. Mover um objeto depois não o encosta.
 
 ## Dispersão (S)
 
@@ -41,6 +51,8 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 - Com um objeto a caixa gira com ele (`OrientedBox`); com vários é a alinhada que envolve o conjunto. 4 cantos e a alça redonda 33 px para fora do lado de cima (`ScreenFrame`, usado no desenho e no acerto). Canto: escala uniforme a partir do centro, presa em 0,1..=10 para o conjunto todo. Redonda: gira em passos de 15° (Alt solta, sem depender do snap do rodapé). Vários giram e escalam em torno do centro do conjunto.
 - X e Y viram cada um no lugar; Ctrl+D copia a (+0,5; +0,5) e seleciona as cópias; Del apaga. `]` traz para frente e `[` envia para trás (topo ou fundo da camada, sem trocar a ordem entre os escolhidos; `ArrangeObjects`). Barra "N objetos selecionados" com espelhos, ordem, Duplicar e Apagar; giro e escala mostram "—" quando diferem.
 - Cada gesto ou ação é um passo de undo; soltar sem mudar não cria passo.
+- Segunda linha da barra: "Emite luz" (com Raio, Suavidade, Intensidade e cor só enquanto ligada) e "Bloqueia luz". Valem para a seleção inteira, um `ReplaceObjects` por ação. Seleção mista: chave desligada com "—", e ligar iguala todos (a luz vira `LightSource::DEFAULT`, inclusive nos que já eram acesos). Desligar remove a luz (ligar de novo não recupera a antiga). Um controle muda só o seu valor em cada aceso; valores diferentes mostram "—".
+- Ligar a luz num objeto já sobre a parede não o encosta. Mover, girar, escalar e duplicar mantêm luz e bloqueio.
 
 ## Armadilhas
 

@@ -1,6 +1,6 @@
 # Seleção das formas e das paredes
 
-Numa camada de Objetos a Selecionar segue outras regras: [`objetos.md`](objetos.md).
+Numa camada de Objetos a Selecionar segue outras regras: [`objetos.md`](objetos.md). Numa camada de Iluminação (luzes e áreas): [`iluminacao.md`](iluminacao.md).
 
 A ferramenta Selecionar (V) pega formas da camada ativa, move, redimensiona pelas 8 alças, apaga e repinta; cada gesto é um passo de undo. Hub: [`../editor.md`](../editor.md). Componentes e classes: [`../app/interface.md`](../app/interface.md). Desenho das formas: [`desenho.md`](desenho.md).
 
@@ -32,7 +32,7 @@ A ferramenta Selecionar (V) pega formas da camada ativa, move, redimensiona pela
 
 ## Overlay (`app/src/editor/viewport/selection_overlay.rs`)
 
-- `Viewport { selection: Option<SelectionView { bounds, marquee, resizable, vertices, midpoints, picked, ends }> }` (as 8 alças só com `resizable`; `rect.vertex-handle` e `circle.midpoint-handle` na parede com alças) desenha `g.selection-overlay` depois do grid e da cruz de origem e antes da prévia do traço: `rect.selection-box` (tracejado 1,5 px em `--color-selection`, preenchimento a 8 %), 8 `rect.selection-handle` de 8 px (`--color-card` com borda em `--color-selection`) e `rect.selection-marquee` (a caixa em arraste, mesmo traço). `(1,1)-(12,5; 7)` a 70 px com origem `(−1,−1)` → `x=140 y=140 width=805 height=420`.
+- `Viewport { selection: Option<SelectionView { bounds, marquee, resizable, vertices, midpoints, picked, ends, object_frame, lights }> }` (as 8 alças só com `resizable`; `rect.vertex-handle` e `circle.midpoint-handle` na parede com alças) desenha `g.selection-overlay` depois do grid e da cruz de origem e antes da prévia do traço: `rect.selection-box` (tracejado 1,5 px em `--color-selection`, preenchimento a 8 %), 8 `rect.selection-handle` de 8 px (`--color-card` com borda em `--color-selection`) e `rect.selection-marquee` (a caixa em arraste, mesmo traço). `(1,1)-(12,5; 7)` a 70 px com origem `(−1,−1)` → `x=140 y=140 width=805 height=420`.
 
 ## Barra de estilo da seleção (`routes/editor/style_dock.rs`)
 

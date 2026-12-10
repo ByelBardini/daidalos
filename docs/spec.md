@@ -116,6 +116,7 @@ struct MapDocument {
     name: String,
     grid: GridSettings,          // cor, espessura, opacidade, estilo (linha/pontilhado)
     background: Color,
+    lighting: LightingSettings,  // ligada ou não + ambiente (cor, escuridão) do mapa
     export_area: Option<Rect>,   // None = enquadrar todo o conteúdo
     layers: Vec<Layer>,          // ordem = ordem de desenho (de baixo para cima)
 }
@@ -156,9 +157,11 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 - O pincel de dispersão gera objetos `Placed` comuns, com variação aleatória de asset, rotação e escala
 
 **Iluminação (`Lighting`)** (fase 3)
-- Luz ambiente (cor + intensidade)
-- `Light`: posição, raio, cor, intensidade, queda
-- Sombras projetadas pelas paredes (polígono de visibilidade)
+- O ambiente (cor + escuridão) e o liga/desliga são **do mapa**, não da camada; mapa novo e antigo nascem desligados
+- `PointLight`: posição, raio, cor, intensidade, suavidade da queda
+- `LightArea`: retângulo, elipse ou polígono que troca o ambiente ali ou é escuridão mágica (nada ilumina)
+- Objeto pode emitir luz (do centro; o raio não escala) e bloquear luz (pela caixa girada)
+- Sombras projetadas pelas paredes e pelos objetos que bloqueiam (polígono de visibilidade); porta bloqueia, janela deixa passar
 
 **Anotações (`Notes`)**
 - `Note`: posição, texto, ícone e cor. Só aparece no editor e **nunca é exportada**
