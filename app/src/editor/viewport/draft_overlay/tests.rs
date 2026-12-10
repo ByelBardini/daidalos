@@ -152,6 +152,8 @@ fn object_preview_is_the_image_at_half_opacity_on_the_cursor() {
         scale: ObjectScale::DEFAULT,
         flip_x: false,
         flip_y: false,
+        light: None,
+        blocks_light: false,
     };
     let html = render(DraftView {
         shape: Some(DraftShape::Object(table)),
@@ -187,6 +189,8 @@ fn scatter_preview_has_its_own_defs_one_use_per_object_and_the_brush_circle() {
         scale: ObjectScale::DEFAULT,
         flip_x: false,
         flip_y: false,
+        light: None,
+        blocks_light: false,
     };
     let html = render(DraftView {
         shape: Some(DraftShape::Scatter {

@@ -24,6 +24,8 @@ pub enum LayerKind {
     Walls,
     /// Objetos: o que se coloca e espalha sobre o mapa.
     Objects,
+    /// Iluminação: pontos de luz e áreas claras ou escuras.
+    Lighting,
 }
 
 impl LayerKind {
@@ -34,6 +36,7 @@ impl LayerKind {
             LayerContent::Floor { .. } => Self::Floor,
             LayerContent::Walls { .. } => Self::Walls,
             LayerContent::Objects { .. } => Self::Objects,
+            LayerContent::Lighting { .. } => Self::Lighting,
         }
     }
 

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use super::{ObjectId, ObjectRef};
+use super::{LightSource, ObjectId, ObjectRef};
 use crate::geometry::{OrientedBox, WorldPoint, WorldRect};
 
 /// Um objeto colocado no mapa. `position` é o centro; `size` é o tamanho na
@@ -26,6 +26,8 @@ use crate::geometry::{OrientedBox, WorldPoint, WorldRect};
 ///     scale: ObjectScale::DEFAULT,
 ///     flip_x: false,
 ///     flip_y: false,
+///     light: None,
+///     blocks_light: false,
 /// };
 /// assert!(table.contains(WorldPoint::new(4.0, 4.9)?));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -49,6 +51,12 @@ pub struct PlacedObject {
     pub flip_x: bool,
     /// Espelhado no eixo vertical do objeto.
     pub flip_y: bool,
+    /// A luz que o objeto emite, do centro dele; o raio não escala com o objeto.
+    #[serde(default)]
+    pub light: Option<LightSource>,
+    /// Se a caixa girada do objeto faz sombra.
+    #[serde(default)]
+    pub blocks_light: bool,
 }
 
 /// Largura e altura de um objeto na escala 1, cada uma em `0.1..=40` células.
@@ -163,6 +171,8 @@ impl PlacedObject {
     /// #     scale: ObjectScale::DEFAULT,
     /// #     flip_x: false,
     /// #     flip_y: false,
+    /// #     light: None,
+    /// #     blocks_light: false,
     /// # };
     /// // objeto 2 × 1 sem giro, centrado na origem
     /// assert_eq!(object.oriented_box().corners()[0], WorldPoint::new(-1.0, -0.5)?);
@@ -195,6 +205,8 @@ impl PlacedObject {
     /// #     scale: ObjectScale::DEFAULT,
     /// #     flip_x: false,
     /// #     flip_y: false,
+    /// #     light: None,
+    /// #     blocks_light: false,
     /// # };
     /// assert_eq!(object.bounds().width(), 2.0);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -220,6 +232,8 @@ impl PlacedObject {
     /// #     scale: ObjectScale::DEFAULT,
     /// #     flip_x: false,
     /// #     flip_y: false,
+    /// #     light: None,
+    /// #     blocks_light: false,
     /// # };
     /// assert!(object.contains(WorldPoint::new(0.9, 0.0)?));
     /// # Ok::<(), Box<dyn std::error::Error>>(())

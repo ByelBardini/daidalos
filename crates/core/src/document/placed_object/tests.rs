@@ -3,7 +3,7 @@ use uuid::Uuid;
 use super::*;
 use crate::document::ObjectAssetId;
 
-const JSON: &str = r#"{"id":"00000000-0000-0000-0000-000000000007","asset":{"kind":"builtin","id":"mesa"},"position":[4.0,5.0],"size":{"width":2.0,"height":1.0},"rotation":90.0,"scale":1.0,"flip_x":true,"flip_y":false}"#;
+const JSON: &str = r#"{"id":"00000000-0000-0000-0000-000000000007","asset":{"kind":"builtin","id":"mesa"},"position":[4.0,5.0],"size":{"width":2.0,"height":1.0},"rotation":90.0,"scale":1.0,"flip_x":true,"flip_y":false,"light":null,"blocks_light":false}"#;
 
 fn point(x: f32, y: f32) -> WorldPoint {
     WorldPoint::new(x, y).unwrap()
@@ -22,6 +22,8 @@ fn table(degrees: f32, scale: f32) -> PlacedObject {
         scale: ObjectScale::new(scale).unwrap(),
         flip_x: true,
         flip_y: false,
+        light: None,
+        blocks_light: false,
     }
 }
 

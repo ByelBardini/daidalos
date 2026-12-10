@@ -6,6 +6,7 @@
 mod error;
 mod history;
 mod layer_commands;
+mod lighting_commands;
 mod object_commands;
 mod shape_commands;
 mod wall_commands;
@@ -14,8 +15,8 @@ pub use error::CommandError;
 pub use history::{HISTORY_LIMIT, History};
 
 use crate::document::{
-    AreaFill, Layer, LayerId, LayerName, MapDocument, ObjectId, Opacity, Paint, PlacedObject,
-    ShapeId, ShapeStroke, Wall, WallId,
+    AreaFill, AreaId, Layer, LayerId, LayerName, LightArea, LightId, LightingSettings, MapDocument,
+    ObjectId, Opacity, Paint, PlacedObject, PointLight, ShapeId, ShapeStroke, Wall, WallId,
 };
 use crate::geometry::ShapeGeometry;
 use shape_commands::StylePatch;
@@ -219,6 +220,78 @@ pub enum EditCommand {
         /// Os objetos novos, cada um com o id do que substitui.
         objects: Vec<PlacedObject>,
     },
+    /// Troca a configuração de iluminação do mapa (liga, desliga, ambiente).
+    /// Inverso: o mesmo comando com a de antes.
+    SetLighting {
+        /// A configuração nova.
+        settings: LightingSettings,
+    },
+    /// Põe as luzes no topo da camada de Iluminação, na ordem da lista.
+    /// Inverso: [`EditCommand::RemoveLights`]. Recusa camada de outro tipo,
+    /// camada travada e id de luz repetido.
+    AddLights {
+        /// A camada de Iluminação.
+        layer: LayerId,
+        /// As luzes, com os ids novos.
+        lights: Vec<PointLight>,
+    },
+    /// Tira as luzes da camada. Inverso: [`EditCommand::RestoreLights`]
+    /// com cada luz e o índice de antes.
+    RemoveLights {
+        /// A camada de Iluminação.
+        layer: LayerId,
+        /// Todas precisam estar na camada.
+        ids: Vec<LightId>,
+    },
+    /// Devolve luzes tiradas, cada uma no seu índice (em ordem
+    /// crescente). Inverso: [`EditCommand::RemoveLights`].
+    RestoreLights {
+        /// A camada de Iluminação.
+        layer: LayerId,
+        /// `(índice, luz)`, do menor índice para o maior.
+        lights: Vec<(usize, PointLight)>,
+    },
+    /// Troca, por id e mantendo a ordem, luzes que já estão na camada.
+    /// Inverso: o mesmo comando com as de antes.
+    ReplaceLights {
+        /// A camada de Iluminação.
+        layer: LayerId,
+        /// As luzes novas, cada uma com o id da que substitui.
+        lights: Vec<PointLight>,
+    },
+    /// Põe as áreas no topo da camada de Iluminação, na ordem da lista.
+    /// Inverso: [`EditCommand::RemoveAreas`]. Recusa camada de outro tipo,
+    /// camada travada e id de área repetido.
+    AddAreas {
+        /// A camada de Iluminação.
+        layer: LayerId,
+        /// As áreas, com os ids novos.
+        areas: Vec<LightArea>,
+    },
+    /// Tira as áreas da camada. Inverso: [`EditCommand::RestoreAreas`]
+    /// com cada área e o índice de antes.
+    RemoveAreas {
+        /// A camada de Iluminação.
+        layer: LayerId,
+        /// Todas precisam estar na camada.
+        ids: Vec<AreaId>,
+    },
+    /// Devolve áreas tiradas, cada uma no seu índice (em ordem
+    /// crescente). Inverso: [`EditCommand::RemoveAreas`].
+    RestoreAreas {
+        /// A camada de Iluminação.
+        layer: LayerId,
+        /// `(índice, área)`, do menor índice para o maior.
+        areas: Vec<(usize, LightArea)>,
+    },
+    /// Troca, por id e mantendo a ordem, áreas que já estão na camada.
+    /// Inverso: o mesmo comando com as de antes.
+    ReplaceAreas {
+        /// A camada de Iluminação.
+        layer: LayerId,
+        /// As áreas novas, cada uma com o id da que substitui.
+        areas: Vec<LightArea>,
+    },
     /// Vários comandos como um passo só: aplica em ordem e, se um falha,
     /// desfaz os já aplicados (atômico). Inverso: `Batch` dos inversos, do
     /// último para o primeiro.
@@ -311,6 +384,29 @@ impl EditCommand {
             Self::ReplaceObjects { layer, objects } => {
                 object_commands::replace_objects(document, layer, objects)
             }
+            Self::SetLighting { settings } => {
+                Ok(lighting_commands::set_lighting(document, settings))
+            }
+            Self::AddLights { layer, lights } => lighting_commands::add(document, layer, lights),
+            Self::RemoveLights { layer, ids } => {
+                lighting_commands::remove::<PointLight>(document, layer, &ids)
+            }
+            Self::RestoreLights { layer, lights } => {
+                lighting_commands::restore(document, layer, lights)
+            }
+            Self::ReplaceLights { layer, lights } => {
+                lighting_commands::replace(document, layer, lights)
+            }
+            Self::AddAreas { layer, areas } => lighting_commands::add(document, layer, areas),
+            Self::RemoveAreas { layer, ids } => {
+                lighting_commands::remove::<LightArea>(document, layer, &ids)
+            }
+            Self::RestoreAreas { layer, areas } => {
+                lighting_commands::restore(document, layer, areas)
+            }
+            Self::ReplaceAreas { layer, areas } => {
+                lighting_commands::replace(document, layer, areas)
+            }
             Self::Batch(commands) => apply_batch(document, commands),
         }
     }
@@ -360,98 +456,6 @@ fn roll_back(document: &mut MapDocument, inverses: Vec<EditCommand>) {
 }
 
 #[cfg(test)]
-mod fixtures {
-    use uuid::Uuid;
-
-    use crate::document::{
-        AreaFill, Color, DocumentName, Layer, LayerId, LayerName, MapDocument, Paint, ShapeId,
-    };
-    use crate::geometry::{ShapeGeometry, WorldPoint};
-
-    pub(super) fn layer_id(n: u128) -> LayerId {
-        LayerId::from_uuid(Uuid::from_u128(n))
-    }
-
-    pub(super) fn layer(n: u128) -> Layer {
-        Layer::floor(layer_id(n), LayerName::new(&format!("Camada {n}")).unwrap())
-    }
-
-    /// A camada "Chão" de sempre embaixo e as camadas 2..=`count` por cima.
-    pub(super) fn document_with_layers(count: u128) -> MapDocument {
-        let mut document = MapDocument::new(DocumentName::new("Cripta").unwrap());
-        document.layers_mut().truncate(1);
-        document.layers_mut().extend((2..=count).map(layer));
-        document
-    }
-
-    pub(super) fn with_shapes(mut target: Layer, ids: &[u128]) -> Layer {
-        for &id in ids {
-            let center = WorldPoint::new(0.0, 0.0).unwrap();
-            let circle = ShapeGeometry::ellipse(center, 1.0, 1.0).unwrap();
-            let shape_id = ShapeId::from_uuid(Uuid::from_u128(id));
-            let shape = AreaFill::new(
-                shape_id,
-                circle,
-                Some(Paint::Solid(Color::rgb(0, 0, 0))),
-                None,
-            );
-            target.shapes_mut().push(shape);
-        }
-        target
-    }
-}
-
+mod fixtures;
 #[cfg(test)]
-mod tests {
-    use super::fixtures::{document_with_layers, layer, layer_id};
-    use super::*;
-
-    fn hide(id: LayerId) -> EditCommand {
-        EditCommand::SetLayerVisible { id, visible: false }
-    }
-
-    #[test]
-    fn batch_applies_in_order_and_inverse_runs_backwards() {
-        let before = document_with_layers(1);
-        let mut document = before.clone();
-        let add = EditCommand::AddLayer {
-            layer: layer(2),
-            index: 1,
-        };
-        let batch = EditCommand::Batch(vec![add, hide(layer_id(2))]);
-        let inverse = batch.apply(&mut document).unwrap();
-        assert!(!document.layers()[1].visible());
-        let expected = EditCommand::Batch(vec![
-            EditCommand::SetLayerVisible {
-                id: layer_id(2),
-                visible: true,
-            },
-            EditCommand::RemoveLayer { id: layer_id(2) },
-        ]);
-        assert_eq!(inverse, expected);
-        inverse.apply(&mut document).unwrap();
-        assert_eq!(document, before);
-    }
-
-    #[test]
-    fn batch_with_invalid_second_command_refuses_and_leaves_document_as_before() {
-        let before = document_with_layers(2);
-        let mut document = before.clone();
-        let batch = EditCommand::Batch(vec![
-            hide(LayerId::FIRST),
-            EditCommand::RemoveLayer { id: layer_id(99) },
-            hide(layer_id(2)),
-        ]);
-        let refused = batch.apply(&mut document).unwrap_err();
-        assert_eq!(refused, CommandError::LayerNotFound { id: layer_id(99) });
-        assert_eq!(document, before);
-    }
-
-    #[test]
-    fn empty_batch_changes_nothing_and_inverts_to_empty_batch() {
-        let mut document = document_with_layers(1);
-        let inverse = EditCommand::Batch(Vec::new()).apply(&mut document).unwrap();
-        assert_eq!(inverse, EditCommand::Batch(Vec::new()));
-        assert_eq!(document, document_with_layers(1));
-    }
-}
+mod tests;

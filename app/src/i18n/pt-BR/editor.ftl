@@ -75,6 +75,7 @@ editor-layer-blocked-locked = A camada “{ $name }” está travada: destrave p
 editor-layer-blocked-hidden = A camada “{ $name }” está oculta: mostre para desenhar ou selecionar.
 editor-layer-blocked-walls-only = Paredes só vão numa camada de paredes. Escolha a camada Paredes ou crie uma com o +.
 editor-layer-blocked-floor-only = Formas só vão numa camada de chão. Escolha uma camada de chão ou crie uma com o +.
+editor-layer-blocked-lighting-only = Luzes e áreas de luz só vão numa camada de iluminação. Escolha uma camada de iluminação ou crie uma com o +.
 editor-layer-blocked-objects-only = Objetos só vão numa camada de objetos. Ative uma ou crie com o + em Camadas.
 
 ## Painel Camadas
@@ -91,6 +92,7 @@ editor-layers-new-objects = Camada de objetos
 editor-layers-kind-floor = Chão
 editor-layers-kind-walls = Paredes
 editor-layers-kind-objects = Objetos
+editor-layers-kind-lighting = Iluminação
 editor-layers-delete = Apagar a camada “{ $name }”
 editor-layers-delete-none = Apagar a camada
 editor-layers-list = Camadas, de cima para baixo

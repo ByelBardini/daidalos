@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+mod unique_ids;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -6,12 +6,14 @@ use thiserror::Error;
 use super::area_fill::AreaFill;
 use super::color::Color;
 use super::grid::{GridSettings, MAP_BACKGROUND_DEFAULT};
-use super::ids::{LayerId, ObjectId, OpeningId, ShapeId, WallId};
+use super::ids::{AreaId, LayerId, LightId, ObjectId, OpeningId, ShapeId, WallId};
 use super::layer::Layer;
+use super::lighting::LightingSettings;
 use super::migration::{MigrationError, RawMapDocument, UpgradedDocument, upgrade};
 use super::placed_object::PlacedObject;
 use super::wall::Wall;
-use crate::geometry::WorldRect;
+use crate::geometry::{WorldPoint, WorldRect};
+use unique_ids::check_unique_ids;
 
 /// Versão do esquema do documento do mapa. Só o caminho de leitura
 /// (`upgrade`) conhece versões antigas; o documento em memória está sempre em
@@ -22,7 +24,7 @@ use crate::geometry::WorldRect;
 /// ```
 /// use daidalos_core::document::SchemaVersion;
 ///
-/// assert_eq!(SchemaVersion::CURRENT.get(), 6);
+/// assert_eq!(SchemaVersion::CURRENT.get(), 7);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(into = "u32")]
@@ -31,7 +33,7 @@ pub struct SchemaVersion(u32);
 impl SchemaVersion {
     /// A versão que este código escreve. Mudou a forma do documento: sobe
     /// este número e acrescenta o passo em `upgrade`.
-    pub const CURRENT: Self = Self(6);
+    pub const CURRENT: Self = Self(7);
 
     /// O número da versão.
     ///
@@ -195,9 +197,21 @@ pub enum MapDocumentError {
         /// O id repetido.
         id: ObjectId,
     },
+    /// Duas luzes com o mesmo id, na mesma camada ou em camadas diferentes.
+    #[error("map document has duplicate light id {id}")]
+    DuplicateLightId {
+        /// O id repetido.
+        id: LightId,
+    },
+    /// Duas áreas de luz com o mesmo id, na mesma camada ou em camadas diferentes.
+    #[error("map document has duplicate light area id {id}")]
+    DuplicateAreaId {
+        /// O id repetido.
+        id: AreaId,
+    },
 }
 
-/// O documento do mapa (schema 6): nome, grid, fundo e camadas de baixo para
+/// O documento do mapa (schema 7): nome, grid, fundo, iluminação e camadas de baixo para
 /// cima. Lê por um único caminho que conhece a versão do esquema e escreve
 /// sempre a atual. Fora do crate é só leitura: a edição passa pelos comandos.
 ///
@@ -209,7 +223,7 @@ pub enum MapDocumentError {
 /// let map = MapDocument::new(DocumentName::new("Cripta do Rei Afogado")?);
 /// assert_eq!(map.schema_version(), SchemaVersion::CURRENT);
 /// assert_eq!(map.name().as_str(), "Cripta do Rei Afogado");
-/// assert_eq!(map.layers().len(), 3);
+/// assert_eq!(map.layers().len(), 4);
 /// # Ok::<(), daidalos_core::document::DocumentNameError>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -219,13 +233,15 @@ pub struct MapDocument {
     name: DocumentName,
     grid: GridSettings,
     background: Color,
+    lighting: LightingSettings,
     layers: Vec<Layer>,
 }
 
 impl MapDocument {
-    /// Mapa novo no esquema atual, com o grid padrão, o fundo pergaminho e
-    /// três camadas vazias, de baixo para cima: "Chão" ([`LayerId::FIRST`]),
-    /// "Paredes" ([`LayerId::SECOND`]) e "Objetos" ([`LayerId::THIRD`]).
+    /// Mapa novo no esquema atual, com o grid padrão, o fundo pergaminho, a
+    /// iluminação desligada e quatro camadas vazias, de baixo para cima: "Chão"
+    /// ([`LayerId::FIRST`]), "Paredes" ([`LayerId::SECOND`]), "Objetos"
+    /// ([`LayerId::THIRD`]) e "Iluminação" ([`LayerId::FOURTH`]).
     ///
     /// # Examples
     ///
@@ -245,10 +261,12 @@ impl MapDocument {
             name,
             grid: GridSettings::default(),
             background: MAP_BACKGROUND_DEFAULT,
+            lighting: LightingSettings::default(),
             layers: vec![
                 Layer::first_floor(),
                 Layer::first_walls(),
                 Layer::first_objects(),
+                Layer::first_lighting(),
             ],
         }
     }
@@ -333,6 +351,22 @@ impl MapDocument {
         self.background
     }
 
+    /// A iluminação do mapa: ligada ou não, e o ambiente fora das áreas.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::{DocumentName, MapDocument};
+    ///
+    /// let map = MapDocument::new(DocumentName::new("Taverna")?);
+    /// assert!(!map.lighting().enabled);
+    /// # Ok::<(), daidalos_core::document::DocumentNameError>(())
+    /// ```
+    #[must_use]
+    pub const fn lighting(&self) -> LightingSettings {
+        self.lighting
+    }
+
     /// As camadas, de baixo para cima (a última é desenhada por cima).
     ///
     /// # Examples
@@ -365,8 +399,9 @@ impl MapDocument {
         self.layers.iter().find(|layer| layer.id() == id)
     }
 
-    /// A caixa que junta as formas, os pontos das paredes (sem a espessura) e
-    /// os objetos (já girados e na escala) das camadas visíveis; `None` quando não há o que enquadrar ("Enquadrar tudo" sem o que enquadrar).
+    /// A caixa que junta as formas, os pontos das paredes (sem a espessura), os
+    /// objetos (já girados e na escala), as luzes (sem o raio) e as áreas de luz
+    /// das camadas visíveis; `None` quando não há o que enquadrar.
     ///
     /// # Examples
     ///
@@ -385,18 +420,21 @@ impl MapDocument {
                 let shapes = layer.shapes().iter().map(AreaFill::bounds);
                 let walls = layer.walls().iter().filter_map(wall_bounds);
                 let objects = layer.objects().iter().map(PlacedObject::bounds);
-                shapes.chain(walls).chain(objects)
+                shapes
+                    .chain(walls)
+                    .chain(objects)
+                    .chain(lighting_bounds(layer))
             })
             .reduce(WorldRect::union)
     }
 }
 
 /// Mutação só para os comandos do core (undo/redo).
-#[allow(
-    dead_code,
-    reason = "os comandos de camada e de forma (crates/core/src/commands) chamam; até lá só os testes"
-)]
 impl MapDocument {
+    pub(crate) const fn set_lighting(&mut self, lighting: LightingSettings) {
+        self.lighting = lighting;
+    }
+
     pub(crate) const fn layers_mut(&mut self) -> &mut Vec<Layer> {
         &mut self.layers
     }
@@ -417,9 +455,20 @@ impl TryFrom<RawMapDocument> for MapDocument {
             name: current.name,
             grid: current.grid,
             background: current.background,
+            lighting: current.lighting,
             layers: current.layers,
         })
     }
+}
+
+/// A posição de cada luz (sem o raio) e a caixa de cada área.
+fn lighting_bounds(layer: &Layer) -> impl Iterator<Item = WorldRect> {
+    let point = |at: WorldPoint| WorldRect::from_corners(at, at);
+    let lights = layer
+        .lights()
+        .iter()
+        .map(move |light| point(light.position));
+    lights.chain(layer.areas().iter().map(|area| area.geometry.bounds()))
 }
 
 fn wall_bounds(wall: &Wall) -> Option<WorldRect> {
@@ -428,62 +477,6 @@ fn wall_bounds(wall: &Wall) -> Option<WorldRect> {
         .iter()
         .map(|point| WorldRect::from_corners(first, *point))
         .reduce(WorldRect::union)
-}
-
-/// Os comandos acham camada, forma, parede e objeto pelo id: id repetido tornaria a
-/// edição ambígua, então o documento que o tem não abre.
-fn check_unique_ids(layers: &[Layer]) -> Result<(), MapDocumentError> {
-    let mut layer_ids = HashSet::new();
-    let mut shape_ids = HashSet::new();
-    let mut wall_ids = HashSet::new();
-    let mut opening_ids = HashSet::new();
-    let mut object_ids = HashSet::new();
-    for layer in layers {
-        if !layer_ids.insert(layer.id()) {
-            return Err(MapDocumentError::DuplicateLayerId { id: layer.id() });
-        }
-        let repeated = layer
-            .shapes()
-            .iter()
-            .find(|shape| !shape_ids.insert(shape.id()));
-        if let Some(shape) = repeated {
-            return Err(MapDocumentError::DuplicateShapeId { id: shape.id() });
-        }
-        check_unique_walls(layer.walls(), &mut wall_ids, &mut opening_ids)?;
-        check_unique_objects(layer.objects(), &mut object_ids)?;
-    }
-    Ok(())
-}
-
-fn check_unique_walls(
-    walls: &[Wall],
-    wall_ids: &mut HashSet<WallId>,
-    opening_ids: &mut HashSet<OpeningId>,
-) -> Result<(), MapDocumentError> {
-    for wall in walls {
-        if !wall_ids.insert(wall.id()) {
-            return Err(MapDocumentError::DuplicateWallId { id: wall.id() });
-        }
-        let repeated = wall
-            .openings()
-            .iter()
-            .find(|opening| !opening_ids.insert(opening.id));
-        if let Some(opening) = repeated {
-            return Err(MapDocumentError::DuplicateOpeningId { id: opening.id });
-        }
-    }
-    Ok(())
-}
-
-fn check_unique_objects(
-    objects: &[PlacedObject],
-    object_ids: &mut HashSet<ObjectId>,
-) -> Result<(), MapDocumentError> {
-    let repeated = objects.iter().find(|object| !object_ids.insert(object.id));
-    match repeated {
-        Some(object) => Err(MapDocumentError::DuplicateObjectId { id: object.id }),
-        None => Ok(()),
-    }
 }
 
 #[cfg(test)]

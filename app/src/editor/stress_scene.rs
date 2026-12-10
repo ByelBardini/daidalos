@@ -106,6 +106,8 @@ fn pack_object(index: usize, asset: &PackObject, cell: CellCoord) -> PlacedObjec
         scale: ObjectScale::DEFAULT,
         flip_x: false,
         flip_y: false,
+        light: None,
+        blocks_light: false,
     }
 }
 

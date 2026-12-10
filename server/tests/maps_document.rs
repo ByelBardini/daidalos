@@ -76,10 +76,11 @@ fn save_body(doc_version: u64, document: &Value) -> Value {
 
 fn document(name: &str, shapes: &Value) -> Value {
     json!({
-        "schema_version": 6,
+        "schema_version": 7,
         "name": name,
         "grid": {"color": "#000000", "opacity": 0.25, "thickness": 0.02, "style": "line", "visible": true},
         "background": "#d9cfb8",
+        "lighting": {"enabled": false, "ambient": {"color": "#1b2440", "darkness": 0.7}},
         "layers": [floor_layer(shapes), walls_layer(&json!([]))]
     })
 }
@@ -358,7 +359,7 @@ async fn textured_document_is_saved_and_opened_unchanged(pool: PgPool) -> TestRe
 }
 
 #[sqlx::test]
-async fn schema_3_document_from_an_old_app_is_accepted_and_returns_as_schema_6(
+async fn schema_3_document_from_an_old_app_is_accepted_and_returns_as_schema_7(
     pool: PgPool,
 ) -> TestResult {
     let library = library(&pool).await?;
@@ -379,7 +380,7 @@ async fn schema_3_document_from_an_old_app_is_accepted_and_returns_as_schema_6(
 
     assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
     let opened = library.open(&map).await?;
-    assert_eq!(opened["document"]["schema_version"], 6);
+    assert_eq!(opened["document"]["schema_version"], 7);
     let shape = &opened["document"]["layers"][0]["content"]["shapes"][0];
     assert_eq!(shape["fill"], json!({"kind": "color", "color": "#8a8273"}));
     assert_eq!(

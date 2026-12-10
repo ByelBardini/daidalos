@@ -241,6 +241,8 @@ impl ScatterPainting {
             scale: placement.scale,
             flip_x: false,
             flip_y: false,
+            light: None,
+            blocks_light: false,
         })
     }
 }

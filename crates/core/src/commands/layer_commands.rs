@@ -131,7 +131,7 @@ fn layer_index(document: &MapDocument, id: LayerId) -> Result<usize, CommandErro
 }
 
 /// O documento não abre com id repetido (`MapDocumentError`), então a camada
-/// que entra não pode trazer id de camada, forma ou objeto que já exista.
+/// que entra não pode trazer id de camada, forma, objeto, luz ou área que já exista.
 fn check_new_ids(document: &MapDocument, layer: &Layer) -> Result<(), CommandError> {
     if document.layer(layer.id()).is_some() {
         return Err(CommandError::DuplicateId {
@@ -147,13 +147,36 @@ fn check_new_ids(document: &MapDocument, layer: &Layer) -> Result<(), CommandErr
             id: shape.id().as_uuid(),
         });
     }
+    check_new_lighting(document, layer)?;
     check_new_objects(document, layer.objects())
+}
+
+fn check_new_lighting(document: &MapDocument, layer: &Layer) -> Result<(), CommandError> {
+    let layers = document.layers();
+    let lights: Vec<_> = layers.iter().flat_map(Layer::lights).collect();
+    let areas: Vec<_> = layers.iter().flat_map(Layer::areas).collect();
+    let light = layer
+        .lights()
+        .iter()
+        .find(|new| lights.iter().any(|light| light.id == new.id))
+        .map(|new| new.id.as_uuid());
+    let area = layer
+        .areas()
+        .iter()
+        .find(|new| areas.iter().any(|area| area.id == new.id))
+        .map(|new| new.id.as_uuid());
+    light
+        .or(area)
+        .map_or(Ok(()), |id| Err(CommandError::DuplicateId { id }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::fixtures::{document_with_layers, layer, layer_id, with_shapes};
+    use crate::commands::fixtures::{document_with_layers, layer, layer_id, lighting, with_shapes};
+    use crate::document::{AreaEffect, AreaId, LightArea, LightId, LightSource, PointLight};
+    use crate::geometry::{ShapeGeometry, WorldPoint};
+    use uuid::Uuid;
 
     fn order(document: &MapDocument) -> Vec<LayerId> {
         document.layers().iter().map(Layer::id).collect()
@@ -341,5 +364,55 @@ mod tests {
             }
         );
         assert_eq!(document, before);
+    }
+
+    #[test]
+    fn add_layer_bringing_a_light_or_area_id_already_used_refuses_duplicate() {
+        let mut document = document_with_layers(1);
+        let first = lit(2);
+        EditCommand::AddLayer {
+            layer: first.clone(),
+            index: 1,
+        }
+        .apply(&mut document)
+        .unwrap();
+        let before = document.clone();
+        for (layer, id) in repeating(&first) {
+            let add = EditCommand::AddLayer { layer, index: 2 };
+            assert_eq!(
+                add.apply(&mut document),
+                Err(CommandError::DuplicateId { id })
+            );
+        }
+        assert_eq!(document, before);
+    }
+
+    /// Duas camadas novas: uma repete só a luz de `first`, a outra só a área.
+    fn repeating(first: &Layer) -> [(Layer, Uuid); 2] {
+        let mut same_light = lit(3);
+        same_light.areas_mut().unwrap().clear();
+        let mut same_area = lit(3);
+        same_area.lights_mut().unwrap().clear();
+        [
+            (same_light, first.lights()[0].id.as_uuid()),
+            (same_area, first.areas()[0].id.as_uuid()),
+        ]
+    }
+
+    /// Camada de Iluminação `n` com uma luz e uma área de ids fixos.
+    fn lit(n: u128) -> Layer {
+        let mut target = lighting(n);
+        let at = WorldPoint::new(0.0, 0.0).unwrap();
+        target.lights_mut().unwrap().push(PointLight {
+            id: LightId::from_uuid(Uuid::from_u128(40)),
+            position: at,
+            source: LightSource::DEFAULT,
+        });
+        target.areas_mut().unwrap().push(LightArea {
+            id: AreaId::from_uuid(Uuid::from_u128(41)),
+            geometry: ShapeGeometry::ellipse(at, 1.0, 1.0).unwrap(),
+            effect: AreaEffect::MagicDarkness,
+        });
+        target
     }
 }

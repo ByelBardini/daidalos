@@ -171,6 +171,8 @@ impl ObjectPlacing {
             scale: self.scale,
             flip_x: self.flip_x,
             flip_y: self.flip_y,
+            light: None,
+            blocks_light: false,
         })
     }
 }

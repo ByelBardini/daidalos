@@ -326,6 +326,7 @@ const fn kind_key(kind: LayerKind) -> &'static str {
         LayerKind::Floor => "editor-layers-kind-floor",
         LayerKind::Walls => "editor-layers-kind-walls",
         LayerKind::Objects => "editor-layers-kind-objects",
+        LayerKind::Lighting => "editor-layers-kind-lighting",
     }
 }
 

@@ -1,6 +1,6 @@
 use uuid::Uuid;
 
-use super::super::fixtures::{document_with_layers, layer, layer_id, with_shapes};
+use super::super::fixtures::{document_with_layers, layer, layer_id, lighting, with_shapes};
 use crate::commands::{CommandError, EditCommand, HISTORY_LIMIT, History};
 use crate::document::{
     Color, Layer, LayerId, LayerName, MapDocument, Opening, OpeningId, OpeningKind, OpeningWidth,
@@ -387,4 +387,27 @@ fn history_keeps_200_wall_steps_and_undoes_them_back_to_the_start() {
     assert_eq!(document, first);
     while history.redo(&mut document).unwrap() {}
     assert_eq!(document.layer(WALLS).unwrap().walls().len(), 200);
+}
+
+#[test]
+fn wall_and_shape_commands_on_a_lighting_layer_refuse_with_wrong_layer_kind() {
+    let mut document = document_with_walls(&[1]);
+    let id = layer_id(9);
+    document.layers_mut().push(lighting(9));
+    let before = document.clone();
+    for command in four_commands(id) {
+        let expected = CommandError::WrongLayerKind {
+            id,
+            expected: "walls",
+        };
+        assert_eq!(command.apply(&mut document), Err(expected));
+    }
+    let shape = with_shapes(layer(5), &[7]).shapes()[0].clone();
+    let add = EditCommand::AddShape { layer: id, shape };
+    let expected = CommandError::WrongLayerKind {
+        id,
+        expected: "floor",
+    };
+    assert_eq!(add.apply(&mut document), Err(expected));
+    assert_eq!(document, before);
 }

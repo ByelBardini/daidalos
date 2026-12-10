@@ -71,7 +71,7 @@ mod tests {
 
     fn document_with(content: &str) -> String {
         format!(
-            r##"{{"schema_version":6,"name":"Cripta do Rei Afogado","grid":{{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true}},"background":"#d9cfb8","layers":[{{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{content}}}]}}"##
+            r##"{{"schema_version":7,"name":"Cripta do Rei Afogado","grid":{{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true}},"background":"#d9cfb8","layers":[{{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{content}}}]}}"##
         )
     }
 
@@ -191,5 +191,14 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(message.contains("got 11"), "{message}");
+    }
+
+    #[test]
+    fn request_refuses_a_light_radius_of_41_citing_the_value() {
+        let content = r##"{"kind":"lighting","lights":[{"id":"00000000-0000-7000-8000-0000000000e1","position":[1.0,1.0],"source":{"color":"#ffd9a0","intensity":0.9,"radius":41.0,"softness":0.5}}],"areas":[]}"##;
+        let message = serde_json::from_str::<SaveMapDocumentRequest>(&request_json("", content))
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains("got 41"), "{message}");
     }
 }

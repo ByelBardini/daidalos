@@ -355,7 +355,12 @@ mod map_editing {
     #[test]
     fn map_without_layers_asks_for_one() {
         let remove = |id| EditCommand::RemoveLayer { id };
-        let every_layer = [LayerId::FIRST, LayerId::SECOND, LayerId::THIRD];
+        let every_layer = [
+            LayerId::FIRST,
+            LayerId::SECOND,
+            LayerId::THIRD,
+            LayerId::FOURTH,
+        ];
         let mut dom = frame_after(every_layer.map(remove).to_vec());
         dom.rebuild_in_place();
         let html = dioxus_ssr::render(&dom);

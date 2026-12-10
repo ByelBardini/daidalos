@@ -111,6 +111,10 @@ fn blocked_hint(translator: &Translator, block: &LayerBlock) -> String {
             name,
             needs: LayerKind::Objects,
         } => ("editor-layer-blocked-objects-only", name),
+        LayerBlock::WrongKind {
+            name,
+            needs: LayerKind::Lighting,
+        } => ("editor-layer-blocked-lighting-only", name),
         LayerBlock::Locked { name } => ("editor-layer-blocked-locked", name),
         LayerBlock::Hidden { name } => ("editor-layer-blocked-hidden", name),
     };
