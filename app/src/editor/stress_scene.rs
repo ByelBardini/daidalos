@@ -1,5 +1,6 @@
 //! A cena de carga do spike do SVG (spec §3 e §9): 200×200 células, 3.000
-//! objetos do set inicial, 300 paredes sintéticas e 100 pontos de luz. É gerada por uma semente recebida por
+//! objetos do set inicial, 300 paredes sintéticas, 100 pontos de luz e o chão
+//! pintado (300 traços, 4.000 células, 100 recortes). É gerada por uma semente recebida por
 //! parâmetro com um PRNG próprio (sem crate de RNG): a mesma semente dá a
 //! mesma cena, e a medição se repete.
 
@@ -15,6 +16,8 @@ use daidalos_core::geometry::{CellCoord, WorldPoint};
 use uuid::Uuid;
 
 use crate::services::{ObjectPack, PackObject};
+
+mod painting;
 
 /// Lado do mapa da cena de carga, em células.
 pub const STRESS_SCENE_CELLS: i32 = 200;
@@ -62,6 +65,7 @@ pub struct StressScene {
     objects: Vec<PlacedObject>,
     walls: Vec<StressWall>,
     lit: Rc<MapDocument>,
+    painted: Rc<MapDocument>,
 }
 
 impl StressScene {
@@ -82,10 +86,12 @@ impl StressScene {
         // Sorteadas por último: objetos e paredes continuam os do spike.
         let lights = pack_lights(&mut random);
         let lit = Rc::new(lit_document(&objects, &walls, lights));
+        let painted = Rc::new(painting::painted_floor(&mut random));
         Self {
             objects,
             walls,
             lit,
+            painted,
         }
     }
 
@@ -108,6 +114,24 @@ impl StressScene {
     #[must_use]
     pub fn lit_document(&self) -> Rc<MapDocument> {
         Rc::clone(&self.lit)
+    }
+
+    /// O chão pintado, num documento à parte: o viewport o desenha por baixo
+    /// dos objetos, pelo mesmo caminho de um mapa aberto.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::editor::stress_scene::StressScene;
+    /// use daidalos_core::document::LayerId;
+    ///
+    /// let painted = StressScene::generate(7).painted_document();
+    /// let floor = painted.layer(LayerId::FIRST).expect("floor layer");
+    /// assert_eq!(floor.shapes().len(), 400);
+    /// ```
+    #[must_use]
+    pub fn painted_document(&self) -> Rc<MapDocument> {
+        Rc::clone(&self.painted)
     }
 
     /// As paredes, na ordem em que foram geradas.

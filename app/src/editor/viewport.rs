@@ -351,6 +351,7 @@ pub fn Viewport(
             "aria-hidden": "true",
             rect { width: "100%", height: "100%", fill: background.to_hex() }
             if let Some(scene) = scene {
+                MapLayers { camera, size, document: scene.painted_document(), pending: None }
                 StressLayer { camera, size, scene }
             }
             if let Some(document) = document {

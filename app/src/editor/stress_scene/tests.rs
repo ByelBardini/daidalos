@@ -1,10 +1,13 @@
-use daidalos_core::document::{GridSettings, Layer};
+use daidalos_core::document::{AreaFill, FloorGeometry, GridSettings, Layer};
 use daidalos_core::geometry::PixelsPerCell;
 use daidalos_core::lighting::{light_scene, nudge_off_walls};
 use dioxus::prelude::*;
 
 use super::*;
+use crate::editor::brush_stroke::BrushStroke;
 use crate::editor::camera::{Camera, ViewportSize};
+use crate::editor::erasing::EraserStroke;
+use crate::editor::paint_settings::PaintSettings;
 use crate::editor::viewport::{Viewport, ViewportProps};
 
 fn inside_map(cell: CellCoord, last: i32) -> bool {
@@ -220,6 +223,88 @@ fn viewport_lights_the_stress_scene() {
     assert!(html.contains("class=\"lighting-light\""));
 }
 
+fn painted_items(seed: u32) -> Vec<AreaFill> {
+    let document = StressScene::generate(seed).painted_document();
+    document
+        .layers()
+        .iter()
+        .flat_map(Layer::shapes)
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn painted_floor_has_300_strokes_half_of_them_soft() {
+    let items = painted_items(7);
+    let softness: Vec<f32> = items
+        .iter()
+        .filter_map(|item| match item.geometry() {
+            FloorGeometry::Brush(path) => Some(path.softness().get()),
+            FloorGeometry::Shape(_) | FloorGeometry::Cells(_) => None,
+        })
+        .collect();
+    assert_eq!(softness.len(), 300);
+    assert_eq!(softness.iter().filter(|&&value| value > 0.0).count(), 150);
+}
+
+#[test]
+fn painted_floor_has_4000_cells_and_100_erasures() {
+    let items = painted_items(7);
+    let cells: usize = items
+        .iter()
+        .map(|item| match item.geometry() {
+            FloorGeometry::Cells(set) => set.cells().len(),
+            FloorGeometry::Shape(_) | FloorGeometry::Brush(_) => 0,
+        })
+        .sum();
+    let erasures: usize = items.iter().map(|item| item.erasures().len()).sum();
+    assert_eq!((cells, erasures), (4_000, 100));
+}
+
+#[test]
+fn every_painted_item_has_its_own_id() {
+    let ids: std::collections::HashSet<_> = painted_items(7).iter().map(AreaFill::id).collect();
+    assert_eq!(ids.len(), 400);
+}
+
+#[test]
+fn same_seed_gives_the_same_painting() {
+    assert_eq!(painted_items(7).len(), 400);
+    assert_eq!(painted_items(7), painted_items(7));
+    assert_ne!(painted_items(7), painted_items(8));
+}
+
+#[test]
+fn painted_floor_uses_both_textures_and_solid_colours() {
+    let items = painted_items(7);
+    let textured = items
+        .iter()
+        .filter(|item| matches!(item.fill(), Some(Paint::Texture { .. })))
+        .count();
+    assert!(textured > 0 && textured < items.len(), "{textured}");
+}
+
+#[test]
+fn viewport_paints_the_stress_scene_under_its_objects() {
+    let camera = Camera::new(
+        WorldPoint::new(-1.0, -1.0).expect("finite"),
+        PixelsPerCell::new(17.5).expect("in range"),
+    );
+    let props = ViewportProps::builder()
+        .camera(camera)
+        .size(ViewportSize::new(956.0, 718.0).expect("valid size"))
+        .grid(GridSettings::default())
+        .scene(Some(Rc::new(StressScene::generate(7))))
+        .build();
+    let mut dom = VirtualDom::new_with_props(Viewport, props);
+    dom.rebuild_in_place();
+    let html = dioxus_ssr::render(&dom);
+    let at = |class: &str| html.find(class).expect(class);
+    assert!(at("class=\"map-layer\"") < at("class=\"stress-scene\""));
+    assert!(html.contains("<mask"));
+    assert!(html.contains("<pattern"));
+}
+
 /// Medição (spec §9): `cargo test --release -p daidalos-app --lib
 /// stress_scene -- --ignored --nocapture`.
 #[test]
@@ -255,4 +340,43 @@ fn measure_light_scene_after_an_edit() {
         visible_lights(-1.0, 17.5),
         visible_lights(-1.0, 10.0)
     );
+}
+
+/// Medição da prévia da pintura, que se refaz a cada render: o mesmo comando
+/// de [`measure_light_scene_after_an_edit`].
+#[test]
+#[ignore = "medição de tempo, rodar em release"]
+fn measure_paint_preview() {
+    let items = painted_items(7);
+    let at = |step: u16| {
+        let along = f32::from(step) * 0.25;
+        WorldPoint::new(10.0 + along, 10.0 + along).expect("finite")
+    };
+    let id = items[0].id();
+    let settings = PaintSettings::default();
+    let mut brush = BrushStroke::start(id, &settings, at(0));
+    let mut eraser = EraserStroke::start(&settings, at(0), &items);
+    // 600 pontos: um traço longo, atravessando 150 células.
+    for step in 1..600 {
+        brush.extend(at(step));
+        eraser.extend(at(step), &items);
+    }
+    let median = |run: &dyn Fn()| {
+        let mut millis: Vec<f64> = (0..21)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                run();
+                start.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect();
+        millis.sort_by(f64::total_cmp);
+        millis[10]
+    };
+    let item = median(&|| {
+        std::hint::black_box(brush.item());
+    });
+    let preview = median(&|| {
+        std::hint::black_box(eraser.preview(std::hint::black_box(&items)));
+    });
+    println!("600 points: brush item {item:.3} ms, eraser preview {preview:.2} ms");
 }
