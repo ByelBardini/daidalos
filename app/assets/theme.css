@@ -989,6 +989,15 @@ kbd {
   white-space: normal;
 }
 
+/* A amostra fica no fim da barra, junto dos painéis: o seletor abre para a
+   esquerda para não passar da borda do viewport. */
+.light-bar .color-popover,
+.area-bar .color-popover,
+.object-bar--stacked .color-popover {
+  right: 0;
+  left: auto;
+}
+
 .color-popover:focus-visible {
   outline: none;
 }
