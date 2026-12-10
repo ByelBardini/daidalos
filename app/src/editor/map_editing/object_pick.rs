@@ -69,5 +69,6 @@ impl MapEditing {
         let objects = layer.objects();
         self.object_selection
             .retain(|id| objects.iter().any(|object| object.id == *id));
+        self.lighting_selection.retain_in(layer);
     }
 }

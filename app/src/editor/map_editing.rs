@@ -5,10 +5,12 @@
 use daidalos_core::commands::{CommandError, EditCommand, History};
 use daidalos_core::document::{Layer, LayerId, MapDocument, ObjectId, ShapeId, Wall};
 
+use crate::editor::light_selection::LightingPick;
 use crate::editor::tool::EditorTool;
 use crate::editor::wall_selection::WallSelection;
 
 mod layer_block;
+mod light_pick;
 mod object_pick;
 
 pub use layer_block::{LayerBlock, LayerKind};
@@ -35,6 +37,7 @@ pub struct MapEditing {
     selection: Vec<ShapeId>,
     wall_selection: WallSelection,
     object_selection: Vec<ObjectId>,
+    lighting_selection: LightingPick,
     revision: u64,
 }
 
@@ -63,6 +66,7 @@ impl MapEditing {
             selection: Vec::new(),
             wall_selection: WallSelection::default(),
             object_selection: Vec::new(),
+            lighting_selection: LightingPick::default(),
             revision: 0,
         }
     }
@@ -297,6 +301,7 @@ impl MapEditing {
         self.selection.clear();
         self.wall_selection = WallSelection::default();
         self.object_selection.clear();
+        self.lighting_selection = LightingPick::default();
     }
 
     /// As paredes e aberturas selecionadas, todas da camada ativa.
@@ -337,7 +342,7 @@ impl MapEditing {
         self.keep_selection_in_active_layer();
     }
 
-    /// Há forma, parede, abertura ou objeto selecionado.
+    /// Há forma, parede, abertura, objeto, luz ou área selecionada.
     ///
     /// # Examples
     ///
@@ -352,7 +357,8 @@ impl MapEditing {
     #[must_use]
     pub fn has_selection(&self) -> bool {
         let areas = !self.selection.is_empty() || !self.wall_selection.is_empty();
-        areas || !self.object_selection.is_empty()
+        let placed = !self.object_selection.is_empty() || !self.lighting_selection.is_empty();
+        areas || placed
     }
 
     /// As paredes da camada ativa (vazio no Chão ou sem camada).

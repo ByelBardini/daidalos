@@ -1,17 +1,20 @@
-//! Painéis da direita da moldura: Camadas (`layers_panel.rs`) e, nas
+//! Painéis da direita da moldura: Camadas (`layers_panel.rs`), Iluminação do
+//! mapa (`lighting_panel.rs`) e, nas
 //! ferramentas de objeto, Objetos (`objects_panel.rs`). O estilo da forma mora
 //! na barra sobre o viewport (`style_bar.rs`).
 
-use daidalos_core::document::LayerId;
+use daidalos_core::document::{LayerId, LightingSettings};
 use dioxus::prelude::*;
 
 use super::layers_panel::{LayerRow, LayersPanel, LayersPanelEvent};
+use super::lighting_panel::LightingPanel;
 use super::objects_panel::{ObjectsPanel, ObjectsPanelEvent, ObjectsPanelState};
 
 /// Coluna dos painéis: Camadas com `layers` (de cima para baixo), a ativa e a
 /// opacidade dela (0–100). Sem `on_layer_event` (sem documento) o painel
-/// Camadas não cria nada. O painel Objetos aparece abaixo quando há `objects`
-/// e `on_object_event`.
+/// Camadas não cria nada. A Iluminação do mapa aparece sempre que há
+/// `lighting` (sem `on_lighting`, desabilitada). O painel Objetos aparece
+/// abaixo quando há `objects` e `on_object_event`.
 ///
 /// # Examples
 ///
@@ -34,6 +37,8 @@ pub fn SidePanels(
     #[props(default)] active_layer: Option<LayerId>,
     #[props(default)] layer_opacity: Option<u8>,
     #[props(default)] on_layer_event: Option<EventHandler<LayersPanelEvent>>,
+    #[props(default)] lighting: Option<LightingSettings>,
+    #[props(default)] on_lighting: Option<EventHandler<LightingSettings>>,
     #[props(default)] objects: Option<ObjectsPanelState>,
     #[props(default)] on_object_event: Option<EventHandler<ObjectsPanelEvent>>,
 ) -> Element {
@@ -44,6 +49,17 @@ pub fn SidePanels(
                 active: active_layer,
                 opacity: layer_opacity,
                 on_event: on_layer_event,
+            }
+            if let Some(settings) = lighting {
+                LightingPanel {
+                    settings,
+                    disabled: on_lighting.is_none(),
+                    on_change: move |next| {
+                        if let Some(on_lighting) = on_lighting {
+                            on_lighting.call(next);
+                        }
+                    },
+                }
             }
             if let (Some(state), Some(on_event)) = (objects, on_object_event) {
                 ObjectsPanel { state, on_event }

@@ -24,6 +24,7 @@ pub(in super::super) struct ScatterToolState {
     cursor: Signal<Option<WorldPoint>>,
     start: Callback<WorldPoint>,
     finish: Callback<()>,
+    editing: Signal<Option<MapEditing>>,
 }
 
 /// A semente de um arraste: as duas metades do id, para o relógio do UUID v7
@@ -66,7 +67,14 @@ impl ScatterToolState {
             if !painting.peek().is_painting() {
                 return;
             }
-            let objects = painting.write().finish(|| ids.object_id());
+            let Some(document) = editing
+                .peek()
+                .as_ref()
+                .map(|state| state.document().clone())
+            else {
+                return;
+            };
+            let objects = painting.write().finish(&document, || ids.object_id());
             add_scattered(editing, objects);
         });
         Self {
@@ -74,6 +82,7 @@ impl ScatterToolState {
             cursor: use_signal(|| None),
             start,
             finish,
+            editing,
         }
     }
 
@@ -138,7 +147,10 @@ impl ScatterToolState {
     pub(super) fn view(self) -> Option<DraftView> {
         let painting = self.painting.read();
         // A prévia não entra no documento: os ids não são sorteados.
-        let objects = painting.objects(|| ObjectId::from_uuid(Uuid::nil()));
+        let guard = self.editing.read();
+        let objects = guard.as_ref().map_or_else(Vec::new, |state| {
+            painting.objects(state.document(), || ObjectId::from_uuid(Uuid::nil()))
+        });
         let center = *self.cursor.read();
         let radius = painting.brush().radius();
         let shown = center.is_some() || !objects.is_empty();

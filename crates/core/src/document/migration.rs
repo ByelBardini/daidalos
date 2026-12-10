@@ -4,6 +4,7 @@ use thiserror::Error;
 use super::color::Color;
 use super::grid::GridSettings;
 use super::layer::Layer;
+use super::lighting::LightingSettings;
 use super::map_document::{DocumentName, SchemaVersion};
 
 /// `schema_version` que este código não sabe ler, ou documento que não tem a
@@ -16,7 +17,7 @@ use super::map_document::{DocumentName, SchemaVersion};
 ///
 /// assert_eq!(
 ///     MigrationError::FromTheFuture { found: 9 }.to_string(),
-///     "map document schema_version must be <= 6, got 9",
+///     "map document schema_version must be <= 7, got 9",
 /// );
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -48,7 +49,7 @@ pub enum MigrationError {
 /// O documento como está gravado, em qualquer versão conhecida: o schema 1
 /// não tem `layers`, do 2 em diante têm; o 2 sempre traz o `fill` das formas, o 3
 /// grava `null` na forma sem preenchimento, o 4 grava a pintura (`Paint`), o 5
-/// acrescenta o tipo de camada de Paredes e o 6 o de Objetos.
+/// acrescenta o tipo de camada de Paredes, o 6 o de Objetos e o 7 a iluminação.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawMapDocument {
@@ -56,6 +57,8 @@ pub(super) struct RawMapDocument {
     pub(super) name: DocumentName,
     pub(super) grid: GridSettings,
     pub(super) background: Color,
+    #[serde(default)]
+    pub(super) lighting: LightingSettings,
     #[serde(default)]
     pub(super) layers: Option<Vec<Layer>>,
 }
@@ -67,6 +70,7 @@ pub(super) struct UpgradedDocument {
     pub(super) name: DocumentName,
     pub(super) grid: GridSettings,
     pub(super) background: Color,
+    pub(super) lighting: LightingSettings,
     pub(super) layers: Vec<Layer>,
 }
 
@@ -78,13 +82,17 @@ pub(super) struct UpgradedDocument {
 /// quem faz é a leitura de `AreaFill`, que aceita as duas formas, então a
 /// passagem aqui só muda a versão. 4 → 5: o único acréscimo é o tipo de camada
 /// `walls`, que o schema 4 nunca grava; a passagem só aceita a versão. 5 → 6:
-/// o mesmo para o tipo `objects`; mapa antigo não ganha a camada.
+/// o mesmo para o tipo `objects`; mapa antigo não ganha a camada. 6 → 7:
+/// entram `lighting`, o tipo de camada `lighting` e a luz e o bloqueio dos
+/// objetos, todos com padrão na leitura (`serde(default)`): o mapa antigo abre
+/// desligado, sem camada nova e com os objetos apagados.
 pub(super) fn upgrade(raw: RawMapDocument) -> Result<UpgradedDocument, MigrationError> {
     let layers = upgraded_layers(raw.schema_version, raw.layers)?;
     Ok(UpgradedDocument {
         name: raw.name,
         grid: raw.grid,
         background: raw.background,
+        lighting: raw.lighting,
         layers,
     })
 }
@@ -115,6 +123,7 @@ mod tests {
             name: DocumentName::new("Taverna").unwrap(),
             grid: GridSettings::default(),
             background: Color::rgb(0, 0, 0),
+            lighting: LightingSettings::default(),
             layers,
         }
     }
@@ -177,11 +186,11 @@ mod tests {
 
     #[test]
     fn future_version_refuses_citing_it() {
-        let refused = upgrade(raw_at(7, Some(Vec::new()))).unwrap_err();
-        assert_eq!(refused, MigrationError::FromTheFuture { found: 7 });
+        let refused = upgrade(raw_at(8, Some(Vec::new()))).unwrap_err();
+        assert_eq!(refused, MigrationError::FromTheFuture { found: 8 });
         assert_eq!(
             refused.to_string(),
-            "map document schema_version must be <= 6, got 7"
+            "map document schema_version must be <= 7, got 8"
         );
     }
 
@@ -191,7 +200,7 @@ mod tests {
         assert_eq!(refused, MigrationError::Unknown { found: 0 });
         assert_eq!(
             refused.to_string(),
-            "map document schema_version must be 1..=6, got 0"
+            "map document schema_version must be 1..=7, got 0"
         );
     }
 }

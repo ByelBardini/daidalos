@@ -482,6 +482,51 @@ kbd {
   right: 3px;
 }
 
+/* Painel Iluminação do mapa (editor/frame/lighting_panel.rs) */
+.lighting-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--color-label);
+}
+
+.lighting-panel__presets .segmented__option {
+  flex: 1 1 auto;
+  padding: 0 6px;
+}
+
+.lighting-panel__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lighting-panel__row .slider {
+  min-width: 0;
+}
+
+/* A coluna rola e fica na borda da janela: o seletor abre para a esquerda e
+   para cima. */
+.lighting-panel__color {
+  position: relative;
+}
+
+.lighting-panel__color .color-popover {
+  top: auto;
+  right: 0;
+  bottom: calc(100% + 8px);
+  left: auto;
+}
+
+.lighting-panel__note {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--color-input);
+  color: var(--color-muted-foreground);
+}
+
 /* Painel Camadas (editor/frame/layers_panel.rs) */
 .panel-section__actions {
   display: flex;
@@ -676,6 +721,34 @@ kbd {
   color: var(--color-foreground);
 }
 
+/* O número ao lado do controle também se digita (editor/frame/bar_number.rs) */
+.bar-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.bar-number__field {
+  box-sizing: border-box;
+  width: calc(4ch + 6px);
+  height: 24px;
+  padding: 0 2px;
+  border: 1px solid var(--color-input);
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.bar-number__field:focus-visible {
+  outline: none;
+  border-color: var(--color-primary);
+}
+
+.bar-number__field::placeholder {
+  color: inherit;
+}
+
 .object-bar__slider {
   flex: none;
   width: 72px;
@@ -689,6 +762,37 @@ kbd {
 .object-bar__action[aria-pressed="true"] {
   background: var(--color-muted);
   color: var(--color-primary);
+}
+
+.object-bar__row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Seleção de objetos: a luz e o bloqueio numa segunda linha (cabe em 1280 px) */
+.object-bar--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  height: auto;
+}
+
+.object-bar--stacked .object-bar__row {
+  justify-content: center;
+  height: 30px;
+}
+
+.object-bar--stacked .object-bar__row + .object-bar__row {
+  padding-top: 5px;
+  height: 36px;
+  border-top: 1px solid var(--color-divider);
+}
+
+.object-bar__mixed {
+  margin-left: 6px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-foreground);
 }
 
 .segmented {
@@ -911,6 +1015,39 @@ kbd {
   border: 1px solid var(--color-input);
   border-radius: var(--radius);
   white-space: normal;
+}
+
+/* A amostra fica no fim da barra, junto dos painéis: o seletor abre para a
+   esquerda para não passar da borda do viewport. */
+.light-bar .color-popover,
+.area-bar .color-popover,
+.object-bar--stacked .color-popover {
+  right: 0;
+  left: auto;
+}
+
+/* Barra da área em duas linhas: o que ela é em cima, os valores embaixo */
+.area-bar {
+  flex-direction: column;
+  align-items: stretch;
+  height: auto;
+  gap: 0;
+}
+
+.area-bar__row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 30px;
+}
+
+.area-bar__row + .area-bar__row {
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 6px;
+  height: 37px;
+  border-top: 1px solid var(--color-divider);
 }
 
 .color-popover:focus-visible {
@@ -1198,6 +1335,36 @@ kbd {
   stroke-width: 1.5px;
 }
 
+/* Marcadores de luz (editor/viewport/light_markers.rs): só no editor. */
+.light-marker {
+  stroke: var(--color-panel);
+  stroke-width: 2px;
+}
+
+/* Contorno das áreas de luz (editor/viewport/area_outlines.rs): só no editor. */
+.area-outline {
+  fill: none;
+  stroke: var(--color-guide);
+  stroke-width: 1.5px;
+  stroke-dasharray: 6 4;
+}
+
+/* Prévia da próxima luz: o alcance tracejado e o centro. */
+.draft-light-radius,
+.draft-light-center {
+  fill: none;
+  stroke: var(--color-primary);
+}
+
+.draft-light-radius {
+  stroke-width: 1.5px;
+  stroke-dasharray: 6 4;
+}
+
+.draft-light-center {
+  stroke-width: 2px;
+}
+
 .snap-cross {
   fill: none;
   stroke: var(--color-guide);
@@ -1223,6 +1390,13 @@ kbd {
   fill: var(--color-card);
   stroke: var(--color-selection);
   stroke-width: 1.5px;
+}
+
+.selection-radius {
+  fill: none;
+  stroke: var(--color-selection);
+  stroke-width: 1.5px;
+  stroke-dasharray: 6 4;
 }
 
 .rotate-stem {

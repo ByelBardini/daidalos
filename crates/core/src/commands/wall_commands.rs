@@ -89,12 +89,12 @@ pub(super) fn replace_walls(
 pub(super) fn ensure_floor(document: &mut MapDocument, id: LayerId) -> Result<(), CommandError> {
     match existing_layer_mut(document, id)?.content() {
         LayerContent::Floor { .. } => Ok(()),
-        LayerContent::Walls { .. } | LayerContent::Objects { .. } => {
-            Err(CommandError::WrongLayerKind {
-                id,
-                expected: "floor",
-            })
-        }
+        LayerContent::Walls { .. }
+        | LayerContent::Objects { .. }
+        | LayerContent::Lighting { .. } => Err(CommandError::WrongLayerKind {
+            id,
+            expected: "floor",
+        }),
     }
 }
 

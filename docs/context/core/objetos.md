@@ -1,10 +1,10 @@
 # core — objeto colocado
 
-Os valores da camada de Objetos. No documento vivem em `LayerContent::Objects` (schema 6, ver [`documento.md`](documento.md)); o id é único no documento inteiro.
+Os valores da camada de Objetos. No documento vivem em `LayerContent::Objects` (schema 7, ver [`documento.md`](documento.md)); o id é único no documento inteiro.
 
 | Arquivo | Tipos públicos |
 | ------- | -------------- |
-| `src/document/placed_object.rs` (testes em `placed_object/tests.rs`) | `PlacedObject { id, asset, position, size, rotation, scale, flip_x, flip_y }` (campos públicos; `oriented_box()`, `bounds()`, `contains(point)`), `ObjectSize` (`new`, `width`, `height`), `Rotation` (`new`, `degrees`, `Default` 0), `ObjectScale` (`new`, `get`, `DEFAULT` 1), `ObjectError::{InvalidAssetId, SizeOutOfRange, RotationNotFinite, ScaleOutOfRange}` |
+| `src/document/placed_object.rs` (testes em `placed_object/tests.rs`) | `PlacedObject { id, asset, position, size, rotation, scale, flip_x, flip_y, light: Option<LightSource>, blocks_light }` (campos públicos; `oriented_box()`, `bounds()`, `contains(point)`), `ObjectSize` (`new`, `width`, `height`), `Rotation` (`new`, `degrees`, `Default` 0), `ObjectScale` (`new`, `get`, `DEFAULT` 1), `ObjectError::{InvalidAssetId, SizeOutOfRange, RotationNotFinite, ScaleOutOfRange}` |
 | `src/document/object_ref.rs` | `ObjectRef::{Builtin { id }, Upload { hash: ContentHash }}` (`kind` snake_case), `ObjectAssetId` (`new`, `as_str`) |
 | `src/document/ids.rs` | `ObjectId` |
 | `src/geometry/oriented_box.rs` | `OrientedBox` (`new(center, half_width, half_height, degrees)`, `corners`, `contains`, `bounds`) |
@@ -18,7 +18,7 @@ Os valores da camada de Objetos. No documento vivem em `LayerContent::Objects` (
 | `ObjectScale` | `0.1..=10` | número |
 | `ObjectAssetId` | a regra do `TextureId` (1..=40 de `a-z`, `0-9`, `-`) | texto |
 
-JSON (todos os campos obrigatórios, desconhecido recusado): `{"id":"<uuid>","asset":{"kind":"builtin","id":"mesa"},"position":[4.0,5.0],"size":{"width":2.0,"height":1.0},"rotation":90.0,"scale":1.0,"flip_x":false,"flip_y":false}`.
+JSON (desconhecido recusado; só `light` e `blocks_light` têm padrão, `null` e `false`, e são sempre escritos): `{"id":"<uuid>","asset":{"kind":"builtin","id":"mesa"},"position":[4.0,5.0],"size":{"width":2.0,"height":1.0},"rotation":90.0,"scale":1.0,"flip_x":false,"flip_y":false,"light":null,"blocks_light":false}`. `light` sai do centro do objeto e o raio não escala com ele; `blocks_light` faz a caixa girada projetar sombra ([`iluminacao.md`](iluminacao.md)).
 
 ## Geometria
 
@@ -49,4 +49,4 @@ JSON (todos os campos obrigatórios, desconhecido recusado): `{"id":"<uuid>","as
 | `ReplaceObjects { layer, objects }` | troca por id, mantendo a ordem | `ReplaceObjects` com os de antes |
 
 - Ordem de conferência: camada (`LayerNotFound`) → tipo (`WrongLayerKind { expected: "objects" }`) → trava (`LayerLocked`, inversos incluídos) → ids (`ObjectNotFound`; `DuplicateId` para id repetido na lista ou no documento) → posições (`IndexOutOfRange`; no `ArrangeObjects`, `ObjectPositionOutOfRange` para posição repetida ou fora da camada). Recusado, o documento não muda.
-- `AddLayer` também recusa (`DuplicateId`) camada que traz id de objeto já usado ou repetido.
+- `AddLayer` também recusa (`DuplicateId`) camada que traz id de objeto, de luz ou de área já usado.

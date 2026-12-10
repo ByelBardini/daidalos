@@ -8,11 +8,12 @@
 
 use std::sync::Arc;
 
-use daidalos_core::document::PlacedObject;
+use daidalos_core::document::{PlacedObject, PointLight};
 use daidalos_core::geometry::{ShapeGeometry, WorldPoint};
 use dioxus::prelude::*;
 
 use super::ScreenShape;
+use super::light_markers::MARKER_RADIUS_PX;
 use super::object_layer::{
     ObjectDataCache, ObjectDefs, ObjectImage, ObjectImageDef, ObjectSvg, object_svg,
 };
@@ -62,6 +63,8 @@ pub enum DraftShape {
     },
     /// O próximo objeto da ferramenta Objeto, sob o cursor.
     Object(PlacedObject),
+    /// A próxima luz da ferramenta Luz: o centro e o círculo do raio.
+    Light(PointLight),
     /// A dispersão: o círculo do pincel e o que o arraste vai criar.
     Scatter {
         /// O cursor; sem ele, sem círculo.
@@ -168,6 +171,7 @@ pub(super) fn DraftOverlay(camera: Camera, draft: DraftView) -> Element {
                 Some(DraftShape::Wall { points, cursor }) => rsx! { DraftPolygon { camera, points, cursor, closes: false } },
                 Some(DraftShape::Opening { preview, label }) => rsx! { DraftOpening { camera, preview, label } },
                 Some(DraftShape::Object(object)) => rsx! { DraftObject { camera, object } },
+                Some(DraftShape::Light(light)) => rsx! { DraftLight { camera, light } },
                 Some(DraftShape::Scatter { center, radius, objects }) => rsx! {
                     DraftScatter { camera, center, radius, objects }
                 },
@@ -229,6 +233,19 @@ fn DraftObject(camera: Camera, object: PlacedObject) -> Element {
             transform,
             opacity: "0.5",
         }
+    }
+}
+
+/// O centro e o alcance da próxima luz, no ponto onde o clique a poria.
+#[component]
+fn DraftLight(camera: Camera, light: PointLight) -> Element {
+    let Ok(at) = camera.world_to_screen(light.position) else {
+        return rsx! {};
+    };
+    let reach = light.source.radius.get() * camera.zoom().get();
+    rsx! {
+        circle { class: "draft-light-radius", cx: "{at.x()}", cy: "{at.y()}", r: "{reach}" }
+        circle { class: "draft-light-center", cx: "{at.x()}", cy: "{at.y()}", r: "{MARKER_RADIUS_PX}" }
     }
 }
 

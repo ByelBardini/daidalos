@@ -30,6 +30,8 @@ fn object(n: u128, at: (f32, f32), size: (f32, f32)) -> PlacedObject {
         scale: ObjectScale::DEFAULT,
         flip_x: false,
         flip_y: false,
+        light: None,
+        blocks_light: false,
     }
 }
 

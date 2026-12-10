@@ -1,10 +1,13 @@
 //! O editor de mapas: viewport, câmera, ferramentas e painéis. A conta
 //! mundo ↔ tela vive só em [`camera`].
 
+pub mod area_drawing;
 pub mod camera;
 pub mod fps_meter;
 pub mod frame;
 pub mod history_keys;
+pub mod light_placing;
+pub mod light_selection;
 pub mod map_editing;
 pub mod navigation_keys;
 pub mod object_placing;

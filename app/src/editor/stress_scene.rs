@@ -1,10 +1,15 @@
 //! A cena de carga do spike do SVG (spec §3 e §9): 200×200 células, 3.000
-//! objetos do set inicial e 300 paredes sintéticas. É gerada por uma semente recebida por
+//! objetos do set inicial, 300 paredes sintéticas e 100 pontos de luz. É gerada por uma semente recebida por
 //! parâmetro com um PRNG próprio (sem crate de RNG): a mesma semente dá a
 //! mesma cena, e a medição se repete.
 
+use std::rc::Rc;
+
+use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{
-    Color, ObjectAssetId, ObjectId, ObjectRef, ObjectScale, PlacedObject, Rotation,
+    Color, DocumentName, LayerId, LightId, LightSource, LightingSettings, MapDocument,
+    ObjectAssetId, ObjectId, ObjectRef, ObjectScale, Paint, PlacedObject, PointLight, Rotation,
+    Wall, WallId, WallThickness,
 };
 use daidalos_core::geometry::{CellCoord, WorldPoint};
 use uuid::Uuid;
@@ -17,6 +22,8 @@ pub const STRESS_SCENE_CELLS: i32 = 200;
 pub const STRESS_SCENE_OBJECTS: usize = 3_000;
 /// Quantas paredes a cena tem.
 pub const STRESS_SCENE_WALLS: usize = 300;
+/// Quantos pontos de luz a cena tem.
+pub const STRESS_SCENE_LIGHTS: usize = 100;
 /// A semente da cena que a flag `--stress-scene` abre (a do mockup).
 pub const STRESS_SCENE_SEED: u32 = 7;
 
@@ -54,6 +61,7 @@ pub struct StressWall {
 pub struct StressScene {
     objects: Vec<PlacedObject>,
     walls: Vec<StressWall>,
+    lit: Rc<MapDocument>,
 }
 
 impl StressScene {
@@ -61,23 +69,45 @@ impl StressScene {
     #[must_use]
     pub fn generate(seed: u32) -> Self {
         let mut random = ParkMiller::new(seed);
-        let objects = ObjectPack::all()
+        let objects: Vec<_> = ObjectPack::all()
             .iter()
             .cycle()
             .take(STRESS_SCENE_OBJECTS)
             .enumerate()
             .map(|(index, asset)| pack_object(index, asset, random.cell()))
             .collect();
-        let walls = (0..STRESS_SCENE_WALLS)
+        let walls: Vec<_> = (0..STRESS_SCENE_WALLS)
             .map(|_| random_wall(&mut random))
             .collect();
-        Self { objects, walls }
+        // Sorteadas por último: objetos e paredes continuam os do spike.
+        let lights = pack_lights(&mut random);
+        let lit = Rc::new(lit_document(&objects, &walls, lights));
+        Self {
+            objects,
+            walls,
+            lit,
+        }
     }
 
     /// Os objetos, na ordem em que foram gerados.
     #[must_use]
     pub fn objects(&self) -> &[PlacedObject] {
         &self.objects
+    }
+
+    /// A cena como documento com a iluminação ligada: as luzes e, para as
+    /// sombras, as paredes e os objetos. É dele que sai o mapa de luz.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::editor::stress_scene::StressScene;
+    ///
+    /// assert!(StressScene::generate(7).lit_document().lighting().enabled);
+    /// ```
+    #[must_use]
+    pub fn lit_document(&self) -> Rc<MapDocument> {
+        Rc::clone(&self.lit)
     }
 
     /// As paredes, na ordem em que foram geradas.
@@ -93,20 +123,111 @@ impl StressScene {
     reason = "ids do catálogo, célula em 0..200 e giro em 0..360 sempre valem"
 )]
 fn pack_object(index: usize, asset: &PackObject, cell: CellCoord) -> PlacedObject {
-    let centre = |edge: i32| f32::from(u8::try_from(edge).expect("cell in 0..200")) + 0.5;
     let degrees = u16::try_from(index * OBJECT_TURN_STEP_DEGREES % 360).expect("below 360");
     PlacedObject {
         id: ObjectId::from_uuid(Uuid::from_u128(u128::try_from(index).expect("index fits"))),
         asset: ObjectRef::Builtin {
             id: ObjectAssetId::new(asset.id).expect("catalog id"),
         },
-        position: WorldPoint::new(centre(cell.x()), centre(cell.y())).expect("finite"),
+        position: cell_centre(cell),
         size: asset.size(),
         rotation: Rotation::new(f32::from(degrees)).expect("finite"),
         scale: ObjectScale::DEFAULT,
         flip_x: false,
         flip_y: false,
+        light: None,
+        blocks_light: asset.blocks_light(),
     }
+}
+
+/// Os pontos de luz, em centros de célula, com as luzes do catálogo (as dos
+/// objetos que nascem acesos) em rodízio.
+#[expect(
+    clippy::expect_used,
+    reason = "célula em 0..200 e índice abaixo de 100 sempre valem"
+)]
+fn pack_lights(random: &mut ParkMiller) -> Vec<PointLight> {
+    let sources: Vec<LightSource> = ObjectPack::all()
+        .iter()
+        .filter_map(PackObject::light)
+        .collect();
+    sources
+        .iter()
+        .cycle()
+        .take(STRESS_SCENE_LIGHTS)
+        .enumerate()
+        .map(|(index, &source)| PointLight {
+            id: LightId::from_uuid(Uuid::from_u128(u128::try_from(index).expect("index fits"))),
+            position: cell_centre(random.cell()),
+            source,
+        })
+        .collect()
+}
+
+#[expect(clippy::expect_used, reason = "célula em 0..=200 é finita")]
+fn cell_centre(cell: CellCoord) -> WorldPoint {
+    let centre = |edge: i32| f32::from(u8::try_from(edge).expect("cell in 0..200")) + 0.5;
+    WorldPoint::new(centre(cell.x()), centre(cell.y())).expect("finite")
+}
+
+#[expect(
+    clippy::expect_used,
+    reason = "nome, ids novos e camadas do mapa novo: nenhum comando recusa"
+)]
+fn lit_document(
+    objects: &[PlacedObject],
+    walls: &[StressWall],
+    lights: Vec<PointLight>,
+) -> MapDocument {
+    let mut map = MapDocument::new(DocumentName::new("Cena de carga").expect("valid name"));
+    let settings = LightingSettings {
+        enabled: true,
+        ..LightingSettings::default()
+    };
+    let walls = walls.iter().enumerate().map(|(index, wall)| {
+        let layer = LayerId::SECOND;
+        EditCommand::AddWall {
+            layer,
+            wall: document_wall(index, wall),
+        }
+    });
+    let rest = [
+        EditCommand::SetLighting { settings },
+        EditCommand::AddObjects {
+            layer: LayerId::THIRD,
+            objects: objects.to_vec(),
+        },
+        EditCommand::AddLights {
+            layer: LayerId::FOURTH,
+            lights,
+        },
+    ];
+    for command in walls.chain(rest) {
+        command
+            .apply(&mut map)
+            .expect("the new map takes the scene");
+    }
+    map
+}
+
+#[expect(
+    clippy::expect_used,
+    reason = "2 a 4 cantos distintos em sequência fazem uma parede válida"
+)]
+fn document_wall(index: usize, wall: &StressWall) -> Wall {
+    let points = wall.corners.iter().map(|corner| {
+        let edge = |value: i32| f32::from(u8::try_from(value).expect("corner in 0..=200"));
+        WorldPoint::new(edge(corner.x()), edge(corner.y())).expect("finite")
+    });
+    Wall::new(
+        WallId::from_uuid(Uuid::from_u128(u128::try_from(index).expect("index fits"))),
+        points.collect(),
+        false,
+        WallThickness::new(0.25).expect("in range"),
+        Paint::Solid(STRESS_WALL_COLOR),
+        Vec::new(),
+    )
+    .expect("valid wall")
 }
 
 /// Uma parede de 1 a 3 trechos, cada um de 2 a 6 células, sempre dentro do
@@ -173,120 +294,4 @@ impl ParkMiller {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn inside_map(cell: CellCoord, last: i32) -> bool {
-        (0..=last).contains(&cell.x()) && (0..=last).contains(&cell.y())
-    }
-
-    #[test]
-    fn seed_7_has_the_spec_sizes() {
-        let scene = StressScene::generate(7);
-        assert_eq!(scene.objects().len(), 3_000);
-        assert_eq!(scene.walls().len(), 300);
-    }
-
-    #[test]
-    fn every_object_is_centred_on_a_cell_of_the_200_by_200_map() {
-        let scene = StressScene::generate(7);
-        let on_a_cell_centre =
-            |value: f32| (0.5..200.0).contains(&value) && (value.fract() - 0.5).abs() < 1e-6;
-        let outside: Vec<_> = scene
-            .objects()
-            .iter()
-            .map(|object| object.position)
-            .filter(|at| !(on_a_cell_centre(at.x()) && on_a_cell_centre(at.y())))
-            .collect();
-        assert!(outside.is_empty(), "{outside:?}");
-    }
-
-    #[test]
-    fn objects_are_the_whole_pack_at_the_pack_sizes() {
-        let scene = StressScene::generate(7);
-        let mut used = std::collections::HashSet::new();
-        for object in scene.objects() {
-            let in_pack = match &object.asset {
-                ObjectRef::Builtin { id } => ObjectPack::find_id(id),
-                ObjectRef::Upload { .. } => None,
-            }
-            .expect("object of the pack");
-            assert_eq!(object.size, in_pack.size(), "{}", in_pack.id);
-            used.insert(in_pack.id);
-        }
-        assert_eq!(used.len(), ObjectPack::all().len());
-    }
-
-    #[test]
-    fn object_ids_are_unique() {
-        let scene = StressScene::generate(7);
-        let ids: std::collections::HashSet<_> =
-            scene.objects().iter().map(|object| object.id).collect();
-        assert_eq!(ids.len(), 3_000);
-    }
-
-    #[test]
-    fn every_wall_corner_is_on_the_map() {
-        let scene = StressScene::generate(7);
-        let outside: Vec<_> = scene
-            .walls()
-            .iter()
-            .filter(|wall| {
-                !wall
-                    .corners
-                    .iter()
-                    .all(|&corner| inside_map(corner, STRESS_SCENE_CELLS))
-            })
-            .collect();
-        assert!(outside.is_empty(), "{outside:?}");
-    }
-
-    #[test]
-    fn every_wall_has_2_to_4_corners() {
-        let scene = StressScene::generate(7);
-        let counts: Vec<usize> = scene
-            .walls()
-            .iter()
-            .map(|wall| wall.corners.len())
-            .collect();
-        assert!(
-            counts.iter().all(|count| (2..=4).contains(count)),
-            "{counts:?}"
-        );
-        assert!(counts.contains(&2) && counts.contains(&4), "{counts:?}");
-    }
-
-    #[test]
-    fn every_wall_segment_is_orthogonal() {
-        let scene = StressScene::generate(7);
-        for wall in scene.walls() {
-            for pair in wall.corners.windows(2) {
-                let (from, to) = (pair[0], pair[1]);
-                assert!(from.x() == to.x() || from.y() == to.y(), "{wall:?}");
-                assert_ne!(from, to, "{wall:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn same_seed_gives_the_same_scene() {
-        assert_eq!(StressScene::generate(7), StressScene::generate(7));
-    }
-
-    #[test]
-    fn different_seeds_give_different_scenes() {
-        assert_ne!(StressScene::generate(7), StressScene::generate(8));
-    }
-
-    #[test]
-    fn seed_zero_does_not_stall_the_generator() {
-        let scene = StressScene::generate(0);
-        let first = scene.objects()[0].position;
-        assert!(
-            scene
-                .objects()
-                .iter()
-                .any(|object| object.position != first)
-        );
-    }
-}
+mod tests;

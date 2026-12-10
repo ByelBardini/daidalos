@@ -190,3 +190,23 @@ fn crate_setters_change_only_their_field() {
     assert_eq!(layer.shapes(), [dot(1)]);
     assert_eq!(layer.id(), LayerId::FIRST);
 }
+
+#[test]
+fn first_lighting_is_the_empty_iluminacao_layer_with_the_fourth_id() {
+    let layer = Layer::first_lighting();
+    assert_eq!(layer.id(), LayerId::FOURTH);
+    assert_eq!(layer.name().as_str(), "Iluminação");
+    let empty = LayerContent::Lighting {
+        lights: Vec::new(),
+        areas: Vec::new(),
+    };
+    assert_eq!(layer.content(), &empty);
+}
+
+#[test]
+fn lights_mut_and_areas_mut_reach_only_a_lighting_layer() {
+    let mut lighting = Layer::first_lighting();
+    assert!(lighting.lights_mut().is_some() && lighting.areas_mut().is_some());
+    let mut floor = Layer::first_floor();
+    assert!(floor.lights_mut().is_none() && floor.areas_mut().is_none());
+}

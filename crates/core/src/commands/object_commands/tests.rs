@@ -26,6 +26,8 @@ fn object(n: u128) -> PlacedObject {
         scale: ObjectScale::DEFAULT,
         flip_x: false,
         flip_y: false,
+        light: None,
+        blocks_light: false,
     }
 }
 
@@ -299,5 +301,20 @@ fn arranging_refuses_bad_positions_and_ids_leaving_the_document() {
     ] {
         assert!(arrange(order).apply(&mut document).is_err(), "{order:?}");
         assert_eq!(document, before, "{order:?}");
+    }
+}
+
+#[test]
+fn object_commands_on_a_lighting_layer_are_refused_expecting_objects() {
+    let mut document = document_with_objects(&[1]);
+    let id = LayerId::from_uuid(Uuid::from_u128(9));
+    let name = LayerName::new("Luzes").unwrap();
+    document.layers_mut().push(Layer::lighting_layer(id, name));
+    for command in four_commands(id) {
+        let expected = CommandError::WrongLayerKind {
+            id,
+            expected: "objects",
+        };
+        assert_refused(document.clone(), command, expected);
     }
 }

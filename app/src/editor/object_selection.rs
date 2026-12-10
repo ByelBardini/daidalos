@@ -10,8 +10,10 @@ use daidalos_core::geometry::{WorldPoint, WorldRect, snap_to_grid};
 use crate::editor::camera::{Camera, ScreenPoint};
 
 mod action;
+mod lighting;
 
 pub use action::{ObjectAction, ObjectEdit};
+pub use lighting::{ObjectLightEdit, ObjectLighting};
 
 /// A que distância do centro de uma alça (px de tela) o clique a pega.
 const HANDLE_REACH_PX: f32 = 6.0;

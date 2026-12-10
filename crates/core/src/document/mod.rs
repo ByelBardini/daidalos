@@ -6,6 +6,7 @@ mod color;
 mod grid;
 mod ids;
 mod layer;
+mod lighting;
 mod map_document;
 mod migration;
 mod object_ref;
@@ -21,8 +22,12 @@ pub use color::{Color, ColorError};
 pub use grid::{
     GridError, GridLineStyle, GridSettings, GridThickness, MAP_BACKGROUND_DEFAULT, Opacity,
 };
-pub use ids::{LayerId, ObjectId, OpeningId, ShapeId, WallId};
+pub use ids::{AreaId, LayerId, LightId, ObjectId, OpeningId, ShapeId, WallId};
 pub use layer::{Layer, LayerContent, LayerName, LayerNameError};
+pub use lighting::{
+    Ambient, AreaEffect, Darkness, LightArea, LightIntensity, LightRadius, LightSoftness,
+    LightSource, LightingError, LightingSettings, PointLight,
+};
 pub use map_document::{
     DocumentName, DocumentNameError, MapDocument, MapDocumentError, SchemaVersion,
 };

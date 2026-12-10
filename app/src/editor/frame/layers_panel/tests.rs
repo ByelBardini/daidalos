@@ -430,3 +430,11 @@ fn new_layer_menu_does_not_inherit_the_uppercase_of_the_panel_title() {
     let theme = include_str!("../../../../assets/theme.css").replace('\r', "");
     assert!(theme.contains("letter-spacing: normal;\n  text-transform: none;\n}"));
 }
+
+#[test]
+fn a_lighting_layer_row_is_labelled_iluminacao() {
+    let mut lights = row(1, "Tochas", true, false);
+    lights.kind = LayerKind::Lighting;
+    let html = render(vec![lights]);
+    assert!(html.contains(">Iluminação<"), "{html}");
+}

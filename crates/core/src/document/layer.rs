@@ -1,11 +1,15 @@
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
+
+mod name;
 
 use super::area_fill::AreaFill;
 use super::grid::Opacity;
 use super::ids::LayerId;
+use super::lighting::{LightArea, PointLight};
 use super::placed_object::PlacedObject;
 use super::wall::Wall;
+
+pub use name::{LayerName, LayerNameError};
 
 /// O nome da camada inicial; cabe em 1..=80 sem espaço nas pontas.
 const FIRST_LAYER_NAME: &str = "Chão";
@@ -16,99 +20,11 @@ const WALLS_LAYER_NAME: &str = "Paredes";
 /// O nome da camada de Objetos do mapa novo.
 const OBJECTS_LAYER_NAME: &str = "Objetos";
 
-/// Nome da camada: sem espaço nas pontas, com 1..=80 caracteres.
-///
-/// # Examples
-///
-/// ```
-/// use daidalos_core::document::LayerName;
-///
-/// assert_eq!(LayerName::new("  Água do poço ")?.as_str(), "Água do poço");
-/// assert!(LayerName::new("   ").is_err());
-/// # Ok::<(), daidalos_core::document::LayerNameError>(())
-/// ```
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct LayerName(String);
+/// O nome da camada de Iluminação do mapa novo.
+const LIGHTING_LAYER_NAME: &str = "Iluminação";
 
-/// Nome de camada fora da faixa, citando o tamanho depois do trim.
-///
-/// # Examples
-///
-/// ```
-/// use daidalos_core::document::{LayerName, LayerNameError};
-///
-/// assert_eq!(LayerName::new(""), Err(LayerNameError::Length { length: 0 }));
-/// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub enum LayerNameError {
-    /// Fora de 1..=80 caracteres depois de tirar o espaço das pontas.
-    #[error("layer name must have 1..={max} characters after trimming, got {length}", max = LayerName::MAX_CHARS)]
-    Length {
-        /// Quantos caracteres (`char`) sobraram depois do trim.
-        length: usize,
-    },
-}
-
-impl LayerName {
-    /// Tamanho máximo, em `char`, depois do trim.
-    pub const MAX_CHARS: usize = 80;
-
-    /// Tira o espaço das pontas e aceita 1..=80 caracteres.
-    ///
-    /// # Errors
-    ///
-    /// [`LayerNameError::Length`] quando sobra nada ou mais de 80 `char`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use daidalos_core::document::LayerName;
-    ///
-    /// assert!(LayerName::new(&"é".repeat(80)).is_ok());
-    /// assert!(LayerName::new(&"a".repeat(81)).is_err());
-    /// ```
-    pub fn new(text: &str) -> Result<Self, LayerNameError> {
-        let trimmed = text.trim();
-        let length = trimmed.chars().count();
-        if !(1..=Self::MAX_CHARS).contains(&length) {
-            return Err(LayerNameError::Length { length });
-        }
-        Ok(Self(trimmed.to_owned()))
-    }
-
-    /// O nome, já sem espaço nas pontas.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use daidalos_core::document::LayerName;
-    ///
-    /// assert_eq!(LayerName::new("Chão")?.as_str(), "Chão");
-    /// # Ok::<(), daidalos_core::document::LayerNameError>(())
-    /// ```
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl TryFrom<String> for LayerName {
-    type Error = LayerNameError;
-
-    fn try_from(text: String) -> Result<Self, Self::Error> {
-        Self::new(&text)
-    }
-}
-
-impl From<LayerName> for String {
-    fn from(name: LayerName) -> Self {
-        name.0
-    }
-}
-
-/// O que a camada guarda, pelo tipo dela: Chão, Paredes e Objetos; os outros
-/// tipos entram com as ferramentas deles (e outro schema).
+/// O que a camada guarda, pelo tipo dela: Chão, Paredes, Objetos e Iluminação;
+/// os outros tipos entram com as ferramentas deles (e outro schema).
 ///
 /// # Examples
 ///
@@ -136,6 +52,14 @@ pub enum LayerContent {
     Objects {
         /// Os objetos, de baixo para cima.
         objects: Vec<PlacedObject>,
+    },
+    /// Iluminação: pontos de luz e áreas claras ou escuras. O ambiente é do
+    /// mapa, não da camada.
+    Lighting {
+        /// Os pontos de luz.
+        lights: Vec<PointLight>,
+        /// As áreas, de baixo para cima (a de cima vale).
+        areas: Vec<LightArea>,
     },
 }
 
@@ -231,6 +155,28 @@ impl Layer {
         }
     }
 
+    /// Camada de Iluminação vazia: visível, destravada, opacidade 1.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::{Layer, LayerId, LayerName};
+    ///
+    /// let lighting = Layer::lighting_layer(LayerId::FOURTH, LayerName::new("Iluminação")?);
+    /// assert!(lighting.lights().is_empty() && lighting.areas().is_empty());
+    /// # Ok::<(), daidalos_core::document::LayerNameError>(())
+    /// ```
+    #[must_use]
+    pub fn lighting_layer(id: LayerId, name: LayerName) -> Self {
+        Self {
+            content: LayerContent::Lighting {
+                lights: Vec::new(),
+                areas: Vec::new(),
+            },
+            ..Self::floor(id, name)
+        }
+    }
+
     /// A camada com que todo mapa novo e todo mapa migrado do schema 1 nasce:
     /// Chão vazio "Chão", id [`LayerId::FIRST`].
     pub(crate) fn first_floor() -> Self {
@@ -245,6 +191,11 @@ impl Layer {
     /// A camada "Objetos" do mapa novo, id [`LayerId::THIRD`].
     pub(crate) fn first_objects() -> Self {
         Self::objects_layer(LayerId::THIRD, LayerName(OBJECTS_LAYER_NAME.to_owned()))
+    }
+
+    /// A camada "Iluminação" do mapa novo, id [`LayerId::FOURTH`].
+    pub(crate) fn first_lighting() -> Self {
+        Self::lighting_layer(LayerId::FOURTH, LayerName(LIGHTING_LAYER_NAME.to_owned()))
     }
 
     /// O id da camada.
@@ -353,7 +304,9 @@ impl Layer {
     pub fn shapes(&self) -> &[AreaFill] {
         match &self.content {
             LayerContent::Floor { shapes } => shapes,
-            LayerContent::Walls { .. } | LayerContent::Objects { .. } => &[],
+            LayerContent::Walls { .. }
+            | LayerContent::Objects { .. }
+            | LayerContent::Lighting { .. } => &[],
         }
     }
 
@@ -371,7 +324,9 @@ impl Layer {
     pub fn walls(&self) -> &[Wall] {
         match &self.content {
             LayerContent::Walls { walls } => walls,
-            LayerContent::Floor { .. } | LayerContent::Objects { .. } => &[],
+            LayerContent::Floor { .. }
+            | LayerContent::Objects { .. }
+            | LayerContent::Lighting { .. } => &[],
         }
     }
 
@@ -390,17 +345,56 @@ impl Layer {
     pub fn objects(&self) -> &[PlacedObject] {
         match &self.content {
             LayerContent::Objects { objects } => objects,
-            LayerContent::Floor { .. } | LayerContent::Walls { .. } => &[],
+            LayerContent::Floor { .. }
+            | LayerContent::Walls { .. }
+            | LayerContent::Lighting { .. } => &[],
+        }
+    }
+
+    /// Os pontos de luz da camada; vazio numa camada que não é de Iluminação.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::{Layer, LayerId, LayerName};
+    ///
+    /// assert!(Layer::floor(LayerId::FIRST, LayerName::new("Chão")?).lights().is_empty());
+    /// # Ok::<(), daidalos_core::document::LayerNameError>(())
+    /// ```
+    #[must_use]
+    pub fn lights(&self) -> &[PointLight] {
+        match &self.content {
+            LayerContent::Lighting { lights, .. } => lights,
+            LayerContent::Floor { .. }
+            | LayerContent::Walls { .. }
+            | LayerContent::Objects { .. } => &[],
+        }
+    }
+
+    /// As áreas de luz da camada, de baixo para cima; vazio numa camada que não
+    /// é de Iluminação.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::{Layer, LayerId, LayerName};
+    ///
+    /// assert!(Layer::floor(LayerId::FIRST, LayerName::new("Chão")?).areas().is_empty());
+    /// # Ok::<(), daidalos_core::document::LayerNameError>(())
+    /// ```
+    #[must_use]
+    pub fn areas(&self) -> &[LightArea] {
+        match &self.content {
+            LayerContent::Lighting { areas, .. } => areas,
+            LayerContent::Floor { .. }
+            | LayerContent::Walls { .. }
+            | LayerContent::Objects { .. } => &[],
         }
     }
 }
 
 /// Mutação só para os comandos do core (undo/redo); fora do crate a camada é
 /// lida, nunca alterada no lugar.
-#[allow(
-    dead_code,
-    reason = "os comandos de camada e de forma (crates/core/src/commands) chamam; até lá só os testes"
-)]
 impl Layer {
     pub(crate) fn set_name(&mut self, name: LayerName) {
         self.name = name;
@@ -421,21 +415,45 @@ impl Layer {
     pub(crate) fn shapes_mut(&mut self) -> &mut Vec<AreaFill> {
         match &mut self.content {
             LayerContent::Floor { shapes } => shapes,
-            LayerContent::Walls { .. } | LayerContent::Objects { .. } => &mut self.no_shapes,
+            LayerContent::Walls { .. }
+            | LayerContent::Objects { .. }
+            | LayerContent::Lighting { .. } => &mut self.no_shapes,
         }
     }
 
     pub(crate) fn walls_mut(&mut self) -> Option<&mut Vec<Wall>> {
         match &mut self.content {
             LayerContent::Walls { walls } => Some(walls),
-            LayerContent::Floor { .. } | LayerContent::Objects { .. } => None,
+            LayerContent::Floor { .. }
+            | LayerContent::Objects { .. }
+            | LayerContent::Lighting { .. } => None,
         }
     }
 
     pub(crate) fn objects_mut(&mut self) -> Option<&mut Vec<PlacedObject>> {
         match &mut self.content {
             LayerContent::Objects { objects } => Some(objects),
-            LayerContent::Floor { .. } | LayerContent::Walls { .. } => None,
+            LayerContent::Floor { .. }
+            | LayerContent::Walls { .. }
+            | LayerContent::Lighting { .. } => None,
+        }
+    }
+
+    pub(crate) fn lights_mut(&mut self) -> Option<&mut Vec<PointLight>> {
+        match &mut self.content {
+            LayerContent::Lighting { lights, .. } => Some(lights),
+            LayerContent::Floor { .. }
+            | LayerContent::Walls { .. }
+            | LayerContent::Objects { .. } => None,
+        }
+    }
+
+    pub(crate) fn areas_mut(&mut self) -> Option<&mut Vec<LightArea>> {
+        match &mut self.content {
+            LayerContent::Lighting { areas, .. } => Some(areas),
+            LayerContent::Floor { .. }
+            | LayerContent::Walls { .. }
+            | LayerContent::Objects { .. } => None,
         }
     }
 }

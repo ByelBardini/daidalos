@@ -1,36 +1,49 @@
 //! A barra de estilo sobre o viewport ligada à tela: a da seleção, que
 //! repinta as selecionadas por comando, ou a da próxima forma, parede ou
-//! abertura. Com objetos selecionados, a barra do objeto.
+//! abertura. Com objetos selecionados, a barra do objeto; com luzes ou áreas,
+//! a delas, com duplicar e apagar.
+
+mod objects;
 
 use std::sync::Arc;
 
 use daidalos_core::commands::EditCommand;
-use daidalos_core::document::{Opening, OpeningKind, PlacedObject};
+use daidalos_core::document::{LightArea, Opening, OpeningKind, PlacedObject, PointLight};
 use dioxus::prelude::*;
 
+use crate::components::{Icon, IconName};
+use crate::editor::area_drawing::AreaTint;
 use crate::editor::frame::{
-    ObjectBar, OpeningStyleBar, SelectedShapes, ShapeStyle, StyleBar, StyleEdit, WallStyle,
+    AreaBar, LightBar, OpeningStyleBar, SelectedShapes, ShapeStyle, StyleBar, StyleEdit, WallStyle,
     WallStyleBar, WallStyleEdit,
 };
+use crate::editor::light_selection::{
+    AreaEdit, AreaMix, LightEdit, LightMix, LightingAction, LightingLayerSelection, restyled_areas,
+    restyled_lights,
+};
 use crate::editor::map_editing::MapEditing;
-use crate::editor::object_placing::Mirror;
 use crate::editor::object_selection::ObjectAction;
 use crate::editor::opening_editing::{handled_opening, with_kind};
 use crate::editor::tool::EditorTool;
 use crate::editor::wall_selection::SelectedWalls;
-use crate::i18n::{MessageArg, Translator};
+use crate::i18n::{MessageArg, Translator, use_translator};
 use crate::services::IdSource;
 
-use super::viewport_pane::apply_object_action;
+use self::objects::{ObjectStyle, object_selection_bar, use_object_style};
+use super::viewport_pane::apply_lighting_action;
 
-/// O que está selecionado na camada ativa: formas, paredes, só aberturas ou
-/// objetos.
+/// O que está selecionado na camada ativa: formas, paredes, só aberturas,
+/// objetos ou luzes e áreas.
 pub(super) enum Selected {
     Shapes(SelectedShapes),
     Walls(SelectedWalls),
     Opening(Opening),
     Openings,
     Objects(Vec<PlacedObject>),
+    Lighting {
+        lights: Vec<PointLight>,
+        areas: Vec<LightArea>,
+    },
 }
 
 impl Selected {
@@ -43,6 +56,9 @@ impl Selected {
             .collect();
         if !objects.is_empty() {
             return Some(Self::Objects(objects));
+        }
+        if let Some(lighting) = selected_lighting(state) {
+            return Some(lighting);
         }
         if let Some(shapes) = selected_shapes(state) {
             return Some(Self::Shapes(shapes));
@@ -60,6 +76,8 @@ impl Selected {
     /// A chave Fluent da dica do rodapé.
     pub(super) const fn hint_key(&self) -> &'static str {
         match self {
+            Self::Lighting { lights, .. } if lights.is_empty() => "editor-area-selection-hint",
+            Self::Lighting { .. } => "editor-light-selection-hint",
             Self::Shapes(_) => "editor-selection-hint",
             Self::Walls(_) | Self::Openings => "editor-wall-selection-hint",
             Self::Opening(_) => "editor-opening-selection-hint",
@@ -73,6 +91,23 @@ impl Selected {
 fn selected_shapes(state: &MapEditing) -> Option<SelectedShapes> {
     let layer = state.document().layer(state.active_layer()?)?;
     SelectedShapes::of(layer.shapes(), state.selection())
+}
+
+/// A seleção de luzes e áreas da camada ativa, para ler ou mudar.
+fn lighting_layer(state: &MapEditing) -> LightingLayerSelection<'_> {
+    LightingLayerSelection {
+        lights: state.active_lights(),
+        areas: state.active_areas(),
+        selected: state.lighting_selection(),
+    }
+}
+
+fn selected_lighting(state: &MapEditing) -> Option<Selected> {
+    let layer = lighting_layer(state);
+    let lights: Vec<PointLight> = layer.chosen_lights().copied().collect();
+    let areas: Vec<LightArea> = layer.chosen_areas().cloned().collect();
+    let any = !lights.is_empty() || !areas.is_empty();
+    any.then_some(Selected::Lighting { lights, areas })
 }
 
 /// O estilo da próxima coisa que a ferramenta ativa desenha.
@@ -105,14 +140,32 @@ pub(super) struct SelectionStyle {
     shapes: EventHandler<StyleEdit>,
     walls: EventHandler<WallStyleEdit>,
     opening: EventHandler<OpeningKind>,
-    objects: Callback<ObjectAction, bool>,
+    objects: ObjectStyle,
+    lighting: LightingStyle,
+}
+
+/// Os tratadores das barras da luz e da área sobre a seleção.
+#[derive(Clone, Copy)]
+struct LightingStyle {
+    lights: EventHandler<LightEdit>,
+    areas: EventHandler<AreaEdit>,
+    action: EventHandler<LightingAction>,
 }
 
 impl SelectionStyle {
-    /// X, Y e Ctrl+D sobre os objetos selecionados; devolve se a tecla foi
-    /// usada.
-    pub(super) fn object_key(self, key: &Key, modifiers: Modifiers) -> bool {
-        ObjectAction::from_key(key, modifiers).is_some_and(|action| self.objects.call(action))
+    /// X, Y, [, ] e Ctrl+D sobre os objetos selecionados e Ctrl+D sobre as
+    /// luzes e áreas; devolve se a tecla foi usada.
+    pub(super) fn selection_key(self, key: &Key, modifiers: Modifiers) -> bool {
+        let objects = ObjectAction::from_key(key, modifiers)
+            .is_some_and(|action| self.objects.action.call(action));
+        if objects {
+            return true;
+        }
+        let Some(action) = LightingAction::from_key(key, modifiers) else {
+            return false;
+        };
+        self.lighting.action.call(action);
+        true
     }
 }
 
@@ -142,6 +195,9 @@ pub(super) fn style_bar(
         Some(Selected::Openings) => return None,
         Some(Selected::Objects(objects)) => {
             return object_selection_bar(translator, &objects, on_selection.objects);
+        }
+        Some(Selected::Lighting { lights, areas }) => {
+            return lighting_bar(translator, &lights, &areas, on_selection.lighting);
         }
         None => {}
     }
@@ -197,50 +253,71 @@ fn opening_selection_bar(
     rsx! { OpeningStyleBar { title, kind: opening.kind, on_change } }
 }
 
-/// A barra dos objetos selecionados: giro e escala do primeiro (ou "—" quando
-/// diferem) e o espelho ligado só quando todos o têm.
-fn object_selection_bar(
+/// A barra da seleção da Iluminação: a da luz, a da área ou, com os dois,
+/// só o título e as ações.
+fn lighting_bar(
     translator: &Translator,
-    objects: &[PlacedObject],
-    on_action: Callback<ObjectAction, bool>,
+    lights: &[PointLight],
+    areas: &[LightArea],
+    on: LightingStyle,
 ) -> Option<Element> {
-    let first = objects.first()?;
-    let title = counted(translator, "editor-object-selection-count", objects.len());
-    let (rotation, scale) = (first.rotation, first.scale);
-    let mixed = (
-        objects.iter().any(|object| object.rotation != rotation),
-        objects.iter().any(|object| object.scale != scale),
-    );
-    let flipped = (
-        objects.iter().all(|object| object.flip_x),
-        objects.iter().all(|object| object.flip_y),
-    );
+    let actions = rsx! { LightingActions { on_action: on.action } };
+    if areas.is_empty() {
+        let source = lights.first()?.source;
+        let title = counted(translator, "editor-light-selection-count", lights.len());
+        let mixed = LightMix::of(lights);
+        return Some(rsx! {
+            LightBar { title, source, mixed, on_change: on.lights, {actions} }
+        });
+    }
+    if lights.is_empty() {
+        let tint = AreaTint::from(areas.first()?.effect);
+        let title = counted(translator, "editor-area-selection-count", areas.len());
+        let mixed = AreaMix::of(areas);
+        return Some(rsx! {
+            AreaBar { title, tint, mixed, on_change: on.areas, {actions} }
+        });
+    }
+    let count = lights.len() + areas.len();
+    let title = counted(translator, "editor-lighting-selection-count", count);
     Some(rsx! {
-        ObjectBar {
-            title,
-            rotation,
-            scale,
-            flipped,
-            mixed,
-            on_mirror: move |axis: Mirror| {
-                on_action.call(ObjectAction::Mirror(axis));
-            },
-            on_arrange: move |front| {
-                let action = if front {
-                    ObjectAction::BringToFront
-                } else {
-                    ObjectAction::SendToBack
-                };
-                on_action.call(action);
-            },
-            on_duplicate: move |()| {
-                on_action.call(ObjectAction::Duplicate);
-            },
-            on_delete: move |()| {
-                on_action.call(ObjectAction::Delete);
-            },
+        div {
+            class: "style-bar",
+            role: "toolbar",
+            aria_label: title.clone(),
+            onmousedown: move |event| event.stop_propagation(),
+            onmousemove: move |event| event.stop_propagation(),
+            ondoubleclick: move |event| event.stop_propagation(),
+            onwheel: move |event| event.stop_propagation(),
+            span { class: "style-bar__title", "{title}" }
+            {actions}
         }
     })
+}
+
+/// Duplicar e apagar, no fim das barras da seleção.
+#[component]
+fn LightingActions(on_action: EventHandler<LightingAction>) -> Element {
+    let translator = use_translator();
+    let buttons = [
+        (LightingAction::Duplicate, "duplicate", IconName::Copy),
+        (LightingAction::Delete, "delete", IconName::Trash),
+    ];
+    rsx! {
+        span { class: "style-bar__divider" }
+        for (action, name, icon) in buttons {
+            button {
+                key: "{name}",
+                r#type: "button",
+                class: "icon-button icon-button--small object-bar__action",
+                title: translator.tr(&format!("object-bar-{name}")),
+                aria_label: translator.tr(&format!("object-bar-{name}")),
+                "data-action": name,
+                onclick: move |_| on_action.call(action),
+                Icon { name: icon }
+            }
+        }
+    }
 }
 
 /// Troca o tipo da abertura selecionada num passo de undo.
@@ -319,13 +396,51 @@ pub(super) fn use_selection_style(mut editing: Signal<Option<MapEditing>>) -> Se
         }
     });
     let ids = use_hook(try_consume_context::<Arc<dyn IdSource>>);
-    let objects = use_callback(move |action: ObjectAction| {
-        apply_object_action(editing, ids.as_deref(), action)
-    });
+    let lighting = use_lighting_style(editing, ids.clone());
+    let objects = use_object_style(editing, ids);
     SelectionStyle {
         shapes,
         walls,
         opening,
         objects,
+        lighting,
+    }
+}
+
+/// Executa o comando que `build` monta sobre a seleção da Iluminação; sem
+/// mudança, nenhum passo.
+fn restyle(
+    mut editing: Signal<Option<MapEditing>>,
+    build: impl FnOnce(&MapEditing) -> Option<EditCommand>,
+) {
+    let mut guard = editing.write();
+    let Some(state) = guard.as_mut() else { return };
+    let Some(command) = build(state) else { return };
+    if let Err(error) = state.execute(command) {
+        tracing::warn!(%error, "lighting selection style refused");
+    }
+}
+
+fn use_lighting_style(
+    editing: Signal<Option<MapEditing>>,
+    ids: Option<Arc<dyn IdSource>>,
+) -> LightingStyle {
+    let lights = use_callback(move |edit: LightEdit| {
+        restyle(editing, |state| {
+            restyled_lights(state.active_layer()?, lighting_layer(state), edit)
+        });
+    });
+    let areas = use_callback(move |edit: AreaEdit| {
+        restyle(editing, |state| {
+            restyled_areas(state.active_layer()?, lighting_layer(state), edit)
+        });
+    });
+    let action = use_callback(move |action: LightingAction| {
+        apply_lighting_action(editing, ids.as_deref(), action);
+    });
+    LightingStyle {
+        lights,
+        areas,
+        action,
     }
 }

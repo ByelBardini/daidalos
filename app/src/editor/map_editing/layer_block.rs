@@ -24,6 +24,8 @@ pub enum LayerKind {
     Walls,
     /// Objetos: o que se coloca e espalha sobre o mapa.
     Objects,
+    /// Iluminação: pontos de luz e áreas claras ou escuras.
+    Lighting,
 }
 
 impl LayerKind {
@@ -34,6 +36,17 @@ impl LayerKind {
             LayerContent::Floor { .. } => Self::Floor,
             LayerContent::Walls { .. } => Self::Walls,
             LayerContent::Objects { .. } => Self::Objects,
+            LayerContent::Lighting { .. } => Self::Lighting,
+        }
+    }
+
+    /// A chave Fluent do nome do tipo no painel Camadas.
+    pub(crate) const fn label_key(self) -> &'static str {
+        match self {
+            Self::Floor => "editor-layers-kind-floor",
+            Self::Walls => "editor-layers-kind-walls",
+            Self::Objects => "editor-layers-kind-objects",
+            Self::Lighting => "editor-layers-kind-lighting",
         }
     }
 
@@ -56,6 +69,8 @@ impl LayerKind {
             Some(Self::Walls)
         } else if matches!(tool, EditorTool::ObjectTool | EditorTool::Scatter) {
             Some(Self::Objects)
+        } else if matches!(tool, EditorTool::Light | EditorTool::AreaLight) {
+            Some(Self::Lighting)
         } else {
             None
         }

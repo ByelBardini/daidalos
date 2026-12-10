@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{
-    DocumentName, LayerId, MapDocument, ObjectId, ObjectRef, ObjectScale, ObjectSize, PlacedObject,
-    Rotation,
+    DocumentName, LayerId, LightSource, MapDocument, ObjectId, ObjectRef, ObjectScale, ObjectSize,
+    PlacedObject, Rotation,
 };
 use dioxus::core::ElementId;
 use dioxus::html::{
@@ -237,6 +237,8 @@ fn with_absent_upload(asset: ObjectRef) -> MapEditing {
         scale: ObjectScale::DEFAULT,
         flip_x: false,
         flip_y: false,
+        light: None,
+        blocks_light: false,
     };
     let command = EditCommand::AddObjects {
         layer: LayerId::THIRD,
@@ -319,4 +321,157 @@ fn the_box_and_the_round_handle_follow_the_turned_object() {
     assert!(html.contains(&knob), "{knob}: {html}");
     scene.drag((210.0 + reach, 210.0), (210.0, 310.0));
     assert_eq!(scene.objects()[0].rotation.degrees(), 180.0);
+}
+
+impl Scene {
+    /// Os dois barris selecionados e os ouvintes da barra.
+    fn both(&mut self) -> Listeners {
+        let pressed = pointer(
+            &mut self.dom,
+            self.viewport,
+            Hand::LEFT,
+            ("mousedown", (35.0, 35.0)),
+        );
+        pointer(
+            &mut self.dom,
+            self.viewport,
+            Hand::LEFT,
+            ("mousemove", (560.0, 280.0)),
+        )
+        .and(
+            pointer(
+                &mut self.dom,
+                self.viewport,
+                Hand::LEFT,
+                ("mouseup", (560.0, 280.0)),
+            )
+            .and(pressed),
+        )
+    }
+
+    /// Clica no botão `data-action` da barra; devolve os ouvintes novos com os
+    /// de antes.
+    fn act(&mut self, bar: Listeners, action: &str) -> Listeners {
+        mouse(&self.dom, "click", bar.with_attr("data-action", action));
+        rerender(&mut self.dom).and(bar)
+    }
+
+    fn lights(&self) -> Vec<Option<LightSource>> {
+        self.objects().iter().map(|object| object.light).collect()
+    }
+
+    fn blockers(&self) -> Vec<bool> {
+        let objects = self.objects();
+        objects.iter().map(|object| object.blocks_light).collect()
+    }
+}
+
+/// O botão da chave `action` como saiu no HTML.
+fn switch<'html>(html: &'html str, action: &str) -> &'html str {
+    let mark = format!("data-action=\"{action}\"");
+    html.split("<button")
+        .find(|piece| piece.contains(&mark))
+        .expect("the switch is in the bar")
+}
+
+fn is_on(html: &str, action: &str) -> bool {
+    switch(html, action).contains("aria-checked=\"true\"")
+}
+
+#[test]
+fn unlit_barrels_show_both_switches_off_and_no_light_controls() {
+    let mut scene = two_barrels();
+    scene.both();
+    let html = scene.html();
+    for text in ["Emite luz", "Bloqueia luz"] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+    assert!(!is_on(&html, "emits-light"), "{html}");
+    assert!(!is_on(&html, "blocks-light"), "{html}");
+    assert!(!html.contains("aria-label=\"Raio\""), "{html}");
+    assert!(!html.contains("object-bar__mixed"), "{html}");
+}
+
+#[test]
+fn turning_the_light_on_gives_every_barrel_the_default_in_one_step() {
+    let mut scene = two_barrels();
+    let bar = scene.both();
+    let bar = scene.act(bar, "emits-light");
+    let default = Some(LightSource::DEFAULT);
+    assert_eq!(scene.lights(), [default, default]);
+    let html = scene.html();
+    assert!(is_on(&html, "emits-light"), "{html}");
+    for text in [
+        "aria-label=\"Raio\"",
+        "aria-label=\"Suavidade\"",
+        "aria-label=\"Intensidade\"",
+        "Cor da luz: #ffd9a0",
+    ] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+
+    scene.act(bar, "emits-light");
+    assert_eq!(scene.lights(), [None, None]);
+    assert!(!scene.html().contains("aria-label=\"Raio\""));
+
+    scene.key("z", Modifiers::CONTROL);
+    assert_eq!(scene.lights(), [default, default]);
+    scene.key("z", Modifiers::CONTROL);
+    assert_eq!(scene.lights(), [None, None]);
+}
+
+#[test]
+fn a_mixed_selection_shows_a_dash_and_turning_on_makes_all_equal() {
+    let mut scene = two_barrels();
+    let one = scene.click((210.0, 210.0));
+    let one = scene.act(one, "emits-light");
+    let slider = one.with_attr("aria-label", "Raio");
+    super::light_tool::release_slider(&mut scene.dom, slider, "8");
+    scene.act(one, "blocks-light");
+    scene.click((700.0, 560.0));
+
+    let bar = scene.both();
+    let html = scene.html();
+    assert!(!is_on(&html, "emits-light"), "{html}");
+    assert!(!is_on(&html, "blocks-light"), "{html}");
+    assert_eq!(html.matches("object-bar__mixed").count(), 2, "{html}");
+    assert!(!html.contains("aria-label=\"Raio\""), "{html}");
+
+    let bar = scene.act(bar, "emits-light");
+    let default = Some(LightSource::DEFAULT);
+    assert_eq!(scene.lights(), [default, default]);
+    scene.act(bar, "blocks-light");
+    assert_eq!(scene.blockers(), [true, true]);
+}
+
+#[test]
+fn a_slider_changes_only_its_number_on_every_lit_barrel() {
+    let mut scene = two_barrels();
+    let bar = scene.both();
+    let bar = scene.act(bar, "emits-light");
+    let slider = bar.with_attr("aria-label", "Raio");
+    super::light_tool::release_slider(&mut scene.dom, slider, "9");
+    let radius: Vec<f32> = (scene.lights().iter())
+        .map(|light| light.expect("lit").radius.get())
+        .collect();
+    assert_eq!(radius, [9.0, 9.0]);
+    scene.key("z", Modifiers::CONTROL);
+    assert_eq!(scene.lights()[1], Some(LightSource::DEFAULT));
+}
+
+#[test]
+fn moving_and_duplicating_keep_the_light_and_the_block() {
+    let mut scene = two_barrels();
+    let one = scene.click((210.0, 210.0));
+    let one = scene.act(one, "emits-light");
+    scene.act(one, "blocks-light");
+    scene.drag((210.0, 210.0), (210.0, 350.0));
+    scene.key("d", Modifiers::CONTROL);
+    let objects = scene.objects();
+    assert_eq!(objects.len(), 3, "{objects:?}");
+    assert_eq!(objects[0].position, point(2.0, 4.0));
+    for object in [&objects[0], &objects[2]] {
+        assert_eq!(object.light, Some(LightSource::DEFAULT));
+        assert!(object.blocks_light);
+    }
 }

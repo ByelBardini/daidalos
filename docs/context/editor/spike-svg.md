@@ -57,6 +57,24 @@ A tabela mostra a troca de conteúdo do SVG (intervalo entre atualizações). Ca
 
 No pan, a atualização segue a entrada em mediana 0,4–1,6 ms e p95 ≤ 4,6 ms.
 
+## Com iluminação (2026-12-09)
+
+Cena de carga com 100 luzes, mesma máquina e mesmo protocolo (WebView2 158, Dioxus 0.7.11, 3 execuções por build, intercaladas, app reiniciado a cada uma). O arraste começa para dentro do mapa. "Sem luz" é o mesmo build com `enabled: false` na cena (os marcadores das luzes continuam desenhados). Troca de conteúdo do SVG, mediana / p95 em ms, uma execução por coluna.
+
+| Cenário | Com luz | Sem luz | Régua (≤ 18,2 / ≤ 25) |
+| ------- | ------- | ------- | --------------------- |
+| pan a 100 % | 12,1/22,4 · 6,4/13,0 · 6,4/14,7 | 6,4/13,7 · 6,5/13,1 · 10,7/16,7 | passa |
+| pan a 25 % | 18,8/31,9 · 16,5/26,4 · 14,5/22,9 | 17,3/27,5 · 14,8/22,9 · 18,3/29,2 | **não passa** (com e sem luz) |
+| zoom, um giro por quadro | 29,3/73,3 · 7,5/32,5 · 7,2/24,9 | 6,4/16,1 · 6,6/32,4 · 21,9/55,3 | inconclusivo (12 a 32 trocas por execução) |
+| zoom, giros pelo CDP | 24,1/32,6 · 24,4/32,1 · 24,3/32,4 | 24,9/30,6 · 24,6/31,6 · 23,9/33,9 | inconclusivo (ritmo da entrada, ~40/s) |
+| pan a 14 % (informativo) | 39,4/58,9 · 32,0/47,7 · 35,0/53,0 | 27,2/45,4 · 29,3/43,1 · 36,3/53,9 | não passa |
+
+Na tela (mediana): a 25 %, ~185 objetos e 9 luzes; a 14 %, ~550 e ~22.
+
+Recalcular a cena de luz (`light_scene`, release nativo, 21 repetições): mediana 3,1 a 3,9 ms, máximo 4,7 ms (régua ≤ 100 ms). Não inclui clonar o documento nem o diff do SVG depois de uma edição. 500 chamadas de `nudge_off_walls` (a prévia da dispersão com objetos acesos): 48 ms. Para repetir: `cargo test --release -p daidalos-app --lib stress_scene -- --ignored --nocapture`.
+
+O pan a 25 % já não passa sem a luz, então a reprovação não pode ser atribuída só a ela. Os objetos reais pesam mais que os `rect` do spike (ver [`cena-de-carga.md`](cena-de-carga.md)).
+
 ## Máquina
 
 - Intel Core i5-12600K, 31,7 GB de RAM, NVIDIA GeForce RTX 4060 Ti (driver 32.0.16.1088), monitor 2560×1440 a 164 Hz, escala 100 %.

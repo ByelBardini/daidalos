@@ -167,8 +167,8 @@ pub fn LayersPanel(
     }
 }
 
-/// O "+" do título: abre o menu "Camada de chão" / "Camada de paredes" / "Camada de
-/// objetos"; Esc ou o clique fora fecham sem criar.
+/// O "+" do título: abre o menu dos tipos de camada (chão, paredes, objetos,
+/// iluminação); Esc ou o clique fora fecham sem criar.
 #[component]
 fn NewLayerButton(disabled: bool, on_event: EventHandler<LayersPanelEvent>) -> Element {
     let translator = use_translator();
@@ -186,6 +186,7 @@ fn NewLayerButton(disabled: bool, on_event: EventHandler<LayersPanelEvent>) -> E
         item("editor-layers-new-floor", LayerKind::Floor),
         item("editor-layers-new-walls", LayerKind::Walls),
         item("editor-layers-new-objects", LayerKind::Objects),
+        item("editor-layers-new-lighting", LayerKind::Lighting),
     ];
     rsx! {
         span { class: "layers-new",
@@ -313,19 +314,11 @@ fn LayerItem(
                 span {
                     class: "layer-row__kind",
                     style: "font-size: 11px; color: var(--color-placeholder)",
-                    {translator.tr(kind_key(row.kind))}
+                    {translator.tr(row.kind.label_key())}
                 }
                 LayerToggles { row: row.clone(), on_event }
             }
         }
-    }
-}
-
-const fn kind_key(kind: LayerKind) -> &'static str {
-    match kind {
-        LayerKind::Floor => "editor-layers-kind-floor",
-        LayerKind::Walls => "editor-layers-kind-walls",
-        LayerKind::Objects => "editor-layers-kind-objects",
     }
 }
 

@@ -3,10 +3,11 @@
 A cena sintética que mede o viewport SVG sob carga. O spike da spec §3: protocolo, números e decisão (**o SVG fica**) em [`spike-svg.md`](spike-svg.md). Hub: [`../editor.md`](../editor.md).
 
 - `app/src/launch_options.rs`: `LaunchOptions::parse(args)` recebe os argumentos do `main.rs` (o primeiro, o nome do programa, fica de fora). `--stress-scene` → `SceneMode::Stress`; qualquer outro → `LaunchOptionsError::UnknownArgument` ("unknown argument `--x`, expected one of: --stress-scene"), e o `main` sai com código 2 antes da janela. O `main` põe o `SceneMode` no contexto (`with_context`); o `EditorScreen` lê com `try_consume_context` (sem ele, `Normal`), então `VirtualDom::new(EditorScreen)` continua valendo.
-- `app/src/editor/stress_scene.rs`: `StressScene::generate(seed)` com PRNG próprio (Park–Miller, sem crate): 3.000 `PlacedObject` do set inicial (os 63 do `ObjectPack` em rodízio, no tamanho do pacote, centro de célula em `0..200`, giro de 37° em 37°, escala 1, sem espelho) e 300 `StressWall { corners }` (2 a 4 cantos em `0..=200`, trechos ortogonais de 2 a 6 células). Mesma semente, mesma cena. `STRESS_SCENE_SEED = 7`; as paredes são as mesmas do spike.
+- `app/src/editor/stress_scene.rs`: `StressScene::generate(seed)` com PRNG próprio (Park–Miller, sem crate): 3.000 `PlacedObject` do set inicial (os 63 do `ObjectPack` em rodízio, no tamanho do pacote, centro de célula em `0..200`, giro de 37° em 37°, escala 1, sem espelho, `blocks_light` o do catálogo) e 300 `StressWall { corners }` (2 a 4 cantos em `0..=200`, trechos ortogonais de 2 a 6 células). Mesma semente, mesma cena. `STRESS_SCENE_SEED = 7`; as paredes são as mesmas do spike.
+- Luz: 100 `PointLight` em centro de célula (sorteados depois das paredes), com as 7 luzes do catálogo em rodízio. `lit_document()` devolve um `MapDocument` com a iluminação ligada (ambiente de noite) e as luzes, paredes e objetos. O `Viewport` usa esse documento só no `g.lighting`, nos contornos e nos marcadores; o desenho continua no `g.stress-scene`.
 - `app/src/editor/viewport/stress_layer.rs` (submódulo do viewport, reexportado por ele): `visible_objects` (os objetos cuja caixa toca a vista), `wall_path` (as paredes cuja caixa toca as células visíveis, `M…L…` pelos cantos), `wall_stroke_width` (0,25 célula × zoom). Os objetos saem pelo mesmo caminho das camadas de Objetos (`object_layer`: `<image>` uma vez no `<defs>`, um `<use>` por objeto). O `Viewport` desenha `g.stress-scene` entre o fundo e o grid só com `scene: Some(Rc<StressScene>)`.
 - `app/src/editor/fps_meter.rs`: `FrameMeter` (janela de 120 intervalos, `record` recusa negativo ou não finito), `FrameStats` (mediana, p95 pelo posto mais próximo, `fps() = 1000 ÷ mediana`) e `FrameRateReadout { Off, Waiting, Measured }`. `collect_frame_times(meter)` roda um laço de `requestAnimationFrame` por `document::eval`, recebe lotes a cada 250 ms (`dioxus.send`) e loga mediana e p95 a cada segundo. Só é chamado na cena de carga (`use_future` no `StressState` de `routes/editor/stress.rs`).
-- Na cena de carga a câmera abre a 25 % com origem `(−1, −1)`, o rodapé mostra `span.status-bar__fps` depois do snap e a dica vira `editor-stress-scene-hint`. Não há documento: formas, camadas e salvamento ficam de fora; o `IdSource` está no contexto mesmo assim.
+- Na cena de carga a câmera abre a 25 % com origem `(−1, −1)`, o rodapé mostra `span.status-bar__fps` depois do snap e a dica vira `editor-stress-scene-hint`. Não há documento aberto (o `lit_document` só alimenta o viewport): formas, camadas e salvamento ficam de fora; o `IdSource` está no contexto mesmo assim.
 
 ## Carga com objetos reais (2026-12-07)
 
@@ -20,7 +21,11 @@ Mesma máquina e mesmo protocolo de [`spike-svg.md`](spike-svg.md) (build `dx --
 | zoom, um giro por quadro (~0,6 s) | até 134 | 60, 90, 59 | 8–13 / 28–42 | no limite |
 | zoom, giros pelo CDP (~1 s) | até 153 | 43, 45, 40 | 23–25 / 26–30 | inconclusivo (ritmo da entrada) |
 
-Nada foi otimizado (decisão do plano). Os 156–159/s do spike no zoom mínimo eram com `rect` liso, e lá o arraste saía do mapa: os números não são comparáveis um a um. A causa não foi isolada (rasterização das imagens no WebView2 ou o diff no Rust). Ficaram **sem medir**, por a cena não ter documento: o painel Objetos com 3.000 colocados e a prévia da dispersão (até 500 `<use>` por movimento).
+Nada foi otimizado. Os 156–159/s do spike no zoom mínimo eram com `rect` liso, e lá o arraste saía do mapa: os números não são comparáveis um a um. A causa não foi isolada (rasterização das imagens no WebView2 ou o diff no Rust). Ficaram **sem medir**, por a cena não ter documento: o painel Objetos com 3.000 colocados e a prévia da dispersão (até 500 `<use>` por movimento).
+
+## Carga com 100 luzes (2026-12-09): reprovada no pan a 25 %
+
+O pan a 25 % fica abaixo da régua também com a iluminação desligada. Números em [`spike-svg.md`](spike-svg.md), seção "Com iluminação". Nada foi otimizado.
 
 ## Testes
 

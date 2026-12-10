@@ -2,10 +2,11 @@
 //! traço em curso. A prévia e o que o traço cria saem da mesma conta
 //! (`scatter_along` do core, com a semente fixa do arraste).
 
-use daidalos_core::document::{ObjectId, PlacedObject};
+use daidalos_core::document::{MapDocument, ObjectId, PlacedObject};
 use daidalos_core::geometry::{ScatterPlacement, ScatterSettings, WorldPoint, scatter_along};
 
 use crate::editor::frame::ObjectChoice;
+use crate::editor::object_placing::{born_lighting, off_walls};
 
 /// Os valores da barra "Dispersão", sempre dentro das faixas dela.
 ///
@@ -136,6 +137,19 @@ struct Stroke {
     seed: u64,
 }
 
+impl Stroke {
+    /// Por onde o cursor passou mais perto de `at`: o lado para onde a luz
+    /// espalhada sobre uma parede vai.
+    fn nearest(&self, at: WorldPoint) -> WorldPoint {
+        let distance = |point: &WorldPoint| (point.x() - at.x()).hypot(point.y() - at.y());
+        self.path
+            .iter()
+            .copied()
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .unwrap_or(at)
+    }
+}
+
 /// Os marcados, o pincel e o traço em curso.
 ///
 /// # Examples
@@ -212,26 +226,39 @@ impl ScatterPainting {
     }
 
     /// Termina o arraste e devolve o que ele cria, com os ids de `next_id`.
-    pub fn finish(&mut self, next_id: impl FnMut() -> ObjectId) -> Vec<PlacedObject> {
-        let objects = self.objects(next_id);
+    pub fn finish(
+        &mut self,
+        document: &MapDocument,
+        next_id: impl FnMut() -> ObjectId,
+    ) -> Vec<PlacedObject> {
+        let objects = self.objects(document, next_id);
         self.stroke = None;
         objects
     }
 
     /// O que o arraste criaria agora, com os ids de `next_id`.
     #[must_use]
-    pub fn objects(&self, mut next_id: impl FnMut() -> ObjectId) -> Vec<PlacedObject> {
+    pub fn objects(
+        &self,
+        document: &MapDocument,
+        mut next_id: impl FnMut() -> ObjectId,
+    ) -> Vec<PlacedObject> {
         let (Some(stroke), Some(settings)) = (&self.stroke, self.brush.settings()) else {
             return Vec::new();
         };
         scatter_along(&stroke.path, &settings, self.chosen.len(), stroke.seed)
             .into_iter()
             .filter_map(|placement| self.placed(placement, next_id()))
+            .map(|object| {
+                let toward = stroke.nearest(object.position);
+                off_walls(object, toward, document)
+            })
             .collect()
     }
 
     fn placed(&self, placement: ScatterPlacement, id: ObjectId) -> Option<PlacedObject> {
         let choice = self.chosen.get(placement.choice)?;
+        let (light, blocks_light) = born_lighting(&choice.asset);
         Some(PlacedObject {
             id,
             asset: choice.asset.clone(),
@@ -241,6 +268,8 @@ impl ScatterPainting {
             scale: placement.scale,
             flip_x: false,
             flip_y: false,
+            light,
+            blocks_light,
         })
     }
 }
