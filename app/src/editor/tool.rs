@@ -37,11 +37,16 @@ pub enum EditorTool {
     ObjectTool,
     /// Dispersão (`S`): espalha os marcados no painel, na camada de Objetos.
     Scatter,
+    /// Luz (`I`): põe pontos de luz na camada de Iluminação.
+    Light,
+    /// Área de luz (`A`): desenha áreas claras ou escuras na camada de
+    /// Iluminação.
+    AreaLight,
 }
 
 impl EditorTool {
     /// Todas as ferramentas, na ordem da barra.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Select,
         Self::Hand,
         Self::Rectangle,
@@ -51,6 +56,8 @@ impl EditorTool {
         Self::OpeningTool,
         Self::ObjectTool,
         Self::Scatter,
+        Self::Light,
+        Self::AreaLight,
     ];
 
     /// A tecla que escolhe a ferramenta, em maiúscula como aparece no tooltip.
@@ -74,6 +81,8 @@ impl EditorTool {
             Self::OpeningTool => Some('D'),
             Self::ObjectTool => Some('O'),
             Self::Scatter => Some('S'),
+            Self::Light => Some('I'),
+            Self::AreaLight => Some('A'),
         }
     }
 
@@ -99,6 +108,8 @@ impl EditorTool {
             Self::OpeningTool => IconName::Door,
             Self::ObjectTool => IconName::Object,
             Self::Scatter => IconName::Scatter,
+            Self::Light => IconName::Light,
+            Self::AreaLight => IconName::AreaLight,
         }
     }
 
@@ -123,6 +134,8 @@ impl EditorTool {
             Self::OpeningTool => "editor-tool-opening",
             Self::ObjectTool => "editor-tool-object",
             Self::Scatter => "editor-tool-scatter",
+            Self::Light => "editor-tool-light",
+            Self::AreaLight => "editor-tool-area-light",
         }
     }
 
@@ -147,11 +160,13 @@ impl EditorTool {
             Self::OpeningTool => "editor-tool-opening-hint",
             Self::ObjectTool => "editor-tool-object-hint",
             Self::Scatter => "editor-tool-scatter-hint",
+            Self::Light => "editor-tool-light-hint",
+            Self::AreaLight => "editor-tool-area-light-hint",
         }
     }
 
     /// Se a ferramenta abre um grupo novo na barra (separador antes dela):
-    /// navegação | formas | paredes | objetos.
+    /// navegação | formas | paredes | objetos | iluminação.
     ///
     /// # Examples
     ///
@@ -164,7 +179,10 @@ impl EditorTool {
     /// ```
     #[must_use]
     pub const fn starts_group(self) -> bool {
-        matches!(self, Self::Rectangle | Self::Wall | Self::ObjectTool)
+        matches!(
+            self,
+            Self::Rectangle | Self::Wall | Self::ObjectTool | Self::Light
+        )
     }
 
     /// Se a ferramenta desenha uma forma na camada ativa (a barra as desabilita
@@ -257,7 +275,7 @@ mod tests {
     }
 
     #[test]
-    fn bar_has_the_eight_working_tools_in_order() {
+    fn bar_has_the_eleven_working_tools_in_order() {
         let expected = [
             EditorTool::Select,
             EditorTool::Hand,
@@ -268,6 +286,8 @@ mod tests {
             EditorTool::OpeningTool,
             EditorTool::ObjectTool,
             EditorTool::Scatter,
+            EditorTool::Light,
+            EditorTool::AreaLight,
         ];
         assert_eq!(EditorTool::ALL, expected);
     }
@@ -291,6 +311,8 @@ mod tests {
             ('d', EditorTool::OpeningTool),
             ('o', EditorTool::ObjectTool),
             ('s', EditorTool::Scatter),
+            ('i', EditorTool::Light),
+            ('a', EditorTool::AreaLight),
         ];
         for (key, tool) in expected {
             assert_eq!(EditorTool::from_shortcut(key), Some(tool), "key {key}");
@@ -347,7 +369,7 @@ mod tests {
     }
 
     #[test]
-    fn the_rectangle_the_wall_and_the_object_start_a_group() {
+    fn the_rectangle_the_wall_the_object_and_the_light_start_a_group() {
         let starters: Vec<EditorTool> = EditorTool::ALL
             .into_iter()
             .filter(|tool| tool.starts_group())
@@ -356,6 +378,7 @@ mod tests {
             EditorTool::Rectangle,
             EditorTool::Wall,
             EditorTool::ObjectTool,
+            EditorTool::Light,
         ];
         assert_eq!(starters, expected);
     }

@@ -8,17 +8,16 @@ use std::sync::Arc;
 
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{Layer, LayerId, MapDocument, ObjectId, PlacedObject};
-use daidalos_core::geometry::WorldPoint;
 use dioxus::html::geometry::WheelDelta;
 use dioxus::prelude::*;
 use uuid::Uuid;
 
-use super::{DraftPointer, DrawPointer};
+use super::{DrawPointer, SnappedCursor};
 use crate::editor::frame::{ObjectBar, ObjectChoice, ObjectsPanelState};
 use crate::editor::map_editing::MapEditing;
 use crate::editor::object_placing::{Mirror, ObjectPlacing};
 use crate::editor::object_selection::{
-    ObjectAction, ObjectGesture, ObjectHandle, ObjectLayerSelection, ObjectRelease,
+    ObjectAction, ObjectGesture, ObjectHandle, ObjectLayerSelection, ObjectLightEdit, ObjectRelease,
 };
 use crate::editor::viewport::{DraftShape, DraftView, SelectionView};
 use crate::i18n::Translator;
@@ -28,23 +27,24 @@ use crate::services::IdSource;
 #[derive(Clone, Copy, PartialEq)]
 pub(in super::super) struct ObjectToolState {
     placing: Signal<ObjectPlacing>,
-    pointer: Signal<Option<DraftPointer>>,
-    place: Callback<WorldPoint>,
+    pointer: Signal<Option<SnappedCursor>>,
+    place: Callback<SnappedCursor>,
+    editing: Signal<Option<MapEditing>>,
 }
 
-/// Coloca o próximo objeto em `at` na camada ativa; sem escolha, nada muda, e
+/// Coloca o próximo objeto no cursor, na camada ativa; sem escolha, nada muda, e
 /// a recusa do core fica no log.
 fn add_object(
     mut editing: Signal<Option<MapEditing>>,
     placing: &ObjectPlacing,
     ids: &dyn IdSource,
-    at: WorldPoint,
+    cursor: SnappedCursor,
 ) {
-    let Some(object) = placing.object_at(ids.object_id(), at) else {
-        return;
-    };
     let mut guard = editing.write();
     let Some(state) = guard.as_mut() else { return };
+    let Some(object) = placing.placed_on(ids.object_id(), cursor.spot(), state.document()) else {
+        return;
+    };
     let Some(layer) = state.active_layer() else {
         return;
     };
@@ -59,26 +59,23 @@ impl ObjectToolState {
     pub(in super::super) fn use_new(editing: Signal<Option<MapEditing>>) -> Self {
         let placing = use_signal(ObjectPlacing::default);
         let ids = use_hook(try_consume_context::<Arc<dyn IdSource>>);
-        let place = use_callback(move |at| {
+        let place = use_callback(move |cursor| {
             let Some(ids) = ids.clone() else {
                 tracing::warn!("no id source; object not placed");
                 return;
             };
-            add_object(editing, &placing.peek(), &*ids, at);
+            add_object(editing, &placing.peek(), &*ids, cursor);
         });
         Self {
             placing,
             pointer: use_signal(|| None),
             place,
+            editing,
         }
     }
 
     pub(super) fn track(mut self, mouse: DrawPointer) {
-        let pointer = mouse.world().map(|point| DraftPointer {
-            point,
-            snapped: mouse.snap,
-        });
-        self.pointer.set(pointer);
+        self.pointer.set(SnappedCursor::of(mouse));
     }
 
     pub(super) fn leave(mut self) {
@@ -88,8 +85,8 @@ impl ObjectToolState {
     }
 
     pub(super) fn press(self, mouse: DrawPointer) {
-        if let Some(at) = mouse.world() {
-            self.place.call(at);
+        if let Some(cursor) = SnappedCursor::of(mouse) {
+            self.place.call(cursor);
         }
     }
 
@@ -153,18 +150,20 @@ impl ObjectToolState {
 
     /// O fantasma do próximo objeto sob o cursor.
     fn ghost(self) -> Option<PlacedObject> {
-        let point = (*self.pointer.read())?.point;
+        let cursor = (*self.pointer.read())?;
         // A prévia não entra no documento: o id não é sorteado.
         let preview = ObjectId::from_uuid(Uuid::nil());
-        self.placing.read().object_at(preview, point)
+        let guard = self.editing.read();
+        let document = guard.as_ref()?.document();
+        self.placing
+            .read()
+            .placed_on(preview, cursor.spot(), document)
     }
 
     /// A prévia para o viewport, com a cruz do snap.
     pub(super) fn view(self) -> Option<DraftView> {
         let ghost = self.ghost()?;
-        let snap_cross = (*self.pointer.read())
-            .filter(|pointer| pointer.snapped)
-            .map(|pointer| pointer.point);
+        let snap_cross = (*self.pointer.read()).and_then(SnappedCursor::snap_cross);
         Some(DraftView {
             shape: Some(DraftShape::Object(ghost)),
             snap_cross,
@@ -200,6 +199,23 @@ pub(in super::super) fn apply_object_action(
         state.select_objects(selected);
     }
     true
+}
+
+/// Liga, ajusta ou desliga a luz e o bloqueio dos selecionados num passo de
+/// undo; a recusa do core fica no log.
+pub(in super::super) fn apply_object_light(
+    mut editing: Signal<Option<MapEditing>>,
+    edit: ObjectLightEdit,
+) {
+    let mut guard = editing.write();
+    let Some(state) = guard.as_mut() else { return };
+    let command = state
+        .active_layer()
+        .and_then(|layer| edit.command(layer, layer_selection(state)));
+    let Some(command) = command else { return };
+    if let Err(error) = state.execute(command) {
+        tracing::warn!(%error, ?edit, "object light change refused");
+    }
 }
 
 /// O documento com os objetos como a prévia do gesto os deixa.

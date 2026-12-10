@@ -3,20 +3,11 @@
 
 use dioxus::prelude::*;
 
+use super::bar_slider::{BarSlider, Track};
 use crate::components::CheckboxField;
 use crate::editor::scatter_painting::ScatterBrush;
 use crate::i18n::number::{format_number, natural_fraction_digits};
 use crate::i18n::{Translator, use_translator};
-
-/// Um controle deslizante da barra: nome, faixa e valor atual.
-#[derive(Debug, Clone, PartialEq)]
-struct Track {
-    label: String,
-    min: f32,
-    max: f32,
-    step: f32,
-    value: f32,
-}
 
 /// A barra do pincel. Cada mexida avisa o pincel inteiro já preso nas faixas.
 /// O mouse, a roda e as setas ficam na barra (não pintam nem movem o mapa).
@@ -62,11 +53,11 @@ pub fn ScatterBar(brush: ScatterBrush, on_change: EventHandler<ScatterBrush>) ->
             Strength { brush, on_change }
             div { class: "style-bar__group",
                 span { class: "style-bar__label", {translator.tr("object-bar-scale")} }
-                Slider {
+                BarSlider {
                     track: scale_track(&translator, "scatter-bar-scale-min", low),
                     on_slide: move |value: f32| on_change.call(brush.with_scale_min(percent(value))),
                 }
-                Slider {
+                BarSlider {
                     track: scale_track(&translator, "scatter-bar-scale-max", high),
                     on_slide: move |value: f32| on_change.call(brush.with_scale_max(percent(value))),
                 }
@@ -104,13 +95,13 @@ fn Strength(brush: ScatterBrush, on_change: EventHandler<ScatterBrush>) -> Eleme
     rsx! {
         div { class: "style-bar__group",
             span { class: "style-bar__label", "{radius_track.label}" }
-            Slider {
+            BarSlider {
                 track: radius_track.clone(),
                 on_slide: move |value| on_change.call(brush.with_radius(value)),
             }
             span { class: "object-bar__value", "{shown}" }
             span { class: "style-bar__label", "{density_track.label}" }
-            Slider {
+            BarSlider {
                 track: density_track.clone(),
                 on_slide: move |value: f32| {
                     // `as` truncaria: o texto inteiro do controle vira u8.
@@ -137,26 +128,4 @@ fn percent(value: f32) -> u16 {
     format!("{value:.0}")
         .parse()
         .unwrap_or(ScatterBrush::MIN_SCALE)
-}
-
-#[component]
-fn Slider(track: Track, on_slide: EventHandler<f32>) -> Element {
-    let fill = (track.value - track.min) / (track.max - track.min) * 100.0;
-    rsx! {
-        input {
-            class: "slider object-bar__slider",
-            r#type: "range",
-            min: "{track.min}",
-            max: "{track.max}",
-            step: "{track.step}",
-            value: "{track.value}",
-            style: "--slider-fill: {fill}%",
-            aria_label: track.label.clone(),
-            oninput: move |event: FormEvent| {
-                if let Ok(value) = event.value().parse() {
-                    on_slide.call(value);
-                }
-            },
-        }
-    }
 }

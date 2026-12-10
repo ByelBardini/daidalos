@@ -19,7 +19,10 @@ use crate::editor::tool::EditorTool;
 use crate::editor::viewport::{Viewport, wheel_pixels};
 use crate::i18n::use_translator;
 
+mod area_gesture;
 mod drawing;
+mod light_gesture;
+mod light_selection;
 mod object_gesture;
 mod opening_gesture;
 mod scatter_gesture;
@@ -27,9 +30,12 @@ mod selection;
 mod vertex_gesture;
 mod wall_gesture;
 
+pub(super) use area_gesture::AreaToolState;
 use drawing::active_walls;
 pub(super) use drawing::{DrawingState, Drawn, use_drawn_commit};
-pub(super) use object_gesture::{ObjectToolState, apply_object_action};
+pub(super) use light_gesture::LightToolState;
+pub(super) use light_selection::apply_lighting_action;
+pub(super) use object_gesture::{ObjectToolState, apply_object_action, apply_object_light};
 pub(super) use scatter_gesture::ScatterToolState;
 pub(super) use selection::SelectionState;
 
@@ -64,6 +70,35 @@ impl DrawPointer {
         drawing_point(self.camera, self.at, self.snap)
             .inspect_err(|error| tracing::warn!(%error, "draw point outside the world"))
             .ok()
+    }
+}
+
+/// O cursor das ferramentas que colocam: onde o item cairia e o ponto sem
+/// snap, que diz o lado da parede.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct SnappedCursor {
+    snapped: DraftPointer,
+    raw: WorldPoint,
+}
+
+impl SnappedCursor {
+    fn of(mouse: DrawPointer) -> Option<Self> {
+        let snapped = DraftPointer {
+            point: mouse.world()?,
+            snapped: mouse.snap,
+        };
+        let raw = mouse.raw_world()?;
+        Some(Self { snapped, raw })
+    }
+
+    /// `(onde cairia, o cursor sem snap)`.
+    const fn spot(self) -> (WorldPoint, WorldPoint) {
+        (self.snapped.point, self.raw)
+    }
+
+    /// A cruz do snap, só com snap efetivo.
+    fn snap_cross(self) -> Option<WorldPoint> {
+        self.snapped.snapped.then_some(self.snapped.point)
     }
 }
 
@@ -113,6 +148,7 @@ pub(super) fn use_cancel_gestures_on_change(
 /// coloca o objeto de `objects`; na ferramenta Objeto, a roda com Shift ou Alt
 /// muda o próximo objeto em vez do zoom. Com `scatters` (a Dispersão), o
 /// arraste esquerdo espalha os marcados de `scatter` e sair do viewport desiste.
+/// Com `lights` (a ferramenta Luz), o clique esquerdo põe a luz de `lamp`.
 /// Com `overlay`, o estado da leitura no lugar do mapa; `notice` (o aviso do
 /// salvamento) fica no topo, por cima do mapa, e `style_bar` (a barra de
 /// estilo) flutua centrada no topo, abaixo do aviso.
@@ -136,6 +172,8 @@ pub(super) fn ViewportPane(
     places: bool,
     scatter: ScatterToolState,
     scatters: bool,
+    lamp: LightToolState,
+    lights: bool,
 ) -> Element {
     let translator = use_translator();
     let mut pan = view.pan;
@@ -159,6 +197,8 @@ pub(super) fn ViewportPane(
         scatter.view()
     } else if places {
         objects.view()
+    } else if lights {
+        lamp.view()
     } else {
         drawing.view(&translator)
     };
@@ -194,6 +234,10 @@ pub(super) fn ViewportPane(
                     scatter.press(mouse);
                     return;
                 }
+                if lights && button == MouseButton::Primary {
+                    lamp.press(mouse);
+                    return;
+                }
                 let Some(on_drawn) = draws.filter(|_| button == MouseButton::Primary) else {
                     return;
                 };
@@ -215,6 +259,8 @@ pub(super) fn ViewportPane(
                     scatter.track(mouse);
                 } else if places {
                     objects.track(mouse);
+                } else if lights {
+                    lamp.track(mouse);
                 } else if selects {
                     selecting.track(editing, mouse, modifiers);
                 } else if draws.is_some() && opens {
@@ -258,6 +304,7 @@ pub(super) fn ViewportPane(
                 selecting.cancel();
                 objects.leave();
                 scatter.leave();
+                lamp.leave();
             },
             onwheel: move |event| {
                 let tool_wheel = tool == EditorTool::ObjectTool

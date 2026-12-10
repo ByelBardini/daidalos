@@ -2,12 +2,16 @@
 //! giro, a escala e o espelho que a roda e as teclas X e Y mudam, e o
 //! [`PlacedObject`] que o clique coloca. O snap é de quem traduz o ponteiro.
 
-use daidalos_core::document::{ObjectId, ObjectScale, PlacedObject, Rotation};
+use daidalos_core::document::{
+    LightSource, MapDocument, ObjectId, ObjectRef, ObjectScale, PlacedObject, Rotation,
+};
 use daidalos_core::geometry::WorldPoint;
+use daidalos_core::lighting::nudge_off_walls;
 use dioxus::html::geometry::WheelDelta;
 use dioxus::prelude::{Key, Modifiers};
 
 use crate::editor::frame::ObjectChoice;
+use crate::services::ObjectPack;
 
 /// Quanto um passo da roda com Shift gira.
 const TURN_DEGREES: f32 = 15.0;
@@ -158,10 +162,24 @@ impl ObjectPlacing {
         }
     }
 
+    /// O que o clique põe no mapa: o objeto em `at` (já com o snap), encostado
+    /// fora da parede para o lado de `toward`, o cursor sem snap. A tupla é
+    /// `(at, toward)`.
+    pub(crate) fn placed_on(
+        &self,
+        id: ObjectId,
+        (at, toward): (WorldPoint, WorldPoint),
+        document: &MapDocument,
+    ) -> Option<PlacedObject> {
+        self.object_at(id, at)
+            .map(|object| off_walls(object, toward, document))
+    }
+
     /// O objeto centrado em `position`; sem escolha, nenhum.
     #[must_use]
     pub fn object_at(&self, id: ObjectId, position: WorldPoint) -> Option<PlacedObject> {
         let choice = self.choice.as_ref()?;
+        let (light, blocks_light) = born_lighting(&choice.asset);
         Some(PlacedObject {
             id,
             asset: choice.asset.clone(),
@@ -171,10 +189,33 @@ impl ObjectPlacing {
             scale: self.scale,
             flip_x: self.flip_x,
             flip_y: self.flip_y,
-            light: None,
-            blocks_light: false,
+            light,
+            blocks_light,
         })
     }
+}
+
+/// A luz e o bloqueio com que o objeto entra no mapa; importado não tem
+/// nenhum dos dois.
+pub(crate) fn born_lighting(asset: &ObjectRef) -> (Option<LightSource>, bool) {
+    let ObjectRef::Builtin { id } = asset else {
+        return (None, false);
+    };
+    ObjectPack::find_id(id).map_or((None, false), |pack| (pack.light(), pack.blocks_light()))
+}
+
+/// O objeto aceso posto sobre uma parede vai para o lado de `toward`, para
+/// clarear um cômodo só; o apagado fica onde está.
+pub(crate) fn off_walls(
+    object: PlacedObject,
+    toward: WorldPoint,
+    document: &MapDocument,
+) -> PlacedObject {
+    if object.light.is_none() {
+        return object;
+    }
+    let position = nudge_off_walls(object.position, toward, document);
+    PlacedObject { position, ..object }
 }
 
 /// `1` para baixo (ou direita), `-1` para cima, `0` parado. Com Shift o
@@ -197,7 +238,11 @@ fn wheel_direction(delta: WheelDelta) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use daidalos_core::document::{ObjectAssetId, ObjectRef, ObjectSize};
+    use daidalos_core::commands::EditCommand;
+    use daidalos_core::document::{
+        Color, ContentHash, DocumentName, Layer, LayerId, LayerName, ObjectAssetId, ObjectSize,
+        Paint, Wall, WallId, WallThickness,
+    };
     use uuid::Uuid;
 
     use super::*;
@@ -222,6 +267,94 @@ mod tests {
 
     fn up() -> WheelDelta {
         WheelDelta::pixels(0.0, -100.0, 0.0)
+    }
+
+    fn builtin(id: &str) -> ObjectChoice {
+        ObjectChoice {
+            asset: ObjectRef::Builtin {
+                id: ObjectAssetId::new(id).expect("valid id"),
+            },
+            ..barrel()
+        }
+    }
+
+    fn chosen(choice: ObjectChoice) -> ObjectPlacing {
+        let mut placing = ObjectPlacing::default();
+        placing.pick(choice);
+        placing
+    }
+
+    fn point(x: f32, y: f32) -> WorldPoint {
+        WorldPoint::new(x, y).expect("finite")
+    }
+
+    /// Uma parede de (0, 0) a (4, 0).
+    fn walled() -> MapDocument {
+        let mut map = MapDocument::new(DocumentName::new("Cripta").expect("name"));
+        let layer = LayerId::from_uuid(Uuid::from_u128(99));
+        let name = LayerName::new("Paredes").expect("name");
+        let add = EditCommand::AddLayer {
+            layer: Layer::walls_layer(layer, name),
+            index: 1,
+        };
+        add.apply(&mut map).expect("adds the layer");
+        let wall = Wall::new(
+            WallId::from_uuid(Uuid::from_u128(1)),
+            vec![point(0.0, 0.0), point(4.0, 0.0)],
+            false,
+            WallThickness::DEFAULT,
+            Paint::Solid(Color::rgb(0, 0, 0)),
+            Vec::new(),
+        )
+        .expect("valid wall");
+        let add = EditCommand::AddWall { layer, wall };
+        add.apply(&mut map).expect("adds the wall");
+        map
+    }
+
+    /// Onde cai o objeto posto sobre a parede com o cursor em `toward`.
+    fn dropped(id: &str, toward: (f32, f32)) -> WorldPoint {
+        let object = chosen(builtin(id)).placed_on(
+            ObjectId::from_uuid(Uuid::from_u128(7)),
+            (point(1.0, 0.0), point(toward.0, toward.1)),
+            &walled(),
+        );
+        object.expect("chosen").position
+    }
+
+    #[test]
+    fn a_torch_is_born_lit_and_a_pillar_blocks() {
+        let torch = placed(&chosen(builtin("tocha"))).expect("chosen");
+        let light = torch.light.expect("lit");
+        assert_eq!((light.radius.get(), torch.blocks_light), (6.0, false));
+        let pillar = placed(&chosen(builtin("pilar"))).expect("chosen");
+        assert_eq!((pillar.light, pillar.blocks_light), (None, true));
+    }
+
+    #[test]
+    fn a_barrel_and_an_imported_object_are_born_plain() {
+        let imported = ObjectChoice {
+            asset: ObjectRef::Upload {
+                hash: ContentHash::from_hex(&"a".repeat(64)).expect("valid hash"),
+            },
+            ..barrel()
+        };
+        for choice in [barrel(), imported] {
+            let object = placed(&chosen(choice)).expect("chosen");
+            assert_eq!((object.light, object.blocks_light), (None, false));
+        }
+    }
+
+    #[test]
+    fn a_lit_object_on_a_wall_goes_to_the_side_of_the_raw_cursor() {
+        assert_eq!(dropped("tocha", (1.1, 0.3)), point(1.0, 0.15));
+        assert_eq!(dropped("tocha", (1.1, -0.3)), point(1.0, -0.15));
+    }
+
+    #[test]
+    fn an_unlit_object_stays_on_the_wall() {
+        assert_eq!(dropped("barril", (1.1, 0.3)), point(1.0, 0.0));
+        assert_eq!(dropped("pilar", (1.1, 0.3)), point(1.0, 0.0));
     }
 
     #[test]

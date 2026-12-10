@@ -1,6 +1,6 @@
 //! Catálogo do set inicial de objetos, embutido no binário.
 
-use daidalos_core::document::{ObjectAssetId, ObjectSize};
+use daidalos_core::document::{Color, LightRadius, LightSource, ObjectAssetId, ObjectSize};
 
 /// Tema de um objeto do set, na ordem em que o painel os mostra.
 ///
@@ -87,6 +87,70 @@ impl PackObject {
     pub fn size(&self) -> ObjectSize {
         ObjectSize::new(f32::from(self.width), f32::from(self.height))
             .expect("pack sizes are 1..=4 cells, inside 0.1..=40")
+    }
+
+    /// A luz com que o objeto nasce no mapa, se é um dos que ardem.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::services::ObjectPack;
+    ///
+    /// let torch = ObjectPack::find("tocha").ok_or("in the pack")?;
+    /// assert!(torch.light().is_some());
+    /// # Ok::<(), &str>(())
+    /// ```
+    #[must_use]
+    pub fn light(&self) -> Option<LightSource> {
+        let (color, radius) = match self.id {
+            "tocha" => (Color::rgb(0xff, 0xb4, 0x5c), 6.0),
+            "vela" => (Color::rgb(0xff, 0xcf, 0x8a), 2.0),
+            "lanterna" => (Color::rgb(0xff, 0xd9, 0xa0), 5.0),
+            "braseiro" | "lareira" => (Color::rgb(0xff, 0x9a, 0x4a), 5.0),
+            "fogueira" => (Color::rgb(0xff, 0x8c, 0x3a), 7.0),
+            "poste" => (Color::rgb(0xff, 0xe2, 0xb0), 6.0),
+            _ => return None,
+        };
+        Some(glow(color, radius))
+    }
+
+    /// Se o objeto nasce fazendo sombra.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::services::ObjectPack;
+    ///
+    /// let pillar = ObjectPack::find("pilar").ok_or("in the pack")?;
+    /// assert!(pillar.blocks_light());
+    /// # Ok::<(), &str>(())
+    /// ```
+    #[must_use]
+    pub fn blocks_light(&self) -> bool {
+        matches!(
+            self.id,
+            "pilar"
+                | "estante"
+                | "pedregulho"
+                | "caixas-empilhadas"
+                | "estatua"
+                | "arvore"
+                | "pinheiro"
+        )
+    }
+}
+
+/// A luz de um objeto do set: intensidade 0,9 e suavidade 0,5, as da
+/// ferramenta Luz.
+#[expect(
+    clippy::expect_used,
+    reason = "os raios são literais do catálogo, conferidos pelos testes"
+)]
+fn glow(color: Color, radius: f32) -> LightSource {
+    LightSource {
+        color,
+        radius: LightRadius::new(radius).expect("pack radii are 2..=7, inside 0.5..=40"),
+        ..LightSource::DEFAULT
     }
 }
 
@@ -255,5 +319,50 @@ mod tests {
             (2, 3, ObjectTheme::Camp)
         );
         assert!(ObjectPack::find("nao-existe").is_none());
+    }
+
+    #[test]
+    fn the_seven_lit_objects_carry_the_contract_light() {
+        let lit: Vec<_> = ObjectPack::all()
+            .iter()
+            .filter_map(|object| object.light().map(|light| (object.id, light)))
+            .map(|(id, light)| {
+                assert_eq!(light.intensity.get(), 0.9, "{id}");
+                assert_eq!(light.softness.get(), 0.5, "{id}");
+                (id, light.color.to_hex(), light.radius.get())
+            })
+            .collect();
+        let expected = [
+            ("braseiro", "#ff9a4a", 5.0),
+            ("tocha", "#ffb45c", 6.0),
+            ("lareira", "#ff9a4a", 5.0),
+            ("vela", "#ffcf8a", 2.0),
+            ("fogueira", "#ff8c3a", 7.0),
+            ("lanterna", "#ffd9a0", 5.0),
+            ("poste", "#ffe2b0", 6.0),
+        ];
+        assert_eq!(
+            lit,
+            expected.map(|(id, hex, radius)| (id, hex.to_owned(), radius))
+        );
+    }
+
+    #[test]
+    fn only_the_seven_solid_objects_block_light() {
+        let blockers: Vec<_> = ObjectPack::all()
+            .iter()
+            .filter(|object| object.blocks_light())
+            .map(|object| object.id)
+            .collect();
+        let expected = [
+            "estatua",
+            "pilar",
+            "estante",
+            "arvore",
+            "pinheiro",
+            "pedregulho",
+            "caixas-empilhadas",
+        ];
+        assert_eq!(blockers, expected);
     }
 }

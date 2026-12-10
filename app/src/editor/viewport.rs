@@ -18,7 +18,10 @@ use dioxus::prelude::*;
 use crate::editor::camera::{Camera, CameraError, ScreenPoint, ViewportSize};
 use crate::editor::stress_scene::StressScene;
 
+mod area_outlines;
 mod draft_overlay;
+mod light_markers;
+mod lighting_layer;
 mod object_layer;
 mod selection_overlay;
 mod shape_layer;
@@ -26,8 +29,11 @@ mod stress_layer;
 mod texture_defs;
 mod wall_layer;
 
+use area_outlines::AreaOutlines;
 use draft_overlay::DraftOverlay;
 pub use draft_overlay::{DraftShape, DraftView};
+use light_markers::LightMarkers;
+use lighting_layer::LightingLayer;
 use selection_overlay::SelectionOverlay;
 pub use selection_overlay::SelectionView;
 use shape_layer::MapLayers;
@@ -285,8 +291,9 @@ pub fn grid_dash_array(style: GridLineStyle, stroke_width: f32) -> Option<String
 
 /// O mapa no viewport: fundo (o do documento; sem ele, o pergaminho), cena de
 /// carga (só com `scene`), as camadas visíveis de `document` (um
-/// `g.map-layer` por camada, de Chão, de Paredes ou de Objetos, com a opacidade dela), grid das células visíveis
-/// por cima, cruz de origem, com `selection` a caixa da seleção e as alças e,
+/// `g.map-layer` por camada, de Chão, de Paredes ou de Objetos, com a opacidade dela), com a iluminação ligada
+/// o mapa de luz (`g.lighting`) multiplicando o que está embaixo, grid das células visíveis
+/// por cima, cruz de origem, o contorno de cada área e o marcador de cada luz das camadas visíveis, com `selection` a caixa da seleção e as alças e,
 /// com `draft`, a prévia do traço por cima de tudo. Erro da câmera (coordenada fora do mundo) desenha só o fundo.
 ///
 /// # Examples
@@ -324,6 +331,10 @@ pub fn Viewport(
     });
     let cross = origin_cross_path(camera).unwrap_or_default();
     let stroke_width = grid_stroke_width(camera, grid);
+    // A cena de carga não é um documento aberto, mas a luz dela sai de um.
+    let lit = document
+        .clone()
+        .or_else(|| scene.as_deref().map(StressScene::lit_document));
     rsx! {
         svg {
             class: "viewport-canvas",
@@ -337,6 +348,9 @@ pub fn Viewport(
             if let Some(document) = document {
                 MapLayers { camera, size, document }
             }
+            if let Some(document) = lit.clone() {
+                LightingLayer { camera, size, document }
+            }
             path {
                 class: "viewport-grid",
                 d: lines,
@@ -347,6 +361,10 @@ pub fn Viewport(
                 stroke_dasharray: grid_dash_array(grid.style, stroke_width),
             }
             path { class: "origin-cross", d: cross }
+            if let Some(document) = lit {
+                AreaOutlines { camera, document: document.clone() }
+                LightMarkers { camera, document }
+            }
             if let Some(selection) = selection {
                 SelectionOverlay { camera, selection }
             }

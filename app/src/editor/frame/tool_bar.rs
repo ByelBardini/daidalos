@@ -161,9 +161,9 @@ mod tests {
     }
 
     #[test]
-    fn renders_nine_tool_buttons_in_order_in_a_vertical_toolbar() {
+    fn renders_eleven_tool_buttons_in_order_in_a_vertical_toolbar() {
         let html = render_bar(EditorTool::Select, false);
-        assert_eq!(html.matches("<button").count(), 9, "{html}");
+        assert_eq!(html.matches("<button").count(), 11, "{html}");
         assert!(html.contains("role=\"toolbar\""), "{html}");
         assert!(html.contains("aria-label=\"Ferramentas\""), "{html}");
         let labels = [
@@ -176,6 +176,8 @@ mod tests {
             "Porta/Janela (D)",
             "Objeto (O)",
             "Dispersão (S)",
+            "Luz (I)",
+            "Área de luz (A)",
         ];
         let at: Vec<usize> = labels
             .iter()
@@ -185,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn three_separators_split_navigation_shapes_walls_and_objects() {
+    fn four_separators_split_navigation_shapes_walls_objects_and_light() {
         let html = render_bar(EditorTool::Select, false);
         let order: Vec<&str> = html
             .split("<div class=\"tool-bar__")
@@ -197,6 +199,9 @@ mod tests {
             "item",
             "separator",
             "item",
+            "item",
+            "item",
+            "separator",
             "item",
             "item",
             "separator",

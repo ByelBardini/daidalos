@@ -208,6 +208,14 @@ impl IdSource for SequentialIdSource {
         daidalos_core::document::OpeningId::from_uuid(self.next_uuid())
     }
 
+    fn light_id(&self) -> daidalos_core::document::LightId {
+        daidalos_core::document::LightId::from_uuid(self.next_uuid())
+    }
+
+    fn area_id(&self) -> daidalos_core::document::AreaId {
+        daidalos_core::document::AreaId::from_uuid(self.next_uuid())
+    }
+
     fn object_id(&self) -> daidalos_core::document::ObjectId {
         daidalos_core::document::ObjectId::from_uuid(self.next_uuid())
     }

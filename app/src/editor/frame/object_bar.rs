@@ -11,8 +11,9 @@ use crate::i18n::use_translator;
 /// A barra do objeto. `flipped` é (horizontal, vertical); o clique num botão
 /// de espelho avisa o eixo. `mixed` é (giro, escala) diferentes entre os
 /// selecionados; com `on_arrange` (`true` = para a frente), `on_duplicate` e
-/// `on_delete` (a barra da seleção), os botões de ordem, Duplicar e Apagar. O mouse e a roda ficam na barra (não colocam nem
-/// aproximam o mapa).
+/// `on_delete` (a barra da seleção), os botões de ordem, Duplicar e Apagar.
+/// `second_row` vai numa linha de baixo (a luz da seleção). O mouse, a roda e
+/// as setas ficam na barra (não colocam, não aproximam nem movem o mapa).
 ///
 /// # Examples
 ///
@@ -49,52 +50,67 @@ pub fn ObjectBar(
     on_duplicate: Option<EventHandler<()>>,
     on_delete: Option<EventHandler<()>>,
     on_arrange: Option<EventHandler<bool>>,
+    second_row: Option<Element>,
 ) -> Element {
     let translator = use_translator();
     let shown = |differs: bool, text: String| if differs { "—".to_owned() } else { text };
     let degrees = shown(mixed.0, format!("{:.0}°", rotation.degrees()));
     let percent = shown(mixed.1, format!("{:.0} %", scale.get() * 100.0));
+    let class = if second_row.is_some() {
+        "style-bar object-bar object-bar--stacked"
+    } else {
+        "style-bar object-bar"
+    };
     rsx! {
         div {
-            class: "style-bar object-bar",
+            class,
             role: "toolbar",
             aria_label: title.clone(),
             onmousedown: move |event| event.stop_propagation(),
             onmousemove: move |event| event.stop_propagation(),
             ondoubleclick: move |event| event.stop_propagation(),
             onwheel: move |event| event.stop_propagation(),
-            span { class: "style-bar__title", "{title}" }
-            span { class: "style-bar__divider" }
-            div { class: "style-bar__group",
-                span { class: "style-bar__label", {translator.tr("object-bar-rotation")} }
-                span { class: "object-bar__value", {degrees} }
-                span { class: "style-bar__label", {translator.tr("object-bar-scale")} }
-                span { class: "object-bar__value", {percent} }
-            }
-            span { class: "style-bar__divider" }
-            MirrorButtons { flipped, on_mirror }
-            if let Some(on_arrange) = on_arrange {
-                span { class: "style-bar__divider" }
-                ActionButton {
-                    action: "to-front",
-                    icon: IconName::ToFront,
-                    on_press: move |()| on_arrange.call(true),
+            onkeydown: move |event| {
+                let arrows = [Key::ArrowLeft, Key::ArrowRight, Key::ArrowUp, Key::ArrowDown];
+                if arrows.contains(&event.key()) {
+                    event.stop_propagation();
                 }
-                ActionButton {
-                    action: "to-back",
-                    icon: IconName::ToBack,
-                    on_press: move |()| on_arrange.call(false),
+            },
+            div { class: "object-bar__row",
+                span { class: "style-bar__title", "{title}" }
+                span { class: "style-bar__divider" }
+                div { class: "style-bar__group",
+                    span { class: "style-bar__label", {translator.tr("object-bar-rotation")} }
+                    span { class: "object-bar__value", {degrees} }
+                    span { class: "style-bar__label", {translator.tr("object-bar-scale")} }
+                    span { class: "object-bar__value", {percent} }
+                }
+                span { class: "style-bar__divider" }
+                MirrorButtons { flipped, on_mirror }
+                if let Some(on_arrange) = on_arrange {
+                    span { class: "style-bar__divider" }
+                    ActionButton {
+                        action: "to-front",
+                        icon: IconName::ToFront,
+                        on_press: move |()| on_arrange.call(true),
+                    }
+                    ActionButton {
+                        action: "to-back",
+                        icon: IconName::ToBack,
+                        on_press: move |()| on_arrange.call(false),
+                    }
+                }
+                if on_duplicate.is_some() || on_delete.is_some() {
+                    span { class: "style-bar__divider" }
+                }
+                if let Some(on_duplicate) = on_duplicate {
+                    ActionButton { action: "duplicate", icon: IconName::Copy, on_press: on_duplicate }
+                }
+                if let Some(on_delete) = on_delete {
+                    ActionButton { action: "delete", icon: IconName::Trash, on_press: on_delete }
                 }
             }
-            if on_duplicate.is_some() || on_delete.is_some() {
-                span { class: "style-bar__divider" }
-            }
-            if let Some(on_duplicate) = on_duplicate {
-                ActionButton { action: "duplicate", icon: IconName::Copy, on_press: on_duplicate }
-            }
-            if let Some(on_delete) = on_delete {
-                ActionButton { action: "delete", icon: IconName::Trash, on_press: on_delete }
-            }
+            {second_row}
         }
     }
 }

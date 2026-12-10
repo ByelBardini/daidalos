@@ -1,7 +1,7 @@
 //! A porta que sorteia os ids do documento (camadas e formas): o core só os
 //! carrega, e o app é quem os gera.
 
-use daidalos_core::document::{LayerId, ObjectId, OpeningId, ShapeId, WallId};
+use daidalos_core::document::{AreaId, LayerId, LightId, ObjectId, OpeningId, ShapeId, WallId};
 use uuid::Uuid;
 
 /// Gera ids novos de camada e de forma; o fake é o `SequentialIdSource` dos testes.
@@ -26,6 +26,10 @@ pub trait IdSource: Send + Sync {
     fn opening_id(&self) -> OpeningId;
     /// Um id de objeto que o documento ainda não usa.
     fn object_id(&self) -> ObjectId;
+    /// Um id de ponto de luz que o documento ainda não usa.
+    fn light_id(&self) -> LightId;
+    /// Um id de área de luz que o documento ainda não usa.
+    fn area_id(&self) -> AreaId;
 }
 
 /// [`IdSource`] por UUID v7 (ordenado pelo tempo, como os ids do server): o
@@ -61,6 +65,14 @@ impl IdSource for UuidV7IdSource {
     fn object_id(&self) -> ObjectId {
         ObjectId::from_uuid(Uuid::now_v7())
     }
+
+    fn light_id(&self) -> LightId {
+        LightId::from_uuid(Uuid::now_v7())
+    }
+
+    fn area_id(&self) -> AreaId {
+        AreaId::from_uuid(Uuid::now_v7())
+    }
 }
 
 #[cfg(test)]
@@ -74,6 +86,14 @@ mod tests {
         assert_ne!(first, second);
         assert_eq!(first.get_version_num(), 7);
         assert_eq!(second.get_version_num(), 7);
+    }
+
+    #[test]
+    fn light_and_area_ids_are_fresh_version_7() {
+        let ids = UuidV7IdSource;
+        assert_ne!(ids.light_id(), ids.light_id());
+        assert_eq!(ids.light_id().as_uuid().get_version_num(), 7);
+        assert_eq!(ids.area_id().as_uuid().get_version_num(), 7);
     }
 
     #[test]

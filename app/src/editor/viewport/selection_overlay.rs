@@ -13,6 +13,9 @@ use crate::editor::selection_gesture::SelectionHandle;
 /// Lado de uma alça da caixa da seleção, em pixels de tela.
 const HANDLE_PX: f32 = 8.0;
 
+/// Lado da caixa em volta do marcador de uma luz selecionada, em pixels de tela.
+const LIGHT_BOX_PX: f32 = 28.0;
+
 /// O que a seleção mostra no viewport, no mundo.
 ///
 /// # Examples
@@ -41,6 +44,8 @@ pub struct SelectionView {
     /// Os cantos da caixa de objetos (girada com um só), com 4 alças e a
     /// redonda para fora do lado de cima; no lugar de `bounds`.
     pub object_frame: Option<[WorldPoint; 4]>,
+    /// As luzes selecionadas: onde estão e o raio, em células.
+    pub lights: Vec<(WorldPoint, f32)>,
 }
 
 /// Uma caixa já na tela.
@@ -92,6 +97,22 @@ fn ObjectFrame(frame: ScreenFrame) -> Element {
     }
 }
 
+/// A caixa em volta do marcador e o alcance de uma luz selecionada.
+#[component]
+fn LightFrame(x: f32, y: f32, radius: f32) -> Element {
+    let half = LIGHT_BOX_PX / 2.0;
+    rsx! {
+        circle { class: "selection-radius", cx: "{x}", cy: "{y}", r: "{radius}" }
+        rect {
+            class: "selection-box",
+            x: "{x - half}",
+            y: "{y - half}",
+            width: "{LIGHT_BOX_PX}",
+            height: "{LIGHT_BOX_PX}",
+        }
+    }
+}
+
 /// A seleção por cima do grid. Erro da câmera não desenha a parte.
 #[component]
 pub(super) fn SelectionOverlay(camera: Camera, selection: SelectionView) -> Element {
@@ -118,6 +139,13 @@ pub(super) fn SelectionOverlay(camera: Camera, selection: SelectionView) -> Elem
     let vertices = on_screen(&selection.vertices);
     let midpoints = on_screen(&selection.midpoints);
     let ends = on_screen(&selection.ends);
+    let zoom = camera.zoom().get();
+    let lights: Vec<(f32, f32, f32)> = (selection.lights.iter())
+        .filter_map(|&(at, radius)| {
+            let at = camera.world_to_screen(at).inspect_err(warn).ok()?;
+            Some((at.x(), at.y(), radius * zoom))
+        })
+        .collect();
     rsx! {
         g { class: "selection-overlay",
             if let Some(frame) = frame {
@@ -125,6 +153,9 @@ pub(super) fn SelectionOverlay(camera: Camera, selection: SelectionView) -> Elem
             }
             if let Some(frame) = object_frame {
                 ObjectFrame { frame }
+            }
+            for (index, (x, y, radius)) in lights.into_iter().enumerate() {
+                LightFrame { key: "{index}", x, y, radius }
             }
             for at in handles {
                 rect {
@@ -240,6 +271,22 @@ mod tests {
             "{html}"
         );
         assert!(!html.contains("selection-handle"), "{html}");
+    }
+
+    #[test]
+    fn a_selected_light_gets_a_box_and_its_radius_following_the_camera() {
+        let html = render(SelectionView {
+            lights: vec![(point(1.0, 1.0), 2.0)],
+            ..SelectionView::default()
+        });
+        assert!(
+            html.contains("class=\"selection-radius\" cx=\"140\" cy=\"140\" r=\"140\""),
+            "{html}"
+        );
+        assert!(
+            html.contains("class=\"selection-box\" x=\"126\" y=\"126\" width=\"28\" height=\"28\""),
+            "{html}"
+        );
     }
 
     #[test]

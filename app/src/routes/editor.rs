@@ -7,6 +7,7 @@
 
 mod autosave;
 mod layer_events;
+mod lighting_events;
 mod open_map;
 mod save_notice;
 mod stress;
@@ -23,13 +24,14 @@ use dioxus::prelude::*;
 
 use self::autosave::{LeavePrompt, MapSaving, use_leave_guard, use_map_saving, use_opened_map};
 use self::layer_events::{active_opacity_percent, layer_rows, use_layer_events};
+use self::lighting_events::use_lighting_events;
 use self::save_notice::{SaveNotice, vertex_refusal_text};
 use self::stress::{StressState, use_scene_mode};
 use self::style_dock::{NextStyle, Selected, style_bar, use_selection_style};
 use self::view_state::{MapLook, ViewState};
 use self::viewport_pane::{
-    DrawingState, ObjectToolState, ScatterToolState, SelectionState, ViewportPane,
-    use_cancel_gestures_on_change, use_drawn_commit,
+    AreaToolState, DrawingState, LightToolState, ObjectToolState, ScatterToolState, SelectionState,
+    ViewportPane, use_cancel_gestures_on_change, use_drawn_commit,
 };
 use crate::editor::ObjectImports;
 use crate::editor::frame::ObjectsPanelEvent;
@@ -178,12 +180,17 @@ fn status_hint(
 /// estilo da seleção repinta as selecionadas. Numa camada de Paredes ela pega
 /// paredes e aberturas, move as paredes e troca o estilo delas. Numa camada de
 /// Objetos ela move, escala pelos cantos, gira pela alça redonda, espelha (X,
-/// Y), duplica (Ctrl+D) e apaga, com a barra da seleção. O Objeto,
+/// Y), duplica (Ctrl+D) e apaga, com a barra da seleção. Numa camada de
+/// Iluminação ela pega luzes (pelo marcador) e áreas, move as duas juntas,
+/// redimensiona as áreas, duplica, apaga e muda os valores na barra. O Objeto,
 /// numa camada de Objetos, mostra o painel Objetos e a barra "Próximo objeto":
 /// o escolhido segue o cursor e o clique o coloca (Shift+roda gira, Alt+roda
 /// escala, X e Y espelham). A Dispersão (S) usa o mesmo painel, marcando
 /// vários, com a barra do pincel: o arraste mostra a prévia e soltar cria todos
-/// num passo de undo (Esc ou sair do viewport desiste). Com `save` (a rota), o mapa se salva
+/// num passo de undo (Esc ou sair do viewport desiste). A Luz (I), numa camada
+/// de Iluminação, mostra a barra "Próxima luz" e o alcance sob o cursor, e o
+/// clique põe o ponto de luz. A Área de luz (A), na mesma camada, mostra a
+/// barra "Próxima área" (forma e efeito) e traça como as formas. Com `save` (a rota), o mapa se salva
 /// sozinho 2 s depois da última mudança: o estado na barra de título, o aviso
 /// no topo do viewport nas falhas, a edição travada no conflito e a saída pelo
 /// caminho ou pelo Sair segurada pelo "Sair sem salvar?" quando não salvou.
@@ -255,6 +262,8 @@ fn EditorFrame(
     let history = use_title_bar_history(editing).filter(|_| !stopped);
     let on_layer_event = use_layer_events(editing).filter(|_| !stopped);
     let layers = map.as_deref().map_or_else(Vec::new, layer_rows);
+    let on_lighting = use_lighting_events(editing).filter(|_| !stopped);
+    let lighting = map.as_deref().map(MapDocument::lighting);
     let (active_layer, layer_opacity) = editing.read().as_ref().map_or((None, None), |state| {
         (state.active_layer(), active_opacity_percent(state))
     });
@@ -264,6 +273,7 @@ fn EditorFrame(
     let next_wall = use_signal(WallStyle::default);
     let next_opening = use_signal(|| OpeningKind::Door);
     let drawing = DrawingState::use_new();
+    let area = AreaToolState::use_new(editing, drawing);
     let selecting = SelectionState::use_new();
     let scatter = ScatterToolState::use_new(editing);
     use_cancel_gestures_on_change((drawing, selecting, scatter), active, editing);
@@ -271,6 +281,9 @@ fn EditorFrame(
     let objects = ObjectToolState::use_new(editing);
     let places = map.is_some() && editable && active() == EditorTool::ObjectTool;
     let scatters = map.is_some() && editable && active() == EditorTool::Scatter;
+    let lamp = LightToolState::use_new(editing);
+    let lights = map.is_some() && editable && active() == EditorTool::Light;
+    let draws_areas = map.is_some() && editable && active() == EditorTool::AreaLight;
     let object_panel = map
         .as_deref()
         .filter(|_| places || scatters)
@@ -303,6 +316,7 @@ fn EditorFrame(
         let empty = scatters && scatter.nothing_chosen();
         empty.then(|| translator.tr("editor-scatter-empty-hint"))
     });
+    let hint = hint.or_else(|| area.hint(&translator).filter(|_| draws_areas));
     let refusal = selecting
         .refusal(editing)
         .filter(|_| selects)
@@ -311,11 +325,14 @@ fn EditorFrame(
     let hint = refusal.or(hint);
     let on_selection_style = use_selection_style(editing);
     let commit = use_drawn_commit(editing, next_shape, next_wall, next_opening);
+    let commit = area.use_commit(active, commit);
     let on_drawn = (map.is_some() && editable).then_some(commit);
     let next = on_drawn.and_then(|_| NextStyle::of(active(), next_shape, next_wall, next_opening));
     let style_bar = style_bar(&translator, selected, on_selection_style, next)
         .or_else(|| places.then(|| objects.bar(&translator)))
-        .or_else(|| scatters.then(|| scatter.bar()));
+        .or_else(|| scatters.then(|| scatter.bar()))
+        .or_else(|| lights.then(|| lamp.bar(&translator)))
+        .or_else(|| draws_areas.then(|| area.bar(&translator)));
     let mode = use_scene_mode();
     let view = ViewState::use_new(mode);
     let stress = StressState::use_new(mode);
@@ -364,7 +381,7 @@ fn EditorFrame(
                     event.prevent_default();
                     return;
                 }
-                if selects && on_selection_style.object_key(&event.key(), event.modifiers()) {
+                if selects && on_selection_style.selection_key(&event.key(), event.modifiers()) {
                     // Ctrl+D abriria os favoritos do WebView2.
                     event.prevent_default();
                     return;
@@ -419,7 +436,7 @@ fn EditorFrame(
                 overlay,
                 notice,
                 style_bar,
-                tool: active(),
+                tool: area.stroke_tool(active()),
                 drawing,
                 snap_on: snap_on(),
                 on_drawn,
@@ -430,12 +447,16 @@ fn EditorFrame(
                 places,
                 scatter,
                 scatters,
+                lamp,
+                lights,
             }
             SidePanels {
                 layers,
                 active_layer,
                 layer_opacity,
                 on_layer_event,
+                lighting,
+                on_lighting,
                 objects: object_panel,
                 on_object_event,
             }

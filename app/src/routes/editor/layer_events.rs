@@ -107,6 +107,7 @@ const fn new_layer_base_key(event: &LayersPanelEvent) -> &'static str {
     match event {
         LayersPanelEvent::Create(LayerKind::Walls) => "editor-layers-new-base-walls",
         LayersPanelEvent::Create(LayerKind::Objects) => "editor-layers-new-base-objects",
+        LayersPanelEvent::Create(LayerKind::Lighting) => "editor-layers-new-base-lighting",
         _ => "editor-layers-new-base",
     }
 }

@@ -64,6 +64,10 @@ editor-tool-object = Objeto
 editor-tool-object-hint = Clique coloca · Shift+roda gira · Alt+roda escala · X e Y espelham
 editor-tool-scatter = Dispersão
 editor-tool-scatter-hint = Arraste para espalhar · clique nos objetos do painel para somar ou tirar
+editor-tool-light = Luz
+editor-tool-light-hint = Clique para pôr a luz
+editor-tool-area-light = Área de luz
+editor-tool-area-light-hint = Arraste para desenhar a área
 editor-scatter-empty-hint = Escolha um ou mais objetos no painel para espalhar
 editor-tool-opening = Porta/Janela
 editor-tool-opening-hint = Passe o mouse sobre uma parede para encaixar · clique para colocar · arraste para escolher a largura
@@ -75,8 +79,8 @@ editor-layer-blocked-locked = A camada “{ $name }” está travada: destrave p
 editor-layer-blocked-hidden = A camada “{ $name }” está oculta: mostre para desenhar ou selecionar.
 editor-layer-blocked-walls-only = Paredes só vão numa camada de paredes. Escolha a camada Paredes ou crie uma com o +.
 editor-layer-blocked-floor-only = Formas só vão numa camada de chão. Escolha uma camada de chão ou crie uma com o +.
-editor-layer-blocked-lighting-only = Luzes e áreas de luz só vão numa camada de iluminação. Escolha uma camada de iluminação ou crie uma com o +.
 editor-layer-blocked-objects-only = Objetos só vão numa camada de objetos. Ative uma ou crie com o + em Camadas.
+editor-layer-blocked-lighting-only = Luzes e áreas de luz só vão numa camada de iluminação. Escolha uma camada de iluminação ou crie uma com o +.
 
 ## Painel Camadas
 
@@ -85,10 +89,12 @@ editor-layers-new = Nova camada
 editor-layers-new-base = Camada
 editor-layers-new-base-walls = Paredes
 editor-layers-new-base-objects = Objetos
+editor-layers-new-base-lighting = Iluminação
 editor-layers-new-menu = Tipo da nova camada
 editor-layers-new-floor = Camada de chão
 editor-layers-new-walls = Camada de paredes
 editor-layers-new-objects = Camada de objetos
+editor-layers-new-lighting = Camada de iluminação
 editor-layers-kind-floor = Chão
 editor-layers-kind-walls = Paredes
 editor-layers-kind-objects = Objetos
@@ -107,6 +113,42 @@ editor-layers-opacity-of = Opacidade da camada “{ $name }”
 editor-layers-opacity-value = { $percent } %
 editor-layers-empty = Nenhuma camada.
 editor-layers-empty-detail = Crie uma camada para desenhar.
+
+## Painel Iluminação do mapa
+
+editor-panel-lighting = Iluminação do mapa
+editor-lighting-enable = Iluminar o mapa
+editor-lighting-off-note = Desligada: o mapa aparece sem luz nem sombra. As luzes e áreas ficam guardadas.
+editor-lighting-presets = Ambiente do mapa
+editor-lighting-day = Dia
+editor-lighting-dusk = Entardecer
+editor-lighting-night = Noite
+editor-lighting-pitch = Breu
+editor-lighting-darkness = Escuridão
+editor-lighting-darkness-value = { $percent } %
+editor-lighting-color = Cor do ambiente
+editor-lighting-color-of = Cor do ambiente: { $hex }
+
+## Barra da luz (próxima luz)
+
+light-bar-next = Próxima luz
+light-bar-radius = Raio
+light-bar-softness = Suavidade
+light-bar-intensity = Intensidade
+light-bar-percent = { $percent } %
+light-bar-color = Cor da luz
+light-bar-color-of = Cor da luz: { $hex }
+
+## Barra da área de luz (próxima área)
+
+area-bar-next = Próxima área
+area-bar-shape = Forma da área
+area-bar-effect = Efeito da área
+area-bar-ambient = Ambiente
+area-bar-magic-darkness = Escuridão mágica
+area-bar-darkness = Escuridão
+area-bar-color = Cor da área
+area-bar-color-of = Cor da área: { $hex }
 
 ## Barra de estilo (próxima forma e seleção)
 
@@ -185,6 +227,17 @@ editor-opening-selection-count = { $count ->
    *[other] { $count } aberturas selecionadas
 }
 editor-opening-selection-hint = Arraste uma ponta para mudar a largura · arraste o meio para deslizar · Del apaga
+editor-light-selection-count = { $count ->
+    [one] 1 luz selecionada
+   *[other] { $count } luzes selecionadas
+}
+editor-area-selection-count = { $count ->
+    [one] 1 área selecionada
+   *[other] { $count } áreas selecionadas
+}
+editor-lighting-selection-count = { $count } itens selecionados
+editor-light-selection-hint = Arraste para mover · Ctrl+D duplica · Del apaga
+editor-area-selection-hint = Arraste para mover · alças redimensionam · Ctrl+D duplica · Del apaga
 editor-vertex-does-not-fit = Esse ponto não vai até lá: { $kind ->
     [window] a janela
    *[door] a porta
@@ -267,6 +320,8 @@ object-bar-to-front = Trazer para frente (])
 object-bar-to-back = Enviar para trás ([)
 object-bar-duplicate = Duplicar (Ctrl+D)
 object-bar-delete = Apagar (Del)
+object-light-emits = Emite luz
+object-light-blocks = Bloqueia luz
 scatter-bar-title = Dispersão
 scatter-bar-radius = Raio
 scatter-bar-density = Densidade

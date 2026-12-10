@@ -223,7 +223,7 @@ impl WallPointer {
             midpoints: handled.map_or_else(Vec::new, midpoints),
             picked: self.vertex.highlighted(state),
             ends: ends.map_or_else(Vec::new, |(wall, opening)| end_points(wall, opening)),
-            object_frame: None,
+            ..SelectionView::default()
         };
         let visible = view.bounds.is_some() || view.marquee.is_some();
         let document = match (document, preview) {

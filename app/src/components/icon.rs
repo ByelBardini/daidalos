@@ -50,6 +50,10 @@ pub enum IconName {
     Object,
     /// Ferramenta Dispersão (traço da marca).
     Scatter,
+    /// Ferramenta Luz (Lucide `lightbulb`).
+    Light,
+    /// Ferramenta Área de luz (traço da marca).
+    AreaLight,
     /// Ferramenta Nota do mestre (Lucide `sticky-note`).
     Note,
     /// Desfazer (Lucide `undo-2`).
@@ -124,7 +128,7 @@ pub enum IconName {
 
 impl IconName {
     /// Todos os ícones, na ordem da barra de ferramentas e depois os de ação.
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 46] = [
         Self::Select,
         Self::PaintCell,
         Self::TextureBrush,
@@ -134,6 +138,8 @@ impl IconName {
         Self::Door,
         Self::Object,
         Self::Scatter,
+        Self::Light,
+        Self::AreaLight,
         Self::Note,
         Self::Undo,
         Self::Redo,
@@ -182,6 +188,8 @@ impl IconName {
             Self::Door => DOOR,
             Self::Object => OBJECT,
             Self::Scatter => SCATTER,
+            Self::Light => LIGHT,
+            Self::AreaLight => AREA_LIGHT,
             Self::Note => NOTE,
             Self::Undo => UNDO,
             Self::Redo => REDO,
@@ -261,6 +269,17 @@ const SCATTER: &[IconStroke] = &[
     outline("M11 12l2 2-2 2-2-2Z"),
     outline("M18 14l2 2-2 2-2-2Z"),
     outline("M6 17l2 2-2 2-2-2Z"),
+];
+const LIGHT: &[IconStroke] = &[
+    outline(
+        "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5",
+    ),
+    outline("M9 18h6M10 22h4"),
+];
+const AREA_LIGHT: &[IconStroke] = &[
+    outline("M5 3a2 2 0 0 0-2 2M19 3a2 2 0 0 1 2 2M21 19a2 2 0 0 1-2 2M5 21a2 2 0 0 1-2-2"),
+    outline("M10 3h4M10 21h4M3 10v4M21 10v4"),
+    outline("M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"),
 ];
 const NOTE: &[IconStroke] = &[
     outline("M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5Z"),

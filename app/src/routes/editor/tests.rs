@@ -140,9 +140,13 @@ fn select_tool_viewport_has_no_hand_cursor() {
     assert!(html.contains("class=\"editor-viewport\""), "{html}");
 }
 
+mod area_tool;
 mod autosave;
 mod drawing;
 mod layers_panel;
+mod light_selection;
+mod light_tool;
+mod lighting;
 mod object_selection;
 mod objects;
 mod opening_edit;

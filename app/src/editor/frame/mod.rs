@@ -3,10 +3,15 @@
 //! viewport e rodapé. A grade que junta as
 //! partes com o viewport mora na tela (`routes::editor`).
 
+mod area_bar;
+mod bar_slider;
 mod color_popover;
 mod hsv;
 mod layers_panel;
+mod light_bar;
+mod lighting_panel;
 mod object_bar;
+mod object_light_controls;
 mod objects_panel;
 mod opening_style;
 mod scatter_bar;
@@ -19,12 +24,16 @@ mod title_bar;
 mod tool_bar;
 mod wall_style;
 
+pub use area_bar::{AreaBar, AreaBarProps, AreaShapeChoice, AreaShapeChoiceProps};
 pub use color_popover::{ColorPopover, ColorPopoverProps};
 pub use hsv::{Hsv, track_fraction};
 pub use layers_panel::{
     LayerRow, LayersPanel, LayersPanelEvent, LayersPanelProps, drop_index, next_layer_name,
 };
+pub use light_bar::{LightBar, LightBarProps};
+pub use lighting_panel::{LightingPanel, LightingPanelProps};
 pub use object_bar::{ObjectBar, ObjectBarProps};
+pub use object_light_controls::{ObjectLightControls, ObjectLightControlsProps};
 pub use objects_panel::{
     ObjectChoice, ObjectsPanel, ObjectsPanelEvent, ObjectsPanelProps, ObjectsPanelState,
 };
