@@ -23,6 +23,9 @@ mod draft_overlay;
 mod light_markers;
 mod lighting_layer;
 mod object_layer;
+mod paint_marks;
+mod paint_masks;
+mod pending_paint;
 mod selection_overlay;
 mod shape_layer;
 mod stress_layer;
@@ -34,6 +37,9 @@ use draft_overlay::DraftOverlay;
 pub use draft_overlay::{DraftShape, DraftView};
 use light_markers::LightMarkers;
 use lighting_layer::LightingLayer;
+pub use paint_marks::ItemOutline;
+pub use paint_masks::{MaskStroke, MaskSvg, ScreenBox};
+pub use pending_paint::PendingPaint;
 use selection_overlay::SelectionOverlay;
 pub use selection_overlay::SelectionView;
 use shape_layer::MapLayers;
@@ -294,7 +300,8 @@ pub fn grid_dash_array(style: GridLineStyle, stroke_width: f32) -> Option<String
 /// `g.map-layer` por camada, de Chão, de Paredes ou de Objetos, com a opacidade dela), com a iluminação ligada
 /// o mapa de luz (`g.lighting`) multiplicando o que está embaixo, grid das células visíveis
 /// por cima, cruz de origem, o contorno de cada área e o marcador de cada luz das camadas visíveis, com `selection` a caixa da seleção e as alças e,
-/// com `draft`, a prévia do traço por cima de tudo. Erro da câmera (coordenada fora do mundo) desenha só o fundo.
+/// com `draft`, a prévia do traço por cima de tudo; `pending` é a pintura em
+/// andamento, desenhada na camada dela como se já estivesse no documento. Erro da câmera (coordenada fora do mundo) desenha só o fundo.
 ///
 /// # Examples
 ///
@@ -324,6 +331,7 @@ pub fn Viewport(
     #[props(default)] document: Option<Rc<MapDocument>>,
     #[props(default)] selection: Option<SelectionView>,
     #[props(default)] draft: Option<DraftView>,
+    #[props(default)] pending: Option<PendingPaint>,
 ) -> Element {
     let lines = grid_path(camera, size, grid).unwrap_or_else(|error| {
         tracing::warn!(%error, "grid outside the representable world");
@@ -343,10 +351,11 @@ pub fn Viewport(
             "aria-hidden": "true",
             rect { width: "100%", height: "100%", fill: background.to_hex() }
             if let Some(scene) = scene {
+                MapLayers { camera, size, document: scene.painted_document(), pending: None }
                 StressLayer { camera, size, scene }
             }
             if let Some(document) = document {
-                MapLayers { camera, size, document }
+                MapLayers { camera, size, document, pending }
             }
             if let Some(document) = lit.clone() {
                 LightingLayer { camera, size, document }

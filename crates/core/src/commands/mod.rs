@@ -18,7 +18,6 @@ use crate::document::{
     AreaFill, AreaId, Layer, LayerId, LayerName, LightArea, LightId, LightingSettings, MapDocument,
     ObjectId, Opacity, Paint, PlacedObject, PointLight, ShapeId, ShapeStroke, Wall, WallId,
 };
-use crate::geometry::ShapeGeometry;
 use shape_commands::StylePatch;
 
 /// Uma edição do documento. [`EditCommand::apply`] devolve o comando que a
@@ -113,13 +112,13 @@ pub enum EditCommand {
         /// `(índice, forma)`, do menor índice para o maior.
         shapes: Vec<(usize, AreaFill)>,
     },
-    /// Troca a geometria das formas (mover e redimensionar). Inverso: o mesmo
-    /// comando com as geometrias de antes.
-    ReplaceGeometry {
+    /// Troca itens do Chão por id, mantendo a ordem (mover, redimensionar,
+    /// apagar com a borracha). Inverso: o mesmo comando com os de antes.
+    ReplaceShapes {
         /// A camada.
         layer: LayerId,
-        /// A geometria nova de cada forma.
-        changes: Vec<(ShapeId, ShapeGeometry)>,
+        /// Os itens novos, cada um com o id do que substitui.
+        shapes: Vec<AreaFill>,
     },
     /// Troca o preenchimento e/ou o contorno das formas. Inverso:
     /// [`EditCommand::RestoreStyles`] com o estilo de antes de cada uma.
@@ -347,8 +346,8 @@ impl EditCommand {
             Self::RestoreShapes { layer, shapes } => {
                 shape_commands::restore_shapes(document, layer, shapes)
             }
-            Self::ReplaceGeometry { layer, changes } => {
-                shape_commands::replace_geometry(document, layer, changes)
+            Self::ReplaceShapes { layer, shapes } => {
+                shape_commands::replace_shapes(document, layer, shapes)
             }
             Self::SetShapeStyle {
                 layer,
@@ -417,7 +416,7 @@ impl EditCommand {
             Self::AddShape { layer, .. }
             | Self::RemoveShapes { layer, .. }
             | Self::RestoreShapes { layer, .. }
-            | Self::ReplaceGeometry { layer, .. }
+            | Self::ReplaceShapes { layer, .. }
             | Self::SetShapeStyle { layer, .. }
             | Self::RestoreStyles { layer, .. } => Some(*layer),
             _ => None,

@@ -471,3 +471,26 @@ fn every_drawing_tool_is_the_wrong_kind_on_the_lighting_layer() {
         );
     }
 }
+
+#[test]
+fn selecting_a_brush_stroke_keeps_it_out_of_the_selection() {
+    use daidalos_core::document::{BrushPath, BrushWidth, FloorGeometry, Softness};
+
+    let ids = SequentialIdSource::default();
+    let mut editing = floor_only();
+    let room = add_square(&mut editing, &ids);
+    let at = WorldPoint::new(1.0, 1.0).unwrap();
+    let dab = BrushPath::new(vec![at], BrushWidth::DEFAULT, Softness::DEFAULT).unwrap();
+    let paint = Some(Paint::Solid(Color::rgb(1, 2, 3)));
+    let stroke = AreaFill::new(ids.shape_id(), FloorGeometry::Brush(dab), paint, None);
+    let stroke_id = stroke.id();
+    let layer = editing.active_layer().unwrap();
+    editing
+        .execute(EditCommand::AddShape {
+            layer,
+            shape: stroke,
+        })
+        .unwrap();
+    editing.select(vec![stroke_id, room]);
+    assert_eq!(editing.selection(), [room]);
+}

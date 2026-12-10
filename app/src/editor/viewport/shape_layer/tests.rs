@@ -95,7 +95,7 @@ fn rectangle_goes_to_screen_pixels_through_the_camera() {
         width: 560.0,
         height: 420.0,
     };
-    assert_eq!(shapes[0].outline, expected);
+    assert_eq!(shapes[0].outline, ItemOutline::Shape(expected));
     assert_eq!(shapes[0].fill, "#8a8273");
     assert_eq!(shapes[0].stroke, None);
 }
@@ -130,7 +130,7 @@ fn ellipse_goes_to_screen_with_its_stroke_scaled_by_the_zoom() {
         rx: 105.0,
         ry: 105.0,
     };
-    assert_eq!(shapes[0].outline, expected);
+    assert_eq!(shapes[0].outline, ItemOutline::Shape(expected));
     let stroke = shapes[0].stroke.clone().unwrap();
     assert_eq!(stroke.color, "#5b564d");
     assert!((stroke.width - 7.0).abs() < 1e-4, "{stroke:?}");
@@ -170,7 +170,7 @@ fn polygon_points_are_screen_pairs_in_order() {
     let expected = ScreenShape::Polygon {
         points: "700.0,280.0 840.0,280.0 840.0,175.0".to_owned(),
     };
-    assert_eq!(shapes[0].outline, expected);
+    assert_eq!(shapes[0].outline, ItemOutline::Shape(expected));
 }
 
 #[test]

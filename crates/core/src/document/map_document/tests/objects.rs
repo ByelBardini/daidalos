@@ -30,14 +30,14 @@ fn objects_layer(id: u128, objects: Vec<PlacedObject>) -> Layer {
 }
 
 #[test]
-fn schema_5_opens_as_schema_7_without_gaining_a_layer() {
+fn schema_5_opens_as_schema_8_without_gaining_a_layer() {
     let migrated = read(SCHEMA_5_JSON).unwrap();
-    assert_eq!(migrated.schema_version().get(), 7);
+    assert_eq!(migrated.schema_version().get(), 8);
     let expected = crypt_with(vec![Layer::first_floor(), Layer::first_walls()]);
     assert_eq!(migrated, expected);
     let written = serde_json::to_string(&migrated).unwrap();
     let upgraded = SCHEMA_5_JSON
-        .replace(r#""schema_version":5"#, r#""schema_version":7"#)
+        .replace(r#""schema_version":5"#, r#""schema_version":8"#)
         .replace(
             r#""layers":"#,
             r##""lighting":{"enabled":false,"ambient":{"color":"#1b2440","darkness":0.7}},"layers":"##,

@@ -1,4 +1,4 @@
-//! `PUT /maps/{id}/document` com iluminação (schema 7): salvar e ler luzes,
+//! `PUT /maps/{id}/document` com iluminação (schema 8): salvar e ler luzes,
 //! área e objeto aceso, a recusa do core e o isolamento por dono.
 
 mod support;
@@ -91,7 +91,7 @@ fn lighting_content(radius: f64) -> Value {
 
 fn document_with(radius: f64) -> Value {
     json!({
-        "schema_version": 7,
+        "schema_version": 8,
         "name": "Cripta",
         "grid": {"color": "#000000", "opacity": 0.25, "thickness": 0.02, "style": "line", "visible": true},
         "background": "#d9cfb8",

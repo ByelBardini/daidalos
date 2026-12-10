@@ -2,7 +2,10 @@
 //! mundo ↔ tela vive só em [`camera`].
 
 pub mod area_drawing;
+pub mod brush_stroke;
 pub mod camera;
+pub mod cell_painting;
+pub mod erasing;
 pub mod fps_meter;
 pub mod frame;
 pub mod history_keys;
@@ -14,6 +17,7 @@ pub mod object_placing;
 pub mod object_selection;
 pub mod opening_editing;
 pub mod opening_placing;
+pub mod paint_settings;
 pub mod pan_gesture;
 pub mod polygon_drawing;
 pub mod scatter_painting;

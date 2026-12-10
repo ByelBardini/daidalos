@@ -10,5 +10,5 @@
 
 - [ ] Teste novo para cada função nova; regressão para cada bug corrigido
 - [ ] `docs/context/` atualizado (rota, tipo da API, tabela, `MapDocument`, env ou estrutura que mudou)
-- [ ] `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` e `cargo test --workspace` verdes
+- [ ] `cargo fmt --all --check` verde (Clippy e testes rodam no pipeline)
 - [ ] Commits convencionais em português, assinados com `git commit -s` (DCO)

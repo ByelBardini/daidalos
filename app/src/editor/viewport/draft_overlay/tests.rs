@@ -215,3 +215,33 @@ fn scatter_preview_has_its_own_defs_one_use_per_object_and_the_brush_circle() {
         "{html}"
     );
 }
+
+#[test]
+fn brush_cursor_is_a_circle_of_the_brush_width() {
+    let html = render(DraftView {
+        shape: Some(DraftShape::BrushCursor {
+            center: point(2.0, 3.0),
+            width: daidalos_core::document::BrushWidth::DEFAULT,
+        }),
+        snap_cross: None,
+    });
+    assert!(
+        html.contains("<circle class=\"draft-brush\" cx=\"210\" cy=\"280\" r=\"70\""),
+        "{html}"
+    );
+}
+
+#[test]
+fn cell_cursor_is_a_square_over_the_cells() {
+    let cells = WorldRect::from_corners(point(1.0, 1.0), point(3.0, 3.0));
+    let html = render(DraftView {
+        shape: Some(DraftShape::CellCursor(cells)),
+        snap_cross: None,
+    });
+    assert!(
+        html.contains(
+            "<rect class=\"draft-brush\" x=\"140\" y=\"140\" width=\"140\" height=\"140\""
+        ),
+        "{html}"
+    );
+}

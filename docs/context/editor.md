@@ -1,6 +1,6 @@
 # editor
 
-Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a moldura, o viewport SVG (grid, pan e zoom), o estado de edição (documento, histórico, camada ativa, seleção), o desenho das formas e das paredes (com portas e janelas), os objetos, a iluminação, a seleção e o autosave. A tela que junta tudo é `app/src/routes/editor.rs` (rota `/maps/:id`); os componentes da moldura (props e HTML) estão em [`app/interface-moldura.md`](app/interface-moldura.md). Composição do app, tema e i18n: [`app.md`](app.md). Valores do mundo, formas, documento e comandos: [`core.md`](core.md).
+Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a moldura, o viewport SVG (grid, pan e zoom), o estado de edição (documento, histórico, camada ativa, seleção), o desenho das formas e das paredes (com portas e janelas), a pintura do chão (pincel, célula, borracha), os objetos, a iluminação, a seleção e o autosave. A tela que junta tudo é `app/src/routes/editor.rs` (rota `/maps/:id`); os componentes da moldura (props e HTML) estão em [`app/interface-moldura.md`](app/interface-moldura.md). Composição do app, tema e i18n: [`app.md`](app.md). Valores do mundo, formas, documento e comandos: [`core.md`](core.md).
 
 > **Detalhe por assunto em [`editor/`](editor/) — abra só o arquivo da tarefa.** Este hub guarda as regras que valem para o editor inteiro.
 
@@ -13,6 +13,7 @@ Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a 
 | `MapEditing` (histórico, revisão, camada ativa, seleção, bloqueio), Ctrl+Z/Y e o painel Camadas | [`edicao.md`](editor/edicao.md) |
 | Retângulo, Elipse e Polígono: snap XOR Alt, prévia, barra de estilo e seletor de cor | [`desenho.md`](editor/desenho.md) |
 | Selecionar (formas e paredes): clique, Shift, caixa, mover, alças, Del, estilo da seleção | [`selecao.md`](editor/selecao.md) |
+| Pincel, Pintar célula e Borracha: valores das barras, `[` e `]` e os gestos puros | [`pintura.md`](editor/pintura.md) |
 | Ferramenta Objeto (próximo objeto, prévia, painel, roda, X/Y) a Dispersão e a Selecionar na camada de Objetos | [`objetos.md`](editor/objetos.md) |
 | Iluminação: painel e camada, luz no viewport, ferramentas Luz (I) e Área de luz (A), seleção de luzes e áreas | [`iluminacao.md`](editor/iluminacao.md) |
 | Autosave: `MapAutosave`, `MapSaveDriver`, avisos, só leitura, guarda da saída | [`salvamento.md`](editor/salvamento.md) |
@@ -28,4 +29,5 @@ Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a 
 - O desenho do mapa sai sempre do documento (`MapEditing::document()`); a edição passa só por `EditCommand` do core via `MapEditing::execute`, então tudo entra no undo/redo e sobe a `revision()` que o autosave vigia. Nunca mexa no `MapDocument` direto.
 - Ids de camada, forma, parede, abertura e objeto vêm do `Arc<dyn IdSource>` do contexto (`UuidV7IdSource`, posto pelo `main.rs`; nos testes, `SequentialIdSource`); sem ele, criar camada ou forma só loga.
 - Lógica do editor nasce pura (sem UI) em `app/src/editor/` e é testada sem Dioxus; `routes/editor/` só liga sinais, eventos e componentes. Itens dos submódulos de `routes/editor/` são `pub(super)`.
-- Camada ativa travada, oculta ou ausente, ou salvamento parado: as ferramentas de forma, de parede, de objeto e de luz ficam desabilitadas (cada uma só no seu tipo de camada), a seleção é limpa e o rodapé mostra o motivo.
+- Camada ativa travada, oculta ou ausente, ou salvamento parado: as ferramentas de forma, de pintura, de parede, de objeto e de luz ficam desabilitadas (cada uma só no seu tipo de camada), a seleção é limpa e o rodapé mostra o motivo.
+- **Shift+roda muda o tamanho** de toda ferramenta com tamanho que pode agir, sem zoom (para cima aumenta; com Ctrl a roda é do zoom): Pincel, Célula e Borracha (o passo de `[` e `]`), Dispersão, Luz e Área de luz com efeito "Luz" (raio ±0,5; o da luz em 0,5..=40). A rotina é `SizeStep::from_wheel` (`paint_settings.rs`) + `SizedTools` (`routes/editor/viewport_pane.rs`): ferramenta nova com tamanho entra ali. A roda sobre a barra não conta; a Objeto gira com Shift+roda; a Selecionar não muda o tamanho de nada. Testes em `routes::editor::tests::size_wheel`.

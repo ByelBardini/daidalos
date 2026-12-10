@@ -52,6 +52,13 @@ editor-tool-select = Selecionar
 editor-tool-select-hint = Clique numa forma para selecionar · arraste para selecionar em caixa
 editor-tool-hand = Mão
 editor-tool-hand-hint = Arraste para mover a vista
+editor-tool-brush = Pincel
+editor-tool-brush-hint = Arraste para pintar · [ ] ou Shift+roda mudam a largura · Esc desiste do traço
+editor-tool-cell = Célula
+editor-tool-cell-hint = Arraste para pintar células · [ ] ou Shift+roda mudam o tamanho
+editor-tool-eraser = Borracha
+editor-tool-eraser-hint = Arraste para apagar · [ ] ou Shift+roda mudam a largura · Esc desiste
+editor-tool-eraser-item-hint = Clique ou arraste para apagar o item de cima
 editor-tool-rectangle = Retângulo
 editor-tool-rectangle-hint = Arraste para traçar o retângulo · Shift faz um quadrado · Alt inverte o snap
 editor-tool-ellipse = Elipse
@@ -63,9 +70,9 @@ editor-tool-wall-hint = Clique para pôr pontos · duplo clique ou Enter termina
 editor-tool-object = Objeto
 editor-tool-object-hint = Clique coloca · Shift+roda gira · Alt+roda escala · X e Y espelham
 editor-tool-scatter = Dispersão
-editor-tool-scatter-hint = Arraste para espalhar · clique nos objetos do painel para somar ou tirar
+editor-tool-scatter-hint = Arraste para espalhar · clique nos objetos do painel para somar ou tirar · Shift+roda muda o raio
 editor-tool-light = Luz
-editor-tool-light-hint = Clique para pôr a luz
+editor-tool-light-hint = Clique para pôr a luz · Shift+roda muda o raio
 editor-tool-area-light = Área de luz
 editor-tool-area-light-hint = Arraste para desenhar a área
 editor-scatter-empty-hint = Escolha um ou mais objetos no painel para espalhar
@@ -78,9 +85,21 @@ editor-layer-blocked-none = Crie uma camada para desenhar.
 editor-layer-blocked-locked = A camada “{ $name }” está travada: destrave para desenhar ou selecionar.
 editor-layer-blocked-hidden = A camada “{ $name }” está oculta: mostre para desenhar ou selecionar.
 editor-layer-blocked-walls-only = Paredes só vão numa camada de paredes. Escolha a camada Paredes ou crie uma com o +.
-editor-layer-blocked-floor-only = Formas só vão numa camada de chão. Escolha uma camada de chão ou crie uma com o +.
+editor-layer-blocked-floor-only = Pintura e formas só vão numa camada de chão. Escolha uma camada de chão ou crie uma com o +.
 editor-layer-blocked-objects-only = Objetos só vão numa camada de objetos. Ative uma ou crie com o + em Camadas.
 editor-layer-blocked-lighting-only = Luzes e áreas de luz só vão numa camada de iluminação. Escolha uma camada de iluminação ou crie uma com o +.
+
+## Barra do pincel, da célula e da borracha
+
+editor-paint-color = Cor da tinta: { $hex }
+editor-paint-texture = Textura da tinta: { $name }
+editor-paint-picker = Tinta
+editor-paint-width = Largura
+editor-paint-softness = Desfoque
+editor-paint-size = Tamanho
+editor-paint-mode = O que apagar
+editor-paint-mode-piece = Por onde passa
+editor-paint-mode-item = Item inteiro
 
 ## Painel Camadas
 

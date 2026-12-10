@@ -17,7 +17,7 @@ use super::map_document::{DocumentName, SchemaVersion};
 ///
 /// assert_eq!(
 ///     MigrationError::FromTheFuture { found: 9 }.to_string(),
-///     "map document schema_version must be <= 7, got 9",
+///     "map document schema_version must be <= 8, got 9",
 /// );
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -49,7 +49,8 @@ pub enum MigrationError {
 /// O documento como está gravado, em qualquer versão conhecida: o schema 1
 /// não tem `layers`, do 2 em diante têm; o 2 sempre traz o `fill` das formas, o 3
 /// grava `null` na forma sem preenchimento, o 4 grava a pintura (`Paint`), o 5
-/// acrescenta o tipo de camada de Paredes, o 6 o de Objetos e o 7 a iluminação.
+/// acrescenta o tipo de camada de Paredes, o 6 o de Objetos, o 7 a iluminação e o 8
+/// o traço, as células e os recortes no Chão.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawMapDocument {
@@ -85,7 +86,9 @@ pub(super) struct UpgradedDocument {
 /// o mesmo para o tipo `objects`; mapa antigo não ganha a camada. 6 → 7:
 /// entram `lighting`, o tipo de camada `lighting` e a luz e o bloqueio dos
 /// objetos, todos com padrão na leitura (`serde(default)`): o mapa antigo abre
-/// desligado, sem camada nova e com os objetos apagados.
+/// desligado, sem camada nova e com os objetos apagados. 7 → 8: entram as
+/// geometrias `brush` e `cells` e a lista `erasures` dos itens do Chão (ausente
+/// quando vazia): o documento 7 já é um 8 válido.
 pub(super) fn upgrade(raw: RawMapDocument) -> Result<UpgradedDocument, MigrationError> {
     let layers = upgraded_layers(raw.schema_version, raw.layers)?;
     Ok(UpgradedDocument {
@@ -186,11 +189,11 @@ mod tests {
 
     #[test]
     fn future_version_refuses_citing_it() {
-        let refused = upgrade(raw_at(8, Some(Vec::new()))).unwrap_err();
-        assert_eq!(refused, MigrationError::FromTheFuture { found: 8 });
+        let refused = upgrade(raw_at(9, Some(Vec::new()))).unwrap_err();
+        assert_eq!(refused, MigrationError::FromTheFuture { found: 9 });
         assert_eq!(
             refused.to_string(),
-            "map document schema_version must be <= 7, got 8"
+            "map document schema_version must be <= 8, got 9"
         );
     }
 
@@ -200,7 +203,7 @@ mod tests {
         assert_eq!(refused, MigrationError::Unknown { found: 0 });
         assert_eq!(
             refused.to_string(),
-            "map document schema_version must be 1..=7, got 0"
+            "map document schema_version must be 1..=8, got 0"
         );
     }
 }

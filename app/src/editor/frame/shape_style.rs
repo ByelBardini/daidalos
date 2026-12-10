@@ -242,8 +242,8 @@ pub struct SelectedShapes {
 }
 
 impl SelectedShapes {
-    /// As formas de `shapes` (uma camada) que estão em `selected`; nenhuma →
-    /// `None`.
+    /// As formas de `shapes` (uma camada) que estão em `selected` (traço e
+    /// célula ficam de fora); nenhuma → `None`.
     ///
     /// # Examples
     ///
@@ -256,6 +256,7 @@ impl SelectedShapes {
     pub fn of(shapes: &[AreaFill], selected: &[ShapeId]) -> Option<Self> {
         let chosen: Vec<&AreaFill> = shapes
             .iter()
+            .filter(|item| item.geometry().shape().is_some())
             .filter(|shape| selected.contains(&shape.id()))
             .collect();
         let first = chosen.first()?;

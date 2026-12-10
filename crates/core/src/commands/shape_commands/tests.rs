@@ -3,8 +3,8 @@ use uuid::Uuid;
 use super::super::fixtures::{document_with_layers, layer_id, with_shapes};
 use crate::commands::{CommandError, EditCommand, History};
 use crate::document::{
-    AreaFill, Color, LayerId, MapDocument, Paint, ShapeId, ShapeStroke, StrokeWidth, TextureId,
-    TextureRef, TextureScale,
+    AreaFill, BrushPath, BrushWidth, Color, DocumentName, LayerId, MapDocument, Paint, ShapeId,
+    ShapeStroke, Softness, StrokeWidth, TextureId, TextureRef, TextureScale,
 };
 use crate::geometry::{ShapeGeometry, WorldPoint, WorldRect};
 
@@ -34,6 +34,10 @@ fn square_at(x: f32) -> ShapeGeometry {
 
 fn square(n: u128) -> AreaFill {
     AreaFill::new(shape_id(n), square_at(0.0), Some(solid(10, 20, 30)), None)
+}
+
+fn reshaped(n: u128, geometry: ShapeGeometry) -> AreaFill {
+    AreaFill::new(shape_id(n), geometry, Some(solid(10, 20, 30)), None)
 }
 
 /// A camada "Chão" com as formas `ids` (círculos pretos sem contorno).
@@ -106,20 +110,20 @@ fn stretched_square() -> ShapeGeometry {
 }
 
 #[test]
-fn replace_geometry_of_a_moved_and_a_resized_shape_and_inverse_restores_both() {
+fn replace_shapes_of_a_moved_and_a_resized_shape_and_inverse_restores_both() {
     let mut before = floor_with(&[]);
     let shapes = before.layers_mut()[0].shapes_mut();
     shapes.extend([square(1), square(2)]);
     let moved = square_at(0.0).translated(3.0, -1.0).unwrap();
     let resized = stretched_square();
-    let replace = EditCommand::ReplaceGeometry {
+    let replace = EditCommand::ReplaceShapes {
         layer: LayerId::FIRST,
-        changes: vec![(shape_id(1), moved.clone()), (shape_id(2), resized.clone())],
+        shapes: vec![reshaped(1, moved.clone()), reshaped(2, resized.clone())],
     };
     let after = apply_and_undo(&before, replace);
     let shapes = after.layers()[0].shapes();
-    let geometries = (shapes[0].geometry(), shapes[1].geometry());
-    assert_eq!(geometries, (&moved, &resized));
+    let geometries = (shapes[0].geometry().shape(), shapes[1].geometry().shape());
+    assert_eq!(geometries, (Some(&moved), Some(&resized)));
     assert_eq!(shapes[0].fill(), square(1).fill());
 }
 
@@ -203,9 +207,9 @@ fn every_shape_command(layer: LayerId) -> Vec<EditCommand> {
 fn edit_commands(layer: LayerId) -> [EditCommand; 3] {
     let white = solid(255, 255, 255);
     [
-        EditCommand::ReplaceGeometry {
+        EditCommand::ReplaceShapes {
             layer,
-            changes: vec![(shape_id(1), square_at(5.0))],
+            shapes: vec![reshaped(1, square_at(5.0))],
         },
         EditCommand::SetShapeStyle {
             layer,
@@ -273,12 +277,12 @@ fn shape_of_another_layer_is_not_found_and_nothing_changes() {
 }
 
 #[test]
-fn replace_geometry_with_one_unknown_id_changes_nothing() {
+fn replace_shapes_with_one_unknown_id_changes_nothing() {
     let before = floor_with(&[1]);
     let mut document = before.clone();
-    let replace = EditCommand::ReplaceGeometry {
+    let replace = EditCommand::ReplaceShapes {
         layer: LayerId::FIRST,
-        changes: vec![(shape_id(1), square_at(5.0)), (shape_id(8), square_at(1.0))],
+        shapes: vec![reshaped(1, square_at(5.0)), reshaped(8, square_at(1.0))],
     };
     let refused = replace.apply(&mut document);
     assert_eq!(
@@ -323,14 +327,14 @@ fn restore_shapes_refuses_an_index_past_the_end() {
 }
 
 #[test]
-fn batch_of_replace_geometry_and_set_style_is_undone_in_one_step() {
+fn batch_of_replace_shapes_and_set_style_is_undone_in_one_step() {
     let before = floor_with(&[1]);
     let mut document = before.clone();
     let mut history = History::default();
     let batch = EditCommand::Batch(vec![
-        EditCommand::ReplaceGeometry {
+        EditCommand::ReplaceShapes {
             layer: LayerId::FIRST,
-            changes: vec![(shape_id(1), square_at(5.0))],
+            shapes: vec![reshaped(1, square_at(5.0))],
         },
         EditCommand::SetShapeStyle {
             layer: LayerId::FIRST,
@@ -410,5 +414,68 @@ fn set_style_with_an_unknown_id_in_a_batch_undoes_the_first_command() {
         refused,
         Err(CommandError::ShapeNotFound { id: shape_id(8) })
     );
+    assert_eq!(document, before);
+}
+
+fn dab(x: f32, y: f32) -> BrushPath {
+    let at = vec![WorldPoint::new(x, y).unwrap()];
+    BrushPath::new(at, BrushWidth::new(0.5).unwrap(), Softness::DEFAULT).unwrap()
+}
+
+/// Dois itens no Chão, o de baixo já com um recorte.
+fn floor_with_an_erased_shape() -> MapDocument {
+    let mut document = floor_with(&[]);
+    let shapes = document.layers_mut()[0].shapes_mut();
+    shapes.extend([square(1).erased(dab(1.0, 1.0)), square(2)]);
+    document
+}
+
+#[test]
+fn replace_shapes_keeps_the_order_and_undo_brings_back_the_erasures() {
+    let before = floor_with_an_erased_shape();
+    let erased_twice = before.layers()[0].shapes()[0].erased(dab(0.5, 0.5));
+    let replace = EditCommand::ReplaceShapes {
+        layer: LayerId::FIRST,
+        shapes: vec![
+            square(2).erased(dab(2.0, 2.0)),
+            reshaped(1, square_at(3.0)),
+            erased_twice.clone(),
+        ],
+    };
+    let after = apply_and_undo(&before, replace);
+    assert_eq!(floor_ids(&after), vec![shape_id(1), shape_id(2)]);
+    assert_eq!(after.layers()[0].shapes()[0], erased_twice);
+    assert_eq!(after.layers()[0].shapes()[1].erasures(), [dab(2.0, 2.0)]);
+}
+
+#[test]
+fn set_style_on_an_erased_shape_keeps_the_erasure() {
+    let before = floor_with_an_erased_shape();
+    let restyle = EditCommand::SetShapeStyle {
+        layer: LayerId::FIRST,
+        ids: vec![shape_id(1)],
+        fill: Some(Some(stone())),
+        stroke: None,
+    };
+    let after = apply_and_undo(&before, restyle);
+    let shape = &after.layers()[0].shapes()[0];
+    assert_eq!(shape.fill(), Some(&stone()));
+    assert_eq!(shape.erasures(), [dab(1.0, 1.0)]);
+}
+
+#[test]
+fn replace_shapes_on_a_walls_layer_is_the_wrong_layer_kind() {
+    let before = MapDocument::new(DocumentName::new("Cripta").unwrap());
+    let mut document = before.clone();
+    let replace = EditCommand::ReplaceShapes {
+        layer: LayerId::SECOND,
+        shapes: vec![square(1)],
+    };
+    let refused = replace.apply(&mut document);
+    let expected = CommandError::WrongLayerKind {
+        id: LayerId::SECOND,
+        expected: "floor",
+    };
+    assert_eq!(refused, Err(expected));
     assert_eq!(document, before);
 }

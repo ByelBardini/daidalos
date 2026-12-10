@@ -15,6 +15,7 @@ mod object_bar;
 mod object_light_controls;
 mod objects_panel;
 mod opening_style;
+mod paint_bar;
 mod scatter_bar;
 mod shape_style;
 mod side_panels;
@@ -39,6 +40,7 @@ pub use objects_panel::{
     ObjectChoice, ObjectsPanel, ObjectsPanelEvent, ObjectsPanelProps, ObjectsPanelState,
 };
 pub use opening_style::{OpeningStyleBar, OpeningStyleBarProps};
+pub use paint_bar::{PaintBar, PaintBarProps, mode_hint_key};
 pub use scatter_bar::{ScatterBar, ScatterBarProps};
 pub use shape_style::{
     MAP_PALETTE, MixedStyle, STROKE_PRESETS, SelectedShapes, ShapeStyle, StyleEdit,

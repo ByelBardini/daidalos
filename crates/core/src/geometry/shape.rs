@@ -316,13 +316,7 @@ impl ShapeGeometry {
     /// # Ok::<(), daidalos_core::geometry::ShapeError>(())
     /// ```
     pub fn fitted(&self, from: WorldRect, to: WorldRect) -> Result<Self, ShapeError> {
-        let map = AffineMap {
-            from_origin: from.min(),
-            to_origin: to.min(),
-            scale_x: to.width() / from.width(),
-            scale_y: to.height() / from.height(),
-        };
-        self.mapped(&map)
+        self.mapped(&AffineMap::between(from, to))
     }
 
     /// Aplica o mapa em cada ponto e reconstrói pelo construtor, que recusa
@@ -347,7 +341,7 @@ impl ShapeGeometry {
 }
 
 /// Mapa afim por eixo: `to_origin + (p − from_origin) × escala`.
-struct AffineMap {
+pub(crate) struct AffineMap {
     from_origin: WorldPoint,
     to_origin: WorldPoint,
     scale_x: f32,
@@ -355,7 +349,17 @@ struct AffineMap {
 }
 
 impl AffineMap {
-    fn apply(&self, point: WorldPoint) -> Result<WorldPoint, WorldError> {
+    /// O mapa que leva a caixa `from` na caixa `to`.
+    pub(crate) fn between(from: WorldRect, to: WorldRect) -> Self {
+        Self {
+            from_origin: from.min(),
+            to_origin: to.min(),
+            scale_x: to.width() / from.width(),
+            scale_y: to.height() / from.height(),
+        }
+    }
+
+    pub(crate) fn apply(&self, point: WorldPoint) -> Result<WorldPoint, WorldError> {
         WorldPoint::new(
             self.to_origin.x() + (point.x() - self.from_origin.x()) * self.scale_x,
             self.to_origin.y() + (point.y() - self.from_origin.y()) * self.scale_y,

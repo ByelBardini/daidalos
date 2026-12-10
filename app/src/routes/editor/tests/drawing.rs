@@ -180,7 +180,10 @@ fn rectangle_drag_adds_the_room_with_the_chosen_fill_and_ctrl_z_takes_it_out() {
     let shapes = snapshot.shapes();
     assert_eq!(shapes.len(), 1, "{shapes:?}");
     let room = WorldRect::from_corners(point(1.0, 1.0), point(9.0, 7.0));
-    assert_eq!(shapes[0].geometry().view(), ShapeView::Rect(room));
+    assert_eq!(
+        shapes[0].geometry().shape().expect("a shape").view(),
+        ShapeView::Rect(room)
+    );
     assert_eq!(
         shapes[0].fill(),
         Some(&Paint::Solid(Color::rgb(0x4f, 0x6f, 0x7a)))
@@ -213,7 +216,7 @@ fn click_without_dragging_adds_nothing_and_the_tool_stays() {
     let shapes = snapshot.shapes();
     assert!(
         matches!(
-            shapes[0].geometry().view(),
+            shapes[0].geometry().shape().expect("a shape").view(),
             ShapeView::Ellipse {
                 rx: 1.5,
                 ry: 1.0,
@@ -246,7 +249,7 @@ fn alt_turns_the_snap_off_for_the_drag() {
         [(80.0, 80.0), (220.0, 150.0)],
     );
     let shapes = snapshot.shapes();
-    let bounds = match shapes[0].geometry().view() {
+    let bounds = match shapes[0].geometry().shape().expect("a shape").view() {
         ShapeView::Rect(bounds) => Some(bounds),
         ShapeView::Ellipse { .. } | ShapeView::Polygon(_) => None,
     };
@@ -270,7 +273,7 @@ fn polygon_closes_on_enter_and_shows_the_preview_while_drawing() {
     press(&mut dom, frame, "Enter", Modifiers::empty());
     let shapes = snapshot.shapes();
     assert!(
-        matches!(shapes[0].geometry().view(), ShapeView::Polygon(points) if points.len() == 3),
+        matches!(shapes[0].geometry().shape().expect("a shape").view(), ShapeView::Polygon(points) if points.len() == 3),
         "{shapes:?}"
     );
     assert!(!dioxus_ssr::render(&dom).contains("draft-path"));

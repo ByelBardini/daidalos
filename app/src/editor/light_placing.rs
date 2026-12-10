@@ -1,9 +1,27 @@
 //! A "próxima luz" da ferramenta Luz, sem UI: o que a barra escolheu e o
 //! [`PointLight`] que o clique põe no mapa. O snap é de quem traduz o ponteiro.
 
-use daidalos_core::document::{LightId, LightSource, MapDocument, PointLight};
+use daidalos_core::document::{LightId, LightRadius, LightSource, MapDocument, PointLight};
 use daidalos_core::geometry::WorldPoint;
 use daidalos_core::lighting::nudge_off_walls;
+
+use crate::editor::paint_settings::SizeStep;
+
+/// Um passo do raio, em células: o mesmo do controle da barra.
+const RADIUS_STEP: f32 = 0.5;
+/// A faixa do [`LightRadius`] do core, onde a roda para.
+const RADIUS_LIMITS: (f32, f32) = (0.5, 40.0);
+
+/// A luz com o raio um passo maior ou menor, preso na faixa.
+pub(crate) fn stepped_radius(source: LightSource, step: SizeStep) -> LightSource {
+    let change = match step {
+        SizeStep::Down => -RADIUS_STEP,
+        SizeStep::Up => RADIUS_STEP,
+    };
+    let (min, max) = RADIUS_LIMITS;
+    LightRadius::new((source.radius.get() + change).clamp(min, max))
+        .map_or(source, |radius| LightSource { radius, ..source })
+}
 
 /// O que o próximo clique da ferramenta Luz põe no mapa.
 ///
@@ -40,6 +58,11 @@ impl LightPlacing {
         self.source = source;
     }
 
+    /// Um passo de Shift+roda no raio.
+    pub(crate) fn step_radius(&mut self, step: SizeStep) {
+        self.source = stepped_radius(self.source, step);
+    }
+
     /// O ponto de luz em `at` (já com o snap); sobre uma parede, encostado
     /// para o lado de `toward`, o cursor sem snap. A tupla é `(at, toward)`.
     #[must_use]
@@ -61,8 +84,7 @@ impl LightPlacing {
 mod tests {
     use daidalos_core::commands::EditCommand;
     use daidalos_core::document::{
-        Color, DocumentName, LayerId, LightIntensity, LightRadius, LightSoftness, Wall, WallId,
-        WallThickness,
+        Color, DocumentName, LayerId, LightIntensity, LightSoftness, Wall, WallId, WallThickness,
     };
     use uuid::Uuid;
 
@@ -141,5 +163,20 @@ mod tests {
                 light.position
             );
         }
+    }
+
+    #[test]
+    fn a_radius_step_is_half_a_cell_and_stops_at_the_limits() {
+        let mut placing = LightPlacing::default();
+        placing.step_radius(SizeStep::Up);
+        assert!((placing.source().radius.get() - 4.5).abs() < f32::EPSILON);
+        for _ in 0..200 {
+            placing.step_radius(SizeStep::Up);
+        }
+        assert!((placing.source().radius.get() - 40.0).abs() < f32::EPSILON);
+        for _ in 0..200 {
+            placing.step_radius(SizeStep::Down);
+        }
+        assert!((placing.source().radius.get() - 0.5).abs() < f32::EPSILON);
     }
 }

@@ -24,7 +24,7 @@ use unique_ids::check_unique_ids;
 /// ```
 /// use daidalos_core::document::SchemaVersion;
 ///
-/// assert_eq!(SchemaVersion::CURRENT.get(), 7);
+/// assert_eq!(SchemaVersion::CURRENT.get(), 8);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(into = "u32")]
@@ -33,7 +33,7 @@ pub struct SchemaVersion(u32);
 impl SchemaVersion {
     /// A versão que este código escreve. Mudou a forma do documento: sobe
     /// este número e acrescenta o passo em `upgrade`.
-    pub const CURRENT: Self = Self(7);
+    pub const CURRENT: Self = Self(8);
 
     /// O número da versão.
     ///
@@ -211,7 +211,7 @@ pub enum MapDocumentError {
     },
 }
 
-/// O documento do mapa (schema 7): nome, grid, fundo, iluminação e camadas de baixo para
+/// O documento do mapa (schema 8): nome, grid, fundo, iluminação e camadas de baixo para
 /// cima. Lê por um único caminho que conhece a versão do esquema e escreve
 /// sempre a atual. Fora do crate é só leitura: a edição passa pelos comandos.
 ///

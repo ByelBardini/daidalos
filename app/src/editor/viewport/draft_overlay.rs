@@ -2,14 +2,15 @@
 //! elipse tracejados do arraste; o polígono com a linha dos pontos, o
 //! tracejado até o cursor, a volta fraca ao primeiro ponto e os quadrados dos
 //! vértices; a parede como o polígono, sem a volta; e a cruz do snap no cursor; o próximo
-//! objeto, a 50 %; o círculo da dispersão e os objetos do arraste. As cores vêm do `theme.css`
+//! objeto, a 50 %; o círculo da dispersão e os objetos do arraste; o cursor
+//! do pincel, da borracha e da célula. As cores vêm do `theme.css`
 //! (`--color-primary`, `--color-guide`); toda posição de tela sai da
 //! [`Camera`].
 
 use std::sync::Arc;
 
-use daidalos_core::document::{PlacedObject, PointLight};
-use daidalos_core::geometry::{ShapeGeometry, WorldPoint};
+use daidalos_core::document::{BrushWidth, PlacedObject, PointLight};
+use daidalos_core::geometry::{ShapeGeometry, WorldPoint, WorldRect};
 use dioxus::prelude::*;
 
 use super::ScreenShape;
@@ -61,6 +62,15 @@ pub enum DraftShape {
         /// "2 células", só arrastando.
         label: Option<String>,
     },
+    /// O cursor do pincel e da borracha: o círculo da largura.
+    BrushCursor {
+        /// Onde o cursor está.
+        center: WorldPoint,
+        /// A largura da ferramenta.
+        width: BrushWidth,
+    },
+    /// O cursor da célula: o quadrado das células que o clique pintaria.
+    CellCursor(WorldRect),
     /// O próximo objeto da ferramenta Objeto, sob o cursor.
     Object(PlacedObject),
     /// A próxima luz da ferramenta Luz: o centro e o círculo do raio.
@@ -170,6 +180,8 @@ pub(super) fn DraftOverlay(camera: Camera, draft: DraftView) -> Element {
                 Some(DraftShape::Polygon { points, cursor }) => rsx! { DraftPolygon { camera, points, cursor, closes: true } },
                 Some(DraftShape::Wall { points, cursor }) => rsx! { DraftPolygon { camera, points, cursor, closes: false } },
                 Some(DraftShape::Opening { preview, label }) => rsx! { DraftOpening { camera, preview, label } },
+                Some(DraftShape::BrushCursor { center, width }) => rsx! { DraftBrushCursor { camera, center, width } },
+                Some(DraftShape::CellCursor(cells)) => rsx! { DraftCellCursor { camera, cells } },
                 Some(DraftShape::Object(object)) => rsx! { DraftObject { camera, object } },
                 Some(DraftShape::Light(light)) => rsx! { DraftLight { camera, light } },
                 Some(DraftShape::Scatter { center, radius, objects }) => rsx! {
@@ -206,6 +218,32 @@ fn DraftOutline(camera: Camera, shape: ShapeGeometry) -> Element {
             polygon { class: "draft-shape", points }
         },
         Err(_) => rsx! {},
+    }
+}
+
+/// O círculo do pincel e da borracha, do tamanho do traço que sairia.
+#[component]
+fn DraftBrushCursor(camera: Camera, center: WorldPoint, width: BrushWidth) -> Element {
+    let Ok(at) = camera.world_to_screen(center) else {
+        return rsx! {};
+    };
+    let reach = width.get() / 2.0 * camera.zoom().get();
+    rsx! {
+        circle { class: "draft-brush", cx: "{at.x()}", cy: "{at.y()}", r: "{reach}" }
+    }
+}
+
+/// O quadrado das células sob o cursor da ferramenta Célula.
+#[component]
+fn DraftCellCursor(camera: Camera, cells: WorldRect) -> Element {
+    let ends = camera
+        .world_to_screen(cells.min())
+        .and_then(|min| Ok((min, camera.world_to_screen(cells.max())?)));
+    let Ok((min, max)) = ends else {
+        return rsx! {};
+    };
+    rsx! {
+        rect { class: "draft-brush", x: "{min.x()}", y: "{min.y()}", width: "{max.x() - min.x()}", height: "{max.y() - min.y()}" }
     }
 }
 

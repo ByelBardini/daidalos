@@ -138,10 +138,11 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 ### Conteúdo por tipo de camada
 
 **Chão (`Floor`)**
-- `CellFill`: mapa de célula → textura, guardado em **chunks** de 32×32 células (permite mapas enormes e esparsos)
-- `BrushStroke`: textura, pontos do traço, largura, suavidade da borda
-- `AreaFill`: polígono preenchido com textura
-- Textura com escala, rotação e deslocamento do padrão
+- Uma lista só de itens (`AreaFill`), na **ordem de pintura**: o último fica por cima, seja forma, traço ou célula
+- O que o item cobre: uma forma (retângulo, elipse ou polígono), um traço de pincel (pontos, largura de 0,25 a 10 células, suavidade da borda de 0 a 1) ou um conjunto de células (cada arraste de "pintar célula" é um item; não há blocos fixos)
+- Pintura: cor ou textura; só a forma tem contorno
+- Recortes da borracha "por onde passa": traços guardados no próprio item, que apagam só o miolo e acompanham a forma movida ou redimensionada
+- Textura com escala; rotação e deslocamento do padrão ficam para depois
 
 **Paredes (`Walls`)**
 - `Wall`: lista de pontos, aberta ou fechada, espessura, `Paint` (cor ou textura), estilo das juntas, e as suas aberturas (`Wall { openings }`)

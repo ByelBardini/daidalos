@@ -75,6 +75,9 @@ const fn drag_kind(tool: EditorTool) -> Option<DragShapeKind> {
         EditorTool::Ellipse => Some(DragShapeKind::Ellipse),
         EditorTool::Select
         | EditorTool::Hand
+        | EditorTool::Brush
+        | EditorTool::PaintCell
+        | EditorTool::Eraser
         | EditorTool::Polygon
         | EditorTool::Wall
         | EditorTool::OpeningTool

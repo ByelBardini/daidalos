@@ -6,7 +6,7 @@ As ferramentas Retângulo (R), Elipse (L) e Polígono (P) traçam formas na cama
 
 - A forma nasce na **camada ativa** por `EditCommand::AddShape { layer, shape }` (`MapEditing::execute`, então entra no undo/redo); o id vem da `IdSource` do contexto (`shape_id()`; sem ela, a forma não entra e fica no log). A ferramenta continua ativa depois do traço.
 - Camada ativa travada, oculta ou ausente: a barra já desabilita as formas e o `ViewportPane` não recebe `on_drawn`, então nenhum gesto traça.
-- Trocar de ferramenta, de camada ativa, ou a camada passar a recusar desenho no meio do traço **desiste** dele (`use_cancel_gestures_on_change(drawing, selecting, tool, editing)`: um `use_memo` de `(camada ativa, bloqueada?)` + `use_effect` com a ferramenta).
+- Trocar de ferramenta, de camada ativa, ou a camada passar a recusar desenho no meio do traço **desiste** dele (`use_cancel_gestures_on_change((drawing, selecting, scatter, painting), tool, editing)`, que também desiste da pintura, [`pintura.md`](pintura.md): um `use_memo` de `(camada ativa, bloqueada?)` + `use_effect` com a ferramenta).
 - Snap efetivo = interruptor do rodapé **XOR** Alt segurado (`effective_snap`); o ponto com snap é o `snap_to_grid` do core (múltiplos de 0,5 célula). A conversão tela → mundo é só da `Camera` (`drawing_point(camera, at, snap)`).
 - Forma de área 0 não vira comando: clique sem arrastar, arraste numa linha só, polígono colinear ou com menos de 3 pontos.
 
@@ -31,7 +31,7 @@ As ferramentas Retângulo (R), Elipse (L) e Polígono (P) traçam formas na cama
 
 ## Prévia (`app/src/editor/viewport/draft_overlay.rs`)
 
-- `DraftView { shape: Option<DraftShape>, snap_cross: Option<WorldPoint> }`, `DraftShape::{Outline(ShapeGeometry), Polygon { points, cursor }, Wall { points, cursor }, Opening { preview, label }}`. O `Viewport` desenha `g.draft-overlay` com `draft: Some(…)` **por cima do grid e da cruz de origem**, nunca no documento.
+- `DraftView { shape: Option<DraftShape>, snap_cross: Option<WorldPoint> }`, `DraftShape::{Outline(ShapeGeometry), Polygon { points, cursor }, Wall { points, cursor }, Opening { preview, label }, BrushCursor { center, width }, CellCursor(WorldRect)}` (os dois cursores são os de [`pintura.md`](pintura.md)). O `Viewport` desenha `g.draft-overlay` com `draft: Some(…)` **por cima do grid e da cruz de origem**, nunca no documento.
 - Retângulo/elipse: `rect`/`ellipse.draft-shape` (tracejado). Polígono: `polyline.draft-path` dos pontos, `line.draft-to-cursor` (tracejada, do último ao cursor), `line.draft-closing` (fraca, do cursor ao primeiro, com 2+ pontos) e `rect.draft-vertex` de 8 px (o primeiro de 14 px). Cruz do snap: `path.snap-cross` de 16 px no cursor, só com snap efetivo e uma forma ativa.
 - Cores no `theme.css`: `--color-primary` (traço), `--color-panel` (miolo do vértice), `--color-guide` (cruz). Reaproveita `screen_shape` e `polygon_points` do `shape_layer` (`pub(super)`).
 

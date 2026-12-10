@@ -75,6 +75,24 @@ Recalcular a cena de luz (`light_scene`, release nativo, 21 repetições): media
 
 O pan a 25 % já não passa sem a luz, então a reprovação não pode ser atribuída só a ela. Os objetos reais pesam mais que os `rect` do spike (ver [`cena-de-carga.md`](cena-de-carga.md)).
 
+## Com chão pintado (2026-12-10): reprovado no pan a 25 %
+
+Cena de carga com a pintura (300 traços, 4.000 células, 100 recortes) e a iluminação ligada, mesma máquina e protocolo (WebView2 158, Dioxus 0.7.11, 3 execuções por build, intercaladas, app reiniciado a cada uma, roteiro CDP em Node 26). "Sem pintura" é o mesmo código sem a linha do `MapLayers` da cena no `viewport.rs`. Troca de conteúdo do SVG, mediana / p95 em ms, uma execução por coluna.
+
+| Cenário | Sem pintura | Com pintura | Régua (≤ 18,2 / ≤ 25) |
+| ------- | ----------- | ----------- | --------------------- |
+| pan a 100 % | 8,0/14,9 · 10,3/15,4 · 7,0/13,9 | 13,9/27,7 · 11,7/20,6 · 12,9/24,8 | no limite (1 execução com p95 acima) |
+| pan a 25 % | 15,3/21,8 · 15,9/23,7 · 15,3/24,1 | 19,4/28,9 · 19,8/30,7 · 19,0/33,8 | **sem passa; com não passa** (3 de 3) |
+| zoom, giros pelo CDP | 24,1/31,5 · 24,7/31,5 · 24,4/35,9 | 26,1/38,8 · 25,6/36,4 · 24,9/35,1 | inconclusivo (ritmo da entrada, ~40/s) |
+| zoom, um giro por quadro | 6,6/20,6 · 7,8/25,6 · 6,8/25,7 | 12,7/37,2 · 18,8/45,7 · 19,8/356,5 | inconclusivo (12 a 25 trocas por execução) |
+| pan a 14 % (informativo) | 28,9/42,2 · 32,6/46,0 · 31,4/46,4 | 42,9/59,7 · 39,8/62,9 · 80,7/1059,7 | não passa |
+
+Atualizações por segundo no pan a 25 %: 62 a 64 sem, 49 com. A 25 % há 9 a 11 `<mask>` na tela e ~100 elementos a mais; a 14 %, ~50 máscaras, e o quadro do `requestAnimationFrame` vai de p95 ~24 para ~42 ms.
+
+Causa provável, **não isolada**: as máscaras com `feGaussianBlur` (traço suave e recorte), que o WebView2 rasteriza de novo a cada passo de pan porque as coordenadas mudam. Nada foi otimizado. A terceira execução com pintura travou no pan a 14 % (p95 de 1 s), sem repetição nas outras duas.
+
+Não medido no app: o custo da prévia enquanto se pinta (a cena não tem documento aberto). Fora do SVG, em release nativo, o `item()` de um traço de 600 pontos é desprezível e o `EraserStroke::preview` dele sobre os 400 itens leva 2,2 ms (`cargo test --release -p daidalos-app --lib stress_scene -- --ignored --nocapture`).
+
 ## Máquina
 
 - Intel Core i5-12600K, 31,7 GB de RAM, NVIDIA GeForce RTX 4060 Ti (driver 32.0.16.1088), monitor 2560×1440 a 164 Hz, escala 100 %.
@@ -87,3 +105,5 @@ O pan a 25 % já não passa sem a luz, então a reprovação não pode ser atrib
 - Num monitor acima de 60 Hz, o contador do rodapé mostra a cadência do monitor (164 fps aqui). Ele mede o `requestAnimationFrame`, não a troca de conteúdo. Se o Rust atrasar o diff, os quadros continuam curtos e o SVG fica velho. Por isso o protocolo mede também o intervalo entre trocas do `d` do grid.
 - Execução que começa onde a anterior parou (no zoom mínimo, por exemplo) mede os cenários no zoom errado. Reinicie o app antes de cada execução.
 - Tela bloqueada ou janela encoberta pausam o `requestAnimationFrame`. Antes de medir, confira `document.visibilityState === "visible"` e o rodapé passando de "— fps".
+- Compilação rodando na máquina (de qualquer projeto) derruba os números em várias vezes. Antes de medir, confira que não há `cargo` nem `rustc`.
+- Entre execuções por CDP, espere a porta de depuração fechar (e alguns segundos): reabrir o app logo depois de fechá-lo pode não expor a página.

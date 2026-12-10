@@ -1,5 +1,5 @@
 //! As camadas do documento no viewport: um `g.map-layer` por camada visível,
-//! de baixo para cima, só com as formas cuja caixa toca a vista (o mesmo
+//! de baixo para cima, só com os itens cuja caixa toca a vista (o mesmo
 //! culling do grid). Aqui se desenham as de Chão; as de Paredes e as de
 //! Objetos têm o desenho delas, e as três saem na ordem do documento. Toda
 //! posição de tela sai da [`Camera`].
@@ -17,6 +17,9 @@ use super::object_layer::{
     ObjectDataCache, ObjectDefs, ObjectGroup, ObjectImage, ObjectImageDef, ObjectLayerSvg,
     object_layers,
 };
+use super::paint_marks::{ItemOutline, ItemShape, item_outline};
+use super::paint_masks::{MaskSvg, item_box, item_mask};
+use super::pending_paint::{FloorSource, PendingPaint, floor_items};
 use super::texture_defs::{PatternSvg, TextureDataCache, TextureDefs};
 use super::wall_layer::{WallGroup, WallLayerSvg, wall_layers};
 use crate::editor::ObjectImports;
@@ -39,14 +42,14 @@ pub struct LayerSvg {
     pub shapes: Vec<ShapeSvg>,
 }
 
-/// Uma forma já na tela: o contorno geométrico em pixels, o preenchimento
-/// (`#rrggbb` ou `none`) e o contorno, se ligado.
+/// Um item de chão já na tela: o desenho em pixels, a tinta (`#rrggbb`,
+/// `url(#padrão)` ou `none`), o contorno e a máscara, se há.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShapeSvg {
     /// A forma (a chave do `rsx!`).
     pub id: ShapeId,
     /// A geometria em pixels de tela.
-    pub outline: ScreenShape,
+    pub outline: ItemOutline,
     /// A cor de preenchimento, `#rrggbb`, `url(#padrão)` ou `none` (a forma é
     /// só contorno).
     pub fill: String,
@@ -55,6 +58,8 @@ pub struct ShapeSvg {
     /// O preenchimento ou o contorno é textura que não está disponível e saiu
     /// pela cor de reserva.
     pub texture_missing: bool,
+    /// A borda suave e os recortes; sem eles, o item sai direto.
+    pub mask: Option<MaskSvg>,
 }
 
 /// A geometria de uma forma em pixels de tela, já no formato do elemento SVG.
@@ -128,7 +133,11 @@ pub fn layer_shapes(
     document: &MapDocument,
 ) -> Result<Vec<LayerSvg>, CameraError> {
     let mut defs = TextureDefs::fallback_only(camera);
-    map_layers(camera, size, document, &mut defs)
+    let source = FloorSource {
+        document,
+        pending: None,
+    };
+    map_layers(camera, size, source, &mut defs)
 }
 
 /// Uma camada já na tela, de um tipo ou de outro.
@@ -161,10 +170,11 @@ struct DrawnMap {
 fn drawn_map(
     camera: Camera,
     size: ViewportSize,
-    document: &MapDocument,
+    source: FloorSource<'_>,
     mut defs: MapDefs<'_>,
 ) -> Result<DrawnMap, CameraError> {
-    let floors = map_layers(camera, size, document, &mut defs.textures)?;
+    let document = source.document;
+    let floors = map_layers(camera, size, source, &mut defs.textures)?;
     let view = visible_world(camera, size)?;
     let walls = wall_layers(camera, view, document, &mut defs.textures)?;
     let objects = object_layers(camera, view, document, &mut defs.objects)?;
@@ -192,20 +202,21 @@ fn position_in(document: &MapDocument, drawn: &DrawnLayer) -> Option<usize> {
 fn map_layers(
     camera: Camera,
     size: ViewportSize,
-    document: &MapDocument,
+    source: FloorSource<'_>,
     defs: &mut TextureDefs<'_>,
 ) -> Result<Vec<LayerSvg>, CameraError> {
     let view = visible_world(camera, size)?;
     let mut layers = Vec::new();
-    let floors = document
+    let floors = source
+        .document
         .layers()
         .iter()
         .filter(|layer| layer.visible() && LayerKind::of(layer) == LayerKind::Floor);
     for layer in floors {
         let mut shapes = Vec::new();
-        for fill in layer.shapes() {
-            if touches_view(fill, view)? {
-                shapes.push(shape_svg(camera, fill, defs)?);
+        for item in floor_items(layer, source.pending) {
+            if item_box(item)?.intersects(view) {
+                shapes.push(shape_svg(camera, view, item, defs)?);
             }
         }
         let opacity = layer.opacity().get();
@@ -229,17 +240,9 @@ pub(super) fn visible_world(camera: Camera, size: ViewportSize) -> Result<WorldR
     Ok(WorldRect::from_corners(min, max))
 }
 
-/// A caixa da forma, alargada por meio contorno, cruza a vista.
-fn touches_view(fill: &AreaFill, view: WorldRect) -> Result<bool, CameraError> {
-    let half = fill.stroke().map_or(0.0, |stroke| stroke.width.get() / 2.0);
-    let bounds = fill.bounds();
-    let min = bounds.min().offset(-half, -half)?;
-    let max = bounds.max().offset(half, half)?;
-    Ok(WorldRect::from_corners(min, max).intersects(view))
-}
-
 fn shape_svg(
     camera: Camera,
+    view: WorldRect,
     fill: &AreaFill,
     defs: &mut TextureDefs<'_>,
 ) -> Result<ShapeSvg, CameraError> {
@@ -265,10 +268,11 @@ fn shape_svg(
     };
     Ok(ShapeSvg {
         id: fill.id(),
-        outline: screen_shape(camera, fill.geometry().view())?,
+        outline: item_outline(camera, fill.geometry())?,
         fill: fill_color,
         stroke,
         texture_missing,
+        mask: item_mask(camera, view, fill)?,
     })
 }
 
@@ -319,7 +323,12 @@ pub(super) fn polygon_points(
 /// lidos do `TextureStore` e do `ObjectStore` do contexto (sem eles só os
 /// pacotes iniciais aparecem). Erro da câmera desenha nenhuma camada.
 #[component]
-pub(super) fn MapLayers(camera: Camera, size: ViewportSize, document: Rc<MapDocument>) -> Element {
+pub(super) fn MapLayers(
+    camera: Camera,
+    size: ViewportSize,
+    document: Rc<MapDocument>,
+    pending: Option<PendingPaint>,
+) -> Element {
     let texture_cache = use_hook(TextureDataCache::default);
     let object_cache = use_hook(ObjectDataCache::default);
     let textures = try_consume_context::<Arc<dyn TextureStore>>();
@@ -332,7 +341,11 @@ pub(super) fn MapLayers(camera: Camera, size: ViewportSize, document: Rc<MapDocu
         textures: TextureDefs::new(camera, textures.as_deref(), &texture_cache),
         objects: ObjectDefs::new(objects.as_deref(), &object_cache),
     };
-    let drawn = drawn_map(camera, size, &document, defs);
+    let source = FloorSource {
+        document: &document,
+        pending: pending.as_ref(),
+    };
+    let drawn = drawn_map(camera, size, source, defs);
     let DrawnMap {
         layers,
         patterns,
@@ -364,7 +377,7 @@ pub(super) fn MapLayers(camera: Camera, size: ViewportSize, document: Rc<MapDocu
                         class: "map-layer",
                         opacity: "{layer.opacity}",
                         for shape in layer.shapes {
-                            MapShape { key: "{shape.id}", shape }
+                            ItemShape { key: "{shape.id}", shape }
                         }
                     }
                 },
@@ -400,37 +413,6 @@ fn TexturePattern(pattern: PatternSvg) -> Element {
             height: "{size}",
             image { href, width: "{size}", height: "{size}", "preserveAspectRatio": "none" }
         }
-    }
-}
-
-/// Uma forma: `rect`, `ellipse` ou `polygon` (even-odd), com o contorno.
-#[component]
-fn MapShape(shape: ShapeSvg) -> Element {
-    let ShapeSvg {
-        outline,
-        fill,
-        stroke,
-        texture_missing,
-        ..
-    } = shape;
-    let stroke_color = stroke.as_ref().map(|stroke| stroke.color.clone());
-    let stroke_width = stroke.map(|stroke| stroke.width.to_string());
-    let missing = texture_missing.then_some("true");
-    match outline {
-        ScreenShape::Rect {
-            x,
-            y,
-            width,
-            height,
-        } => rsx! {
-            rect { x: "{x}", y: "{y}", width: "{width}", height: "{height}", fill, stroke: stroke_color, stroke_width, "data-texture-missing": missing }
-        },
-        ScreenShape::Ellipse { cx, cy, rx, ry } => rsx! {
-            ellipse { cx: "{cx}", cy: "{cy}", rx: "{rx}", ry: "{ry}", fill, stroke: stroke_color, stroke_width, "data-texture-missing": missing }
-        },
-        ScreenShape::Polygon { points } => rsx! {
-            polygon { points, "fill-rule": "evenodd", fill, stroke: stroke_color, stroke_width, "data-texture-missing": missing }
-        },
     }
 }
 

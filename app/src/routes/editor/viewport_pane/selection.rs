@@ -1,13 +1,13 @@
 //! A seleção no viewport: o gesto da ferramenta Selecionar em curso, o
 //! cursor parado sobre a seleção, a prévia de mover/redimensionar (o
-//! documento com a geometria nova) e as teclas da seleção. Numa camada de
+//! documento com as formas novas) e as teclas da seleção. Numa camada de
 //! Paredes, de Objetos ou de Iluminação, o gesto delas.
 
 use std::rc::Rc;
 
 use daidalos_core::commands::EditCommand;
-use daidalos_core::document::{LayerId, MapDocument, ShapeId};
-use daidalos_core::geometry::{ShapeGeometry, WorldRect};
+use daidalos_core::document::{AreaFill, LayerId, MapDocument};
+use daidalos_core::geometry::WorldRect;
 use dioxus::prelude::*;
 
 use super::DrawPointer;
@@ -63,15 +63,11 @@ fn with_active_layer<T>(
     Some(read(id, LayerSelection { shapes, selected }))
 }
 
-/// O documento com as formas na geometria da prévia (a forma original some
+/// O documento com as formas como na prévia (a forma original some
 /// até soltar); recusa do core → o documento como está.
-fn previewed(
-    document: Rc<MapDocument>,
-    layer: LayerId,
-    changes: Vec<(ShapeId, ShapeGeometry)>,
-) -> Rc<MapDocument> {
+fn previewed(document: Rc<MapDocument>, layer: LayerId, shapes: Vec<AreaFill>) -> Rc<MapDocument> {
     let mut copy = (*document).clone();
-    match (EditCommand::ReplaceGeometry { layer, changes }).apply(&mut copy) {
+    match (EditCommand::ReplaceShapes { layer, shapes }).apply(&mut copy) {
         Ok(_) => Rc::new(copy),
         Err(error) => {
             tracing::warn!(%error, "selection preview refused");
@@ -291,7 +287,7 @@ impl SelectionState {
             return (document, None);
         };
         let moved_bounds = preview.as_ref().and_then(|changes| {
-            let boxes = changes.iter().map(|(_, geometry)| geometry.bounds());
+            let boxes = changes.iter().map(AreaFill::bounds);
             boxes.reduce(WorldRect::union)
         });
         let document = match (document, preview) {

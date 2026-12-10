@@ -161,14 +161,17 @@ mod tests {
     }
 
     #[test]
-    fn renders_eleven_tool_buttons_in_order_in_a_vertical_toolbar() {
+    fn renders_fourteen_tool_buttons_in_order_in_a_vertical_toolbar() {
         let html = render_bar(EditorTool::Select, false);
-        assert_eq!(html.matches("<button").count(), 11, "{html}");
+        assert_eq!(html.matches("<button").count(), 14, "{html}");
         assert!(html.contains("role=\"toolbar\""), "{html}");
         assert!(html.contains("aria-label=\"Ferramentas\""), "{html}");
         let labels = [
             "Selecionar (V)",
             "Mão (H)",
+            "Pincel (B)",
+            "Célula (C)",
+            "Borracha (E)",
             "Retângulo (R)",
             "Elipse (L)",
             "Polígono (P)",
@@ -187,7 +190,7 @@ mod tests {
     }
 
     #[test]
-    fn four_separators_split_navigation_shapes_walls_objects_and_light() {
+    fn five_separators_split_the_tool_groups() {
         let html = render_bar(EditorTool::Select, false);
         let order: Vec<&str> = html
             .split("<div class=\"tool-bar__")
@@ -195,6 +198,10 @@ mod tests {
             .map(|piece| piece.split('"').next().unwrap_or_default())
             .collect();
         let expected = [
+            "item",
+            "item",
+            "separator",
+            "item",
             "item",
             "item",
             "separator",

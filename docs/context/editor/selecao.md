@@ -6,29 +6,30 @@ A ferramenta Selecionar (V) pega formas da camada ativa, move, redimensiona pela
 
 ## Regras
 
+- Só **formas**: traço e célula (itens do Chão sem `geometry().shape()`) são tinta e não entram no clique, na caixa, na seleção do `MapEditing` (`select` os descarta), nem na barra de estilo (o viewport os desenha como os outros itens, [`viewport.md`](viewport.md)).
 - Só a **camada ativa**: o gesto lê `layer(active_layer).shapes()` e a seleção do `MapEditing`. Camada travada, oculta ou ausente: o `ViewportPane` recebe `selects = false` (nenhum gesto) e a seleção é limpa. Sair da Selecionar também limpa a seleção (a barra de estilo some, ou vira "Próxima forma" com uma forma escolhida).
-- Clique: a forma **de cima** sob o ponto (`ShapeGeometry::contains`, de trás para a frente). Sem Shift, a forma que não estava selecionada vira a única (já selecionada: a seleção fica, para mover todas); com Shift, entra ou sai. Depois do clique numa forma o gesto é **mover**.
+- Clique: a forma **de cima** que pinta o ponto (`AreaFill::paints`, de trás para a frente; o buraco aberto pela borracha não a pega). Sem Shift, a forma que não estava selecionada vira a única (já selecionada: a seleção fica, para mover todas); com Shift, entra ou sai. Depois do clique numa forma o gesto é **mover**.
 - Clique no vazio: sem Shift limpa a seleção; o arraste vira **caixa de seleção**, que pega as formas cuja caixa (`bounds`) toca o retângulo, borda encostando conta (`WorldRect::intersects`); com Shift soma. Caixa de um ponto só (clique sem arrastar) não seleciona nada.
 - Alça: a até `HANDLE_REACH_PX` = 6 px **de tela** do centro de uma das 8 alças da caixa da seleção (a união das caixas das selecionadas) → **redimensionar**. A distância sai da `Camera`.
 - Mover: deslocamento = ponto − início; com snap efetivo (interruptor XOR Alt) arredondado a 0,5 célula pelo `snap_to_grid` do core (`(3,3)` → `(4,3; 3,2)` = `(1,5; 0)`; sem snap, `(1,3; 0,2)`).
 - Redimensionar: a alça segue o ponto (com snap efetivo), o lado ou canto oposto fica; alça de lado mexe um eixo só. Shift nas alças de canto mantém a proporção (escala = a maior das duas; `(1,1)-(9,7)` puxado a `(13,7)` → `(1,1)-(13,10)`). O lado não passa de `MIN_SELECTION_SIDE` = 0,5 célula (a alça não cruza o lado oposto).
-- Soltar: mover com deslocamento ≠ 0 → um `ReplaceGeometry` com cada forma `translated`; redimensionar → um `ReplaceGeometry` com cada forma `fitted(caixa do início, caixa nova)`. Geometria recusada pelo core (ou nada mudou) → nenhum comando.
+- Soltar: mover com deslocamento ≠ 0 → um `ReplaceShapes` com cada forma `translated`; redimensionar → um `ReplaceShapes` com cada forma `fitted(caixa do início, caixa nova)`. Nos dois, `AreaFill::moved_to` leva os recortes junto. Geometria recusada pelo core (ou nada mudou) → nenhum comando.
 - Teclas na moldura (depois do histórico e antes do traço): Del/Backspace → `RemoveShapes` com os ids selecionados; Esc → limpa a seleção. Sem seleção, a tecla segue para os outros atalhos. Os campos do painel param a propagação, então nada disso vale com o foco num campo.
 - O cursor sair do viewport desiste do gesto (o documento não muda).
 
 ## Gesto (`app/src/editor/selection_gesture.rs`, sem UI)
 
 - `LayerSelection { shapes, selected }` (a camada ativa): `bounds()`, `topmost_at(point)`, `handle_under(camera, at)`, `hover_cursor(point, handle)`.
-- `SelectionGesture::{Idle, Moving { start, delta }, Resizing { handle, start_bounds, bounds }, BoxSelecting { start, end, additive }}`: `press(layer, point, handle, shift) -> (gesto, Option<seleção nova>)`, `drag(point, snap, shift) -> Result<(), WorldError>`, `preview(layer) -> Option<Vec<(ShapeId, ShapeGeometry)>>`, `marquee()`, `cursor()`, `release(layer_id, layer) -> Option<SelectionRelease::{Command(EditCommand), Select(Vec<ShapeId>)}>`.
+- `SelectionGesture::{Idle, Moving { start, delta }, Resizing { handle, start_bounds, bounds }, BoxSelecting { start, end, additive }}`: `press(layer, point, handle, shift) -> (gesto, Option<seleção nova>)`, `drag(point, snap, shift) -> Result<(), WorldError>`, `preview(layer) -> Option<Vec<AreaFill>>`, `marquee()`, `cursor()`, `release(layer_id, layer) -> Option<SelectionRelease::{Command(EditCommand), Select(Vec<ShapeId>)}>`.
 - `selection_key(&Key) -> Option<SelectionKey::{Delete, Clear}>`, `remove_selected(layer, ids) -> Option<EditCommand>`.
 - `selection_gesture/handle.rs`: `SelectionHandle` (8, `ALL` no sentido horário, `position(bounds)`, `is_corner()`) e `SelectionCursor::{Move, Resize(handle)}` com `class()` → `editor-viewport--move`, `--resize-nwse`, `--resize-nesw`, `--resize-ew`, `--resize-ns`.
 
 ## Na tela (`routes/editor/viewport_pane.rs` + `viewport_pane/selection.rs`)
 
 - `SelectionState` (`Copy`, sinais do gesto e do cursor parado): `use_new`, `cancel`, `press`, `track`, `release`, `cursor_class`, `shown`. O `ViewportPane` recebe `editing`, `selecting` e `selects`; com `selects` o botão esquerdo é da seleção (o pan pelo meio/direito/espaço vem antes).
-- Prévia: durante mover/redimensionar o viewport desenha um **clone do documento** com o `ReplaceGeometry` aplicado (a forma original some até soltar, a ordem de desenho fica); a caixa da seleção segue a prévia.
+- Prévia: durante mover/redimensionar o viewport desenha um **clone do documento** com o `ReplaceShapes` aplicado (a forma original some até soltar, a ordem de desenho fica); a caixa da seleção segue a prévia.
 - Cursor: a classe do gesto em curso ou do cursor parado vai junto da do `main`, menos quando o pan manda (Mão, espaço, arraste).
-- `use_cancel_gestures_on_change(drawing, selecting, tool, editing)`: trocar ferramenta ou camada ativa (ou a camada passar a recusar) desiste do traço e do gesto; fora da Selecionar ou com a camada recusando, limpa a seleção. `SelectionState::key(editing, key, editable)`.
+- `use_cancel_gestures_on_change((drawing, selecting, scatter, painting), tool, editing)`: trocar ferramenta ou camada ativa (ou a camada passar a recusar) desiste do traço, da pintura e do gesto; fora da Selecionar ou com a camada recusando, limpa a seleção. `SelectionState::key(editing, key, editable)`.
 
 ## Overlay (`app/src/editor/viewport/selection_overlay.rs`)
 
@@ -55,7 +56,7 @@ Numa camada de Paredes a Selecionar usa outro gesto; a seleção é `WallSelecti
 
 ## Testes
 
-- `cargo test -p daidalos-app editor::selection_gesture`: forma de cima, outra camada, Shift, caixa encostando na borda, Shift na caixa, mover com e sem snap, alça de canto e Shift, alça de lado, travar em 0,5, várias formas no `fitted`, alça a 6 px, cursor, teclas (sem UI; testes em `selection_gesture/tests.rs`).
+- `cargo test -p daidalos-app editor::selection_gesture`: forma de cima, só formas (traço, célula, buraco da borracha), recorte movido junto, outra camada, Shift, caixa encostando na borda, Shift na caixa, mover com e sem snap, alça de canto e Shift, alça de lado, travar em 0,5, várias formas no `fitted`, alça a 6 px, cursor, teclas (sem UI; testes em `selection_gesture/tests.rs`).
 - `editor::viewport::selection_overlay` e `editor::frame::shape_style`: SVG por `dioxus-ssr` (caixa e alças nos pixels da tela `#editor-formas`) e o estilo da seleção sem UI (primeira forma, partes mistas, preenchida × só contorno).
 - `routes::editor::tests::selection`: a moldura com mouse serializado — mover duas formas com snap e um Ctrl+Z volta tudo, alça de canto, caixa + Del, Esc tira a barra, repintar duas formas pelo popover num passo, camada travada não seleciona.
 

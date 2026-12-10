@@ -8,10 +8,12 @@ use daidalos_core::commands::EditCommand;
 use dioxus::prelude::*;
 
 use super::{DrawingState, Drawn};
-use crate::editor::area_drawing::AreaBrush;
+use crate::editor::area_drawing::{AreaBrush, AreaEffectKind};
 use crate::editor::frame::{AreaBar, AreaShapeChoice};
+use crate::editor::light_placing::stepped_radius;
 use crate::editor::light_selection::AreaEdit;
 use crate::editor::map_editing::MapEditing;
+use crate::editor::paint_settings::SizeStep;
 use crate::editor::tool::EditorTool;
 use crate::i18n::Translator;
 use crate::services::IdSource;
@@ -91,6 +93,15 @@ impl AreaToolState {
                 other.call(drawn);
             }
         })
+    }
+
+    /// Um passo de Shift+roda no raio da próxima área; só a de luz tem raio.
+    pub(super) fn step(mut self, step: SizeStep) {
+        if self.brush.peek().tint.kind != AreaEffectKind::Light {
+            return;
+        }
+        let glow = stepped_radius(self.brush.peek().tint.glow, step);
+        self.brush.write().tint.glow = glow;
     }
 
     /// A dica do rodapé: o polígono pede cliques, não arraste.
