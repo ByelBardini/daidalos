@@ -19,7 +19,7 @@ pub const UPDATE_ENDPOINT: &str =
 /// A chave pública que confere o instalador (o conteúdo do `.pub` do
 /// `cargo packager signer generate`). Enquanto for o marcador, o app não
 /// procura atualização.
-pub const UPDATE_PUBLIC_KEY: &str = "SUBSTITUA_PELA_CHAVE_PUBLICA";
+pub const UPDATE_PUBLIC_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFCOTJBRkZGOUM4RjY1OEUKUldTT1pZK2MvNitTRy9qdytza2UzMkE1WGpCbFpFbHFnVUFreFV1eEpRVENJZ3d4aEtScVpjZ2EK";
 
 /// Começo do marcador, separado para o texto inteiro só existir na constante
 /// que o dono da chave edita (o CI procura por ele).
