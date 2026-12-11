@@ -1,6 +1,9 @@
 //! Binário do app desktop do Daidalos: monta a janela e as portas e abre a
 //! biblioteca local.
 
+// Sem janela de console atrás do app instalado.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::sync::Arc;
 
 use daidalos_app::i18n::Translator;

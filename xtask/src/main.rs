@@ -1,6 +1,7 @@
 //! `cargo xtask <tarefa>`: as ferramentas do repositório do Daidalos.
 
 mod dev;
+mod installer_art;
 mod mockup;
 mod release;
 
@@ -12,6 +13,10 @@ const TASKS: &[(&str, &str)] = &[
     (
         "mockup",
         "<pasta das telas> [saída]: renderiza os *.mockup.rs com os componentes reais num index.html",
+    ),
+    (
+        "installer-art",
+        "grava a marca do instalador (BMP) em app/installer/art/",
     ),
     (
         "release-version",
@@ -45,6 +50,7 @@ fn run_task(task: &str, task_args: &[String]) -> ExitCode {
         }
         "dev" => report_done(dev::run(task_args)),
         "mockup" => report_outcome(mockup::run(task_args)),
+        "installer-art" => report_done(installer_art::run(task_args)),
         "release-version" => report_text(release::release_version(task_args)),
         "release-notes" => report_text(release::release_notes(task_args)),
         "latest-json" => report_outcome(release::latest_json(task_args)),
