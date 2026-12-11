@@ -82,7 +82,7 @@ feat(editor): pinta textura de chão célula a célula
 fix(core): abertura acompanha a parede quando o ponto se move
 refactor(app): conta mundo ↔ tela sai do viewport para a câmera
 test(render): imagem de referência da parede com porta
-docs(context): atualiza contexto do módulo de mapas
+docs(context): atualiza contexto do editor
 chore(claude): porta comandos e skills do lorkarium
 ```
 

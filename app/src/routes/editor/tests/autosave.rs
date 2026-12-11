@@ -39,7 +39,7 @@ fn after_failure(failure: LibraryFailure) -> MapAutosave {
 fn autosave_at(moment: Moment) -> MapAutosave {
     match moment {
         Moment::Saved => MapAutosave::new(3, 0),
-        Moment::Failed => after_failure(LibraryFailure::Offline),
+        Moment::Failed => after_failure(LibraryFailure::Storage),
         Moment::Conflict => after_failure(LibraryFailure::VersionConflict),
     }
 }

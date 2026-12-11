@@ -1,18 +1,16 @@
-//! As telas do app e o roteamento entre elas: a biblioteca e o editor ficam
-//! sob a guarda da sessão; o login, fora dela.
+//! As telas do app e o roteamento entre elas: a biblioteca e o editor, depois
+//! que a biblioteca local abre.
 
-pub mod boot;
 mod editor;
 pub mod library;
-pub mod login;
-mod session_gate;
+mod library_boot;
 
 #[cfg(test)]
 mod routed_test_app;
 
 pub use editor::{EditorRoute, EditorScreen, MapSaveLink};
 pub use library::LibraryRoute;
-pub use session_gate::{LoginRoute, SessionGate, SessionPorts, use_session_root};
+pub use library_boot::{LibraryBoot, LibraryPorts};
 
 pub use route::Route;
 
@@ -26,10 +24,9 @@ pub use route::Route;
 mod route {
     use dioxus::prelude::*;
 
-    use super::{EditorRoute, LibraryRoute, LoginRoute, SessionGate};
+    use super::{EditorRoute, LibraryRoute};
 
-    /// As rotas do app. Sem sessão conferida, qualquer rota sob a [`SessionGate`]
-    /// cai no login; com ela, `/` é a biblioteca e `/maps/:id` o editor do mapa.
+    /// As rotas do app: `/` é a biblioteca e `/maps/:id` o editor do mapa.
     ///
     /// # Examples
     ///
@@ -41,24 +38,18 @@ mod route {
     ///     "/maps/m1".parse::<Route>().ok(),
     ///     Some(Route::Editor { id: "m1".to_owned() })
     /// );
-    /// assert_eq!("/login".parse::<Route>().ok(), Some(Route::Login {}));
     /// ```
     #[derive(Debug, Clone, PartialEq, Routable)]
     #[rustfmt::skip]
     pub enum Route {
-        #[layout(SessionGate)]
-            /// A biblioteca de mapas, a tela logo depois do login.
-            #[route("/", LibraryRoute)]
-            Library {},
-            /// O editor do mapa `id`.
-            #[route("/maps/:id", EditorRoute)]
-            Editor {
-                /// O id do mapa aberto.
-                id: String,
-            },
-        #[end_layout]
-        /// O formulário de entrada.
-        #[route("/login", LoginRoute)]
-        Login {},
+        /// A biblioteca de mapas, a primeira tela.
+        #[route("/", LibraryRoute)]
+        Library {},
+        /// O editor do mapa `id`.
+        #[route("/maps/:id", EditorRoute)]
+        Editor {
+            /// O id do mapa aberto.
+            id: String,
+        },
     }
 }

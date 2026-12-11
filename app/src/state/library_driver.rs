@@ -18,58 +18,38 @@ use super::library::{
     ActionOutcome, FetchRequest, LibraryAction, LibraryContents, LibraryEffect, LibraryItem,
     LibraryListing, LibraryPlace, LibraryTransition, LibraryView,
 };
-use super::session_driver::SessionDriver;
-use crate::services::{LibraryFailure, LibraryRepository, SessionToken};
+use crate::services::{LibraryFailure, LibraryRepository};
 
-/// Dono das ações da biblioteca: chama o server com o token da sessão, aplica a
-/// transição e escreve a vista no `Signal`. Uma ação que falha vira aviso; um
-/// 401 em qualquer chamada encerra a sessão ([`SessionDriver::expire`]).
+/// Dono das ações da biblioteca: chama o repositório, aplica a transição e
+/// escreve a vista no `Signal`. Uma ação que falha vira aviso.
 ///
 /// # Examples
 ///
 /// ```no_run
 /// use std::sync::Arc;
-/// use daidalos_app::services::{
-///     HttpAuthApi, KeyringCredentialStore, RemoteLibraryRepository, ServerUrl,
-/// };
-/// use daidalos_app::state::{LibraryDriver, LibraryView, SessionDriver, SessionPhase};
+/// use daidalos_app::services::LibraryRepository;
+/// use daidalos_app::state::{LibraryDriver, LibraryView};
 /// use dioxus::prelude::Signal;
 ///
-/// let url = ServerUrl::from_build()?;
-/// let session = SessionDriver::new(
-///     Arc::new(HttpAuthApi::new(url.clone())?),
-///     Arc::new(KeyringCredentialStore::open()?),
-///     Signal::new(SessionPhase::Checking),
-/// );
-/// let library = Arc::new(RemoteLibraryRepository::new(url)?);
-/// let driver = LibraryDriver::new(library, session, Signal::new(LibraryView::default()));
-/// # drop(driver);
-/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// fn driver(library: Arc<dyn LibraryRepository>) -> LibraryDriver {
+///     LibraryDriver::new(library, Signal::new(LibraryView::default()))
+/// }
 /// ```
 #[derive(Clone)]
 pub struct LibraryDriver {
     repository: Arc<dyn LibraryRepository>,
-    session: SessionDriver,
     view: Signal<LibraryView>,
 }
 
 impl LibraryDriver {
-    /// Liga o driver à porta, à sessão e ao `Signal` da vista.
+    /// Liga o driver à porta e ao `Signal` da vista.
     ///
     /// # Examples
     ///
     /// Ver [`LibraryDriver`].
     #[must_use]
-    pub fn new(
-        repository: Arc<dyn LibraryRepository>,
-        session: SessionDriver,
-        view: Signal<LibraryView>,
-    ) -> Self {
-        Self {
-            repository,
-            session,
-            view,
-        }
+    pub fn new(repository: Arc<dyn LibraryRepository>, view: Signal<LibraryView>) -> Self {
+        Self { repository, view }
     }
 
     /// Abre um lugar e lê o painel e a lista dele.
@@ -98,12 +78,11 @@ impl LibraryDriver {
     ///
     /// O [`LibraryFailure`] do `POST /maps`, já posto no aviso.
     pub async fn create_map(&self, name: MapName) -> Result<MapId, LibraryFailure> {
-        let token = self.token()?;
         let request = CreateMapRequest {
             name,
             folder_id: self.current().current_folder(),
         };
-        let created = self.repository.create_map(&token, &request).await;
+        let created = self.repository.create_map(&request).await;
         let created = created.map(|summary| summary.id);
         self.settle(LibraryAction::CreateMap, created).await
     }
@@ -119,9 +98,8 @@ impl LibraryDriver {
         doc_version: u64,
         name: MapName,
     ) -> Result<(), LibraryFailure> {
-        let token = self.token()?;
         let request = RenameMapRequest { doc_version, name };
-        let renamed = self.repository.rename_map(&token, id, &request).await;
+        let renamed = self.repository.rename_map(id, &request).await;
         self.settle(LibraryAction::RenameMap, renamed.map(drop))
             .await
     }
@@ -136,10 +114,9 @@ impl LibraryDriver {
         item: &LibraryItem,
         target: Option<FolderId>,
     ) -> Result<(), LibraryFailure> {
-        let token = self.token()?;
         let moved = match item {
-            LibraryItem::Map(id) => self.move_map(&token, id, target).await,
-            LibraryItem::Folder(id) => self.move_folder(&token, id, target).await,
+            LibraryItem::Map(id) => self.move_map(id, target).await,
+            LibraryItem::Folder(id) => self.move_folder(id, target).await,
         };
         self.settle(LibraryAction::MoveItem, moved).await
     }
@@ -150,8 +127,7 @@ impl LibraryDriver {
     ///
     /// O [`LibraryFailure`] do `POST /maps/{id}/duplicate`, já posto no aviso.
     pub async fn duplicate(&self, id: &MapId) -> Result<(), LibraryFailure> {
-        let token = self.token()?;
-        let copied = self.repository.duplicate_map(&token, id).await;
+        let copied = self.repository.duplicate_map(id).await;
         self.settle(LibraryAction::DuplicateMap, copied.map(drop))
             .await
     }
@@ -162,11 +138,10 @@ impl LibraryDriver {
     ///
     /// O [`LibraryFailure`] do `DELETE`, já posto no aviso.
     pub async fn trash_item(&self, item: &LibraryItem) -> Result<(), LibraryFailure> {
-        let token = self.token()?;
         let (trashed, place) = match item {
-            LibraryItem::Map(id) => (self.repository.trash_map(&token, id).await, None),
+            LibraryItem::Map(id) => (self.repository.trash_map(id).await, None),
             LibraryItem::Folder(id) => {
-                let trashed = self.repository.trash_folder(&token, id).await;
+                let trashed = self.repository.trash_folder(id).await;
                 (trashed, Some(LibraryPlace::Folder(Some(id.clone()))))
             }
         };
@@ -180,12 +155,11 @@ impl LibraryDriver {
     ///
     /// O [`LibraryFailure`] do `POST /folders`, já posto no aviso.
     pub async fn create_folder(&self, name: FolderName) -> Result<(), LibraryFailure> {
-        let token = self.token()?;
         let request = CreateFolderRequest {
             name,
             parent_id: self.current().current_folder(),
         };
-        let created = self.repository.create_folder(&token, &request).await;
+        let created = self.repository.create_folder(&request).await;
         self.settle(LibraryAction::CreateFolder, created.map(drop))
             .await
     }
@@ -200,13 +174,8 @@ impl LibraryDriver {
         id: &FolderId,
         name: FolderName,
     ) -> Result<(), LibraryFailure> {
-        let token = self.token()?;
         let renamed = match UpdateFolderRequest::new(Some(name), None) {
-            Ok(request) => self
-                .repository
-                .update_folder(&token, id, &request)
-                .await
-                .map(drop),
+            Ok(request) => self.repository.update_folder(id, &request).await.map(drop),
             Err(_) => Err(LibraryFailure::Unexpected),
         };
         self.settle(LibraryAction::RenameFolder, renamed).await
@@ -218,8 +187,7 @@ impl LibraryDriver {
     ///
     /// O [`LibraryFailure`] da primeira chamada que falhou, já posto no aviso.
     pub async fn set_tags(&self, map: &MapId, names: &[TagName]) -> Result<(), LibraryFailure> {
-        let token = self.token()?;
-        let tagged = self.tag_map(&token, map, names).await;
+        let tagged = self.tag_map(map, names).await;
         self.settle(LibraryAction::SetTags, tagged).await
     }
 
@@ -229,9 +197,8 @@ impl LibraryDriver {
     ///
     /// O [`LibraryFailure`] do `PATCH /tags/{id}`, já posto no aviso.
     pub async fn rename_tag(&self, id: &TagId, name: TagName) -> Result<(), LibraryFailure> {
-        let token = self.token()?;
         let request = RenameTagRequest { name };
-        let renamed = self.repository.rename_tag(&token, id, &request).await;
+        let renamed = self.repository.rename_tag(id, &request).await;
         self.settle(LibraryAction::RenameTag, renamed.map(drop))
             .await
     }
@@ -242,8 +209,7 @@ impl LibraryDriver {
     ///
     /// O [`LibraryFailure`] do `DELETE /tags/{id}`, já posto no aviso.
     pub async fn delete_tag(&self, id: &TagId) -> Result<(), LibraryFailure> {
-        let token = self.token()?;
-        let deleted = self.repository.delete_tag(&token, id).await;
+        let deleted = self.repository.delete_tag(id).await;
         let place = Some(LibraryPlace::Tag(id.clone()));
         self.settle_removal(LibraryAction::DeleteTag, deleted, place)
             .await
@@ -255,8 +221,7 @@ impl LibraryDriver {
     ///
     /// O [`LibraryFailure`] do `POST /trash/{kind}/{id}/restore`, já posto no aviso.
     pub async fn restore(&self, item: &TrashItem) -> Result<(), LibraryFailure> {
-        let token = self.token()?;
-        let restored = self.repository.restore(&token, item.kind, &item.id).await;
+        let restored = self.repository.restore(item.kind, &item.id).await;
         let outcome = restored.map(|response| restore_outcome(item, response.restored_to));
         let answer = outcome.as_ref().map(drop).map_err(|failure| *failure);
         self.conclude(LibraryAction::Restore, outcome).await;
@@ -269,8 +234,7 @@ impl LibraryDriver {
     ///
     /// O [`LibraryFailure`] do `DELETE /trash/{kind}/{id}`, já posto no aviso.
     pub async fn purge(&self, item: &TrashItem) -> Result<(), LibraryFailure> {
-        let token = self.token()?;
-        let purged = self.repository.purge(&token, item.kind, &item.id).await;
+        let purged = self.repository.purge(item.kind, &item.id).await;
         self.settle(LibraryAction::Purge, purged).await
     }
 
@@ -280,76 +244,51 @@ impl LibraryDriver {
     ///
     /// O [`LibraryFailure`] do `DELETE /trash`, já posto no aviso.
     pub async fn empty_trash(&self) -> Result<(), LibraryFailure> {
-        let token = self.token()?;
-        let emptied = self.repository.empty_trash(&token).await;
+        let emptied = self.repository.empty_trash().await;
         self.settle(LibraryAction::EmptyTrash, emptied).await
     }
 
-    async fn move_map(
-        &self,
-        token: &SessionToken,
-        id: &MapId,
-        target: Option<FolderId>,
-    ) -> Result<(), LibraryFailure> {
+    async fn move_map(&self, id: &MapId, target: Option<FolderId>) -> Result<(), LibraryFailure> {
         let request = MoveMapRequest { folder_id: target };
-        self.repository
-            .move_map(token, id, &request)
-            .await
-            .map(drop)
+        self.repository.move_map(id, &request).await.map(drop)
     }
 
     async fn move_folder(
         &self,
-        token: &SessionToken,
         id: &FolderId,
         target: Option<FolderId>,
     ) -> Result<(), LibraryFailure> {
         // Com o destino dado o pedido sempre muda algo; o erro não acontece.
         let request =
             UpdateFolderRequest::new(None, Some(target)).map_err(|_| LibraryFailure::Unexpected)?;
-        self.repository
-            .update_folder(token, id, &request)
-            .await
-            .map(drop)
+        self.repository.update_folder(id, &request).await.map(drop)
     }
 
-    async fn tag_map(
-        &self,
-        token: &SessionToken,
-        map: &MapId,
-        names: &[TagName],
-    ) -> Result<(), LibraryFailure> {
+    async fn tag_map(&self, map: &MapId, names: &[TagName]) -> Result<(), LibraryFailure> {
         let mut ids: Vec<TagId> = Vec::new();
         for name in distinct_by_fold(names) {
-            ids.push(self.tag_id(token, name).await?);
+            ids.push(self.tag_id(name).await?);
         }
         let request = SetMapTagsRequest::new(ids).map_err(|_| LibraryFailure::Unexpected)?;
-        self.repository
-            .set_map_tags(token, map, &request)
-            .await
-            .map(drop)
+        self.repository.set_map_tags(map, &request).await.map(drop)
     }
 
-    async fn tag_id(&self, token: &SessionToken, name: &TagName) -> Result<TagId, LibraryFailure> {
+    async fn tag_id(&self, name: &TagName) -> Result<TagId, LibraryFailure> {
         let known = find_tag(&self.view.peek().tags, name);
         if let Some(id) = known {
             return Ok(id);
         }
         let request = CreateTagRequest { name: name.clone() };
-        match self.repository.create_tag(token, &request).await {
+        match self.repository.create_tag(&request).await {
             Ok(created) => Ok(created.id),
             // Outra janela criou a mesma tag antes: usa a que existe.
-            Err(LibraryFailure::TagExists) => self.listed_tag(token, name).await,
+            Err(LibraryFailure::TagExists) => self.listed_tag(name).await,
             Err(failure) => Err(failure),
         }
     }
 
-    async fn listed_tag(
-        &self,
-        token: &SessionToken,
-        name: &TagName,
-    ) -> Result<TagId, LibraryFailure> {
-        let listed = self.repository.list_tags(token).await?;
+    async fn listed_tag(&self, name: &TagName) -> Result<TagId, LibraryFailure> {
+        let listed = self.repository.list_tags().await?;
         find_tag(&listed.tags, name).ok_or(LibraryFailure::Unexpected)
     }
 
@@ -388,10 +327,6 @@ impl LibraryDriver {
         action: LibraryAction,
         outcome: Result<ActionOutcome, LibraryFailure>,
     ) {
-        if outcome == Err(LibraryFailure::Unauthenticated) {
-            self.session.expire();
-            return;
-        }
         self.run(self.current().on_action_done(action, outcome))
             .await;
     }
@@ -401,9 +336,6 @@ impl LibraryDriver {
         let mut pending: VecDeque<LibraryEffect> = effects.into();
         while let Some(LibraryEffect::Fetch(request)) = pending.pop_front() {
             let result = self.fetch(&request).await;
-            if result == Err(LibraryFailure::Unauthenticated) {
-                self.session.expire();
-            }
             let (view, more) = self.current().on_fetched(&request, result);
             self.show(view);
             pending.extend(more);
@@ -411,26 +343,17 @@ impl LibraryDriver {
     }
 
     async fn fetch(&self, request: &FetchRequest) -> Result<LibraryContents, LibraryFailure> {
-        let token = self.token()?;
-        let folders = self.repository.list_folders(&token).await?;
-        let tags = self.repository.list_tags(&token).await?.tags;
+        let folders = self.repository.list_folders().await?;
+        let tags = self.repository.list_tags().await?.tags;
         let listing = match request.place.map_query(request.sort) {
-            Some(query) => {
-                LibraryListing::Maps(self.repository.list_maps(&token, &query).await?.maps)
-            }
-            None => LibraryListing::Trash(self.repository.list_trash(&token).await?.items),
+            Some(query) => LibraryListing::Maps(self.repository.list_maps(&query).await?.maps),
+            None => LibraryListing::Trash(self.repository.list_trash().await?.items),
         };
         Ok(LibraryContents {
             folders,
             tags,
             listing,
         })
-    }
-
-    fn token(&self) -> Result<SessionToken, LibraryFailure> {
-        self.session
-            .current_token()
-            .ok_or(LibraryFailure::Unauthenticated)
     }
 
     fn current(&self) -> LibraryView {

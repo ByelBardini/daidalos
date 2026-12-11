@@ -10,6 +10,9 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+image = { workspace = true, features = ["bmp"] }
+serde_json.workspace = true
+time = { workspace = true, features = ["formatting"] }
 
 [lints]
 workspace = true

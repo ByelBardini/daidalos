@@ -1,24 +1,15 @@
-//! Barra de título da moldura: a marca, o caminho até o mapa, desfazer/refazer,
-//! o estado do salvamento e, com sessão, a conta com o botão Sair.
+//! Barra de título da moldura: a marca, o caminho até o mapa, desfazer/refazer
+//! e o estado do salvamento.
 
 use dioxus::prelude::*;
 
 use crate::components::{
     IconButton, IconName, WindowControls, WindowDragRegion, use_window_control_labels,
 };
-use crate::i18n::{MessageArg, Translator, use_translator};
+use crate::i18n::{Translator, use_translator};
 use crate::state::SaveStatus;
 
 const BRAND_ICON: Asset = asset!("/assets/brand/daidalos-icon.svg");
-
-/// A conta mostrada na barra de título: o nome e o que o "Sair" faz.
-#[derive(Clone, PartialEq)]
-pub struct TitleBarAccount {
-    /// O nome de usuário da sessão.
-    pub username: String,
-    /// Chamado no clique do "Sair".
-    pub on_sign_out: EventHandler<()>,
-}
 
 /// Um nível do caminho até o mapa. Com `on_select`, é um link que volta à
 /// biblioteca; sem ele, o texto do mapa aberto.
@@ -58,7 +49,7 @@ pub struct TitleBarHistory {
 /// "Biblioteca / pasta / mapa" com os níveis clicáveis; sem ele (a cena de
 /// carga, o mockup), "Biblioteca / Mapa sem nome". Com `save`, o estado do
 /// salvamento (`span.title-bar__save`, `role="status"`) depois de
-/// desfazer/refazer. Com `account`, o nome do usuário e o "Sair" vêm depois.
+/// desfazer/refazer.
 ///
 /// # Examples
 ///
@@ -77,7 +68,6 @@ pub struct TitleBarHistory {
 /// ```
 #[component]
 pub fn TitleBar(
-    #[props(default)] account: Option<TitleBarAccount>,
     #[props(default)] path: Vec<TitleCrumb>,
     #[props(default)] history: Option<TitleBarHistory>,
     #[props(default)] save: Option<SaveStatus>,
@@ -104,9 +94,6 @@ pub fn TitleBar(
             }
             WindowDragRegion {}
             HistoryButtons { history, save }
-            if let Some(account) = account {
-                AccountBadge { account }
-            }
             WindowControls { labels: window_labels }
         }
     }
@@ -210,27 +197,6 @@ const fn save_class(save: SaveStatus) -> &'static str {
 fn call_history_step(step: Option<EventHandler<()>>) {
     if let Some(step) = step {
         step.call(());
-    }
-}
-
-/// O nome da conta e o botão de ícone "Sair da conta <usuário>".
-#[component]
-fn AccountBadge(account: TitleBarAccount) -> Element {
-    let translator = use_translator();
-    let label = translator.tr_with(
-        "editor-sign-out",
-        &[("username", MessageArg::from(account.username.as_str()))],
-    );
-    let on_sign_out = account.on_sign_out;
-    rsx! {
-        div { class: "title-bar__account",
-            span { class: "title-bar__user", {account.username} }
-            IconButton {
-                icon: IconName::LogOut,
-                aria_label: label,
-                onclick: move |_| on_sign_out.call(()),
-            }
-        }
     }
 }
 

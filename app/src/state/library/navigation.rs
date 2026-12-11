@@ -162,7 +162,7 @@ pub fn folder_path(view: &LibraryView, folder: Option<&FolderId>) -> Vec<Crumb> 
     path
 }
 
-/// As pastas filhas da pasta aberta, na ordem do server; fora de uma pasta, nenhuma.
+/// As pastas filhas da pasta aberta, na ordem da biblioteca; fora de uma pasta, nenhuma.
 ///
 /// # Examples
 ///
@@ -240,12 +240,12 @@ pub struct MoveTarget {
     pub name: Option<FolderName>,
     /// O nível na árvore: a raiz é 0.
     pub depth: u8,
-    /// Falso para onde o item já está e para o que o server recusaria.
+    /// Falso para onde o item já está e para o que a biblioteca recusaria.
     pub enabled: bool,
 }
 
 /// Os destinos do "Mover para…": a raiz e toda pasta, desabilitando onde o item
-/// já está e o que o server recusaria (a pasta dentro dela mesma, fundo demais).
+/// já está e o que a biblioteca recusaria (a pasta dentro dela mesma, fundo demais).
 /// Item que a vista não conhece → nenhum destino.
 ///
 /// # Examples

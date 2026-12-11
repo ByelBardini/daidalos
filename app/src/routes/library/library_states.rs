@@ -67,24 +67,16 @@ pub(super) fn EmptyLibrary(
 
 /// A leitura falhou: o aviso em linha com a falha e "Tentar de novo".
 #[component]
-pub(super) fn LoadFailed(failure: LibraryFailure, on_retry: EventHandler<()>) -> Element {
+pub(super) fn LoadFailed(on_retry: EventHandler<()>) -> Element {
     let translator = use_translator();
     rsx! {
         div { class: "library-state",
-            FormMessage { tone: FormMessageTone::Error, text: translator.tr(load_failure_key(failure)) }
+            FormMessage { tone: FormMessageTone::Error, text: translator.tr("library-load-failed") }
             SecondaryButton {
                 label: translator.tr("library-retry"),
                 onclick: move |_| on_retry.call(()),
             }
         }
-    }
-}
-
-/// O texto de uma leitura que falhou: só a falta de rede tem texto próprio.
-fn load_failure_key(failure: LibraryFailure) -> &'static str {
-    match failure {
-        LibraryFailure::Offline => "library-load-offline",
-        _ => "library-load-unexpected",
     }
 }
 
@@ -167,15 +159,12 @@ fn action_id(action: LibraryAction) -> &'static str {
 /// "algo deu errado".
 fn failure_id(failure: LibraryFailure) -> &'static str {
     match failure {
-        LibraryFailure::Offline => "offline",
+        LibraryFailure::Storage => "storage",
         LibraryFailure::NotFound => "not-found",
         LibraryFailure::TagExists => "tag-exists",
         LibraryFailure::FolderIntoItself => "folder-into-itself",
         LibraryFailure::FolderTooDeep => "folder-too-deep",
-        LibraryFailure::Unauthenticated
-        | LibraryFailure::VersionConflict
-        | LibraryFailure::DocumentTooLarge
-        | LibraryFailure::Unexpected => "unexpected",
+        LibraryFailure::VersionConflict | LibraryFailure::Unexpected => "unexpected",
     }
 }
 
@@ -221,34 +210,19 @@ mod tests {
     }
 
     #[test]
-    fn offline_load_says_so_without_the_server_address() {
-        let view = LibraryView {
-            load: LoadState::Failed(LibraryFailure::Offline),
-            ..LibraryView::default()
-        };
-        let html = render_screen(view);
-        assert!(
-            html.contains("Sem conexão com o servidor. Confira sua internet e tente de novo."),
-            "{html}"
-        );
-        assert!(html.contains("Tentar de novo"), "{html}");
-        assert!(
-            !html.contains("127.0.0.1") && !html.contains("http"),
-            "{html}"
-        );
-    }
-
-    #[test]
-    fn unexpected_load_failure_blames_our_side() {
-        let view = LibraryView {
-            load: LoadState::Failed(LibraryFailure::Unexpected),
-            ..LibraryView::default()
-        };
-        let html = render_screen(view);
-        assert!(
-            html.contains("Algo deu errado do nosso lado. Tente de novo em instantes."),
-            "{html}"
-        );
+    fn a_load_that_fails_says_the_library_did_not_open_and_offers_to_retry() {
+        for failure in [LibraryFailure::Storage, LibraryFailure::Unexpected] {
+            let view = LibraryView {
+                load: LoadState::Failed(failure),
+                ..LibraryView::default()
+            };
+            let html = render_screen(view);
+            assert!(
+                html.contains("Não deu para abrir sua biblioteca neste computador."),
+                "{failure:?}: {html}"
+            );
+            assert!(html.contains("Tentar de novo"), "{html}");
+        }
     }
 
     #[test]
@@ -275,7 +249,7 @@ mod tests {
         };
         let html = render_screen(view);
         let notice = html
-            .find("Este mapa mudou em outro computador.")
+            .find("Este mapa mudou em outra janela do Daidalos.")
             .expect("the notice is shown");
         let grid = html.find("class=\"map-grid\"").expect("the grid is shown");
         assert!(notice < grid, "{html}");
@@ -286,13 +260,13 @@ mod tests {
     fn failed_action_names_the_action_and_the_failure() {
         let notice = LibraryNotice::ActionFailed {
             action: LibraryAction::DuplicateMap,
-            failure: LibraryFailure::Offline,
+            failure: LibraryFailure::Storage,
         };
         let (tone, text) = notice_text(&translator(), &notice);
         assert_eq!(tone, FormMessageTone::Error);
         assert_eq!(
             text,
-            "Não deu para duplicar o mapa. Sem conexão com o servidor. Confira sua internet e tente de novo."
+            "Não deu para duplicar o mapa. Não deu para ler ou gravar neste computador. Tente de novo."
         );
     }
 

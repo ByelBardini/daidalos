@@ -1,5 +1,5 @@
 //! "Tags…" de um mapa: o campo que filtra ou cria, as tags com a contagem e a
-//! trava na 20ª (o server recusaria a 21ª com 400).
+//! trava na 20ª (a biblioteca recusaria a 21ª).
 
 use daidalos_api::library::MapId;
 use daidalos_api::maps::TagRef;

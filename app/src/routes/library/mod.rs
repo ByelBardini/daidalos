@@ -2,7 +2,8 @@
 //! área do lugar aberto (cabeçalho, busca e ordem, subpastas e grade, ou a
 //! lixeira). Guiada
 //! só pela [`LibraryView`]: os eventos sobem para quem monta a tela. O menu,
-//! o renomear no lugar, os diálogos e o arraste são estado local da tela.
+//! o renomear no lugar, os diálogos e o arraste são estado local da tela. O
+//! aviso de atualização vem do contexto do [`UpdateHost`].
 
 mod area_menu;
 mod drag_drop;
@@ -20,6 +21,8 @@ mod side_panel;
 mod tags_dialog;
 mod trash_confirm_dialog;
 mod trash_view;
+mod update_host;
+mod update_notice;
 
 use daidalos_api::library::{MapId, TagId, UnixMillis};
 use daidalos_api::maps::MapSort;
@@ -41,6 +44,8 @@ pub use self::rename_field::RenameRequest;
 use self::side_panel::SidePanel;
 pub use self::tags_dialog::SetTagsRequest;
 use self::trash_view::TrashView;
+pub use self::update_host::{UpdateActions, UpdateHost};
+use self::update_notice::LibraryUpdateNotice;
 use crate::components::{
     IconName, PrimaryButton, PrimaryButtonKind, SearchField, SecondaryButton, TextButton,
 };
@@ -85,8 +90,6 @@ pub struct LibraryEvents {
     pub purge: EventHandler<TrashItem>,
     /// "Esvaziar lixeira" confirmado.
     pub empty_trash: EventHandler<()>,
-    /// O "Sair" da conta.
-    pub sign_out: EventHandler<()>,
     /// "Tentar de novo" depois de uma leitura que falhou.
     pub retry: EventHandler<()>,
 }
@@ -121,11 +124,10 @@ pub struct LibraryEvents {
 ///         restore: EventHandler::new(|_| {}),
 ///         purge: EventHandler::new(|_| {}),
 ///         empty_trash: ignore,
-///         sign_out: ignore,
 ///         retry: ignore,
 ///     };
 ///     let view = LibraryView::default();
-///     rsx! { LibraryScreen { view, now: UnixMillis::new(0), username: "mestre", on } }
+///     rsx! { LibraryScreen { view, now: UnixMillis::new(0), on } }
 /// }
 /// # let mut dom = VirtualDom::new(library);
 /// # dom.provide_root_context(Translator::pt_br().expect("pt-BR loads"));
@@ -136,7 +138,6 @@ pub struct LibraryEvents {
 pub fn LibraryScreen(
     view: LibraryView,
     now: UnixMillis,
-    #[props(into)] username: String,
     on: LibraryEvents,
     #[props(default)] offset: UtcOffset,
 ) -> Element {
@@ -146,12 +147,7 @@ pub fn LibraryScreen(
     let creates = area_creates(&view);
     rsx! {
         div { class: "library-frame",
-            LibraryBar {
-                crumbs: breadcrumb(&view),
-                username,
-                on_open: on.open_place,
-                on_sign_out: on.sign_out,
-            }
+            LibraryBar { crumbs: breadcrumb(&view), on_open: on.open_place }
             SidePanel { view: view.clone(), actions }
             main {
                 class: "library-main",
@@ -174,9 +170,9 @@ fn LibraryArea(view: LibraryView, now: LocalNow, actions: LibraryActions) -> Ele
     let title = area_title(&translator, &view);
     match view.load {
         LoadState::Loading => rsx! { LibraryLoading { title } },
-        LoadState::Failed(failure) => rsx! {
+        LoadState::Failed(_) => rsx! {
             LibraryHead { title, meta: String::new() }
-            LoadFailed { failure, on_retry: actions.on.retry }
+            LoadFailed { on_retry: actions.on.retry }
         },
         LoadState::Ready => rsx! { ReadyArea { view, now, actions } },
     }
@@ -209,6 +205,7 @@ fn ReadyArea(view: LibraryView, now: LocalNow, actions: LibraryActions) -> Eleme
     if first_use {
         return rsx! {
             LibraryHead { title, meta }
+            LibraryUpdateNotice {}
             if let Some(notice) = notice {
                 NoticeMessage { notice }
             }
@@ -220,6 +217,7 @@ fn ReadyArea(view: LibraryView, now: LocalNow, actions: LibraryActions) -> Eleme
     }
     rsx! {
         LibraryHead { title, meta, actions: head_actions(&translator, &view.place, &actions) }
+        LibraryUpdateNotice {}
         if let Some(notice) = notice {
             NoticeMessage { notice }
         }

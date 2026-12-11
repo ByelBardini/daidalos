@@ -107,8 +107,8 @@ fn answer_for_a_place_left_behind_is_ignored() {
 #[test]
 fn failed_fetch_shows_the_failure() {
     let (opened, _) = LibraryView::default().go_to(place("A"));
-    let (view, _) = opened.on_fetched(&opened.fetch_request(), Err(LibraryFailure::Offline));
-    assert_eq!(view.load, LoadState::Failed(LibraryFailure::Offline));
+    let (view, _) = opened.on_fetched(&opened.fetch_request(), Err(LibraryFailure::Storage));
+    assert_eq!(view.load, LoadState::Failed(LibraryFailure::Storage));
 }
 
 #[test]
@@ -158,11 +158,11 @@ fn sort_change_refetches_in_the_new_order() {
 #[test]
 fn failed_action_warns_and_leaves_the_grid_alone() {
     let ready = ready_at(place("A"), tree(None), vec![map("m1", Some("A"))]);
-    let failed = Err(LibraryFailure::Offline);
+    let failed = Err(LibraryFailure::Storage);
     let (view, effects) = ready.on_action_done(LibraryAction::DuplicateMap, failed);
     let notice = LibraryNotice::ActionFailed {
         action: LibraryAction::DuplicateMap,
-        failure: LibraryFailure::Offline,
+        failure: LibraryFailure::Storage,
     };
     assert_eq!(view.notice, Some(notice));
     assert_eq!(view.maps, ready.maps);
@@ -172,7 +172,7 @@ fn failed_action_warns_and_leaves_the_grid_alone() {
 #[test]
 fn successful_action_reloads_and_clears_the_notice() {
     let ready = ready_at(place("A"), tree(None), Vec::new());
-    let (warned, _) = ready.on_action_done(LibraryAction::TrashItem, Err(LibraryFailure::Offline));
+    let (warned, _) = ready.on_action_done(LibraryAction::TrashItem, Err(LibraryFailure::Storage));
     let (view, effects) = warned.on_action_done(LibraryAction::TrashItem, Ok(ActionOutcome::Done));
     assert_eq!(view.notice, None);
     assert_eq!(view.load, LoadState::Ready);
@@ -205,7 +205,7 @@ fn restore_to_root_warns_with_name_and_origin() {
 #[test]
 fn going_elsewhere_clears_the_notice() {
     let ready = ready_at(place("A"), tree(None), Vec::new());
-    let (warned, _) = ready.on_action_done(LibraryAction::SetTags, Err(LibraryFailure::Offline));
+    let (warned, _) = ready.on_action_done(LibraryAction::SetTags, Err(LibraryFailure::Storage));
     let (view, _) = warned.go_to(LibraryPlace::Trash);
     assert_eq!(view.notice, None);
 }

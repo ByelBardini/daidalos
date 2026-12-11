@@ -2,8 +2,11 @@
 //! pelos controles do próprio app. O único lugar do app que fala com a janela
 //! do `dioxus::desktop`.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
+use dioxus::desktop::tao::event::{Event, WindowEvent};
+use dioxus::desktop::{WindowCloseBehaviour, window};
 use dioxus::prelude::*;
 
 /// O que os controles da janela pedem ao sistema.
@@ -20,8 +23,8 @@ pub trait WindowChrome {
     fn start_drag(&self);
 }
 
-/// A janela no contexto: a porta e se ela está maximizada (o ícone do botão
-/// troca entre maximizar e restaurar). Sem ela no contexto (testes, mockup),
+/// A janela no contexto: a porta, se ela está maximizada (o ícone do botão
+/// troca entre maximizar e restaurar) e quem segura o fechamento. Sem ela no contexto (testes, mockup),
 /// as telas não desenham controles de janela.
 ///
 /// # Examples
@@ -52,13 +55,18 @@ pub trait WindowChrome {
 pub struct WindowChromeHandle {
     chrome: Rc<dyn WindowChrome>,
     maximized: Signal<bool>,
+    close_hold: Rc<Cell<Option<Callback<(), bool>>>>,
 }
 
 impl WindowChromeHandle {
     /// A porta e o sinal de maximizada.
     #[must_use]
     pub fn new(chrome: Rc<dyn WindowChrome>, maximized: Signal<bool>) -> Self {
-        Self { chrome, maximized }
+        Self {
+            chrome,
+            maximized,
+            close_hold: Rc::default(),
+        }
     }
 
     /// Se a janela está maximizada (reativo: quem lê redesenha quando muda).
@@ -79,9 +87,34 @@ impl WindowChromeHandle {
         maximized.set(self.chrome.is_maximized());
     }
 
-    /// Fecha.
+    /// Fecha, se ninguém segurar (ver [`WindowChromeHandle::hold_close`]).
     pub fn close(&self) {
+        if !self.close_requested() {
+            self.close_now();
+        }
+    }
+
+    /// Fecha sem perguntar: o "Sair sem salvar".
+    pub fn close_now(&self) {
         self.chrome.close();
+    }
+
+    /// Registra quem é perguntado antes de a janela fechar: a tela com algo
+    /// por gravar grava ali mesmo e responde `true` só se a janela tem de
+    /// ficar. Vale até [`WindowChromeHandle::release_close`].
+    pub fn hold_close(&self, hold: Callback<(), bool>) {
+        self.close_hold.set(Some(hold));
+    }
+
+    /// A tela saiu: ninguém mais segura o fechamento.
+    pub fn release_close(&self) {
+        self.close_hold.set(None);
+    }
+
+    /// Pergunta antes de fechar: `true` quando a janela tem de ficar aberta.
+    #[must_use]
+    pub fn close_requested(&self) -> bool {
+        self.close_hold.get().is_some_and(|hold| hold.call(()))
     }
 
     /// Começa a arrastar.
@@ -102,42 +135,76 @@ pub struct DesktopWindowChrome;
 
 impl WindowChrome for DesktopWindowChrome {
     fn minimize(&self) {
-        dioxus::desktop::window().set_minimized(true);
+        window().set_minimized(true);
     }
 
     fn toggle_maximize(&self) {
-        dioxus::desktop::window().toggle_maximized();
+        window().toggle_maximized();
     }
 
     fn is_maximized(&self) -> bool {
-        dioxus::desktop::window().is_maximized()
+        window().is_maximized()
     }
 
     fn close(&self) {
-        dioxus::desktop::window().close();
+        let desktop = window();
+        // Um pedido segurado antes pode ter deixado "fechar = esconder".
+        desktop.set_close_behavior(WindowCloseBehaviour::WindowCloses);
+        desktop.close();
     }
 
     fn start_drag(&self) {
-        dioxus::desktop::window().drag();
+        window().drag();
     }
 }
 
-/// Põe a janela real no contexto e segue o maximizar que vem de fora dos
-/// botões (Win+↑, encaixe na borda, duplo clique): todo redimensionamento
-/// relê o estado.
+/// Põe a janela real no contexto, segue o maximizar que vem de fora dos
+/// botões (Win+↑, encaixe na borda, duplo clique: todo redimensionamento
+/// relê o estado) e pergunta antes do fechamento que vem do sistema (Alt+F4,
+/// barra de tarefas).
 #[must_use = "o controle da janela também fica no contexto; descarte com let _ se só o contexto importa"]
 pub fn use_desktop_window_chrome() -> WindowChromeHandle {
     let maximized = use_signal(|| DesktopWindowChrome.is_maximized());
+    let handle =
+        use_context_provider(|| WindowChromeHandle::new(Rc::new(DesktopWindowChrome), maximized));
+    use_window_events(handle.clone(), maximized);
+    handle
+}
+
+fn use_window_events(handle: WindowChromeHandle, maximized: Signal<bool>) {
+    let mut hidden_by_hold = false;
     dioxus::desktop::use_wry_event_handler(move |event, _| {
-        if let dioxus::desktop::tao::event::Event::WindowEvent {
-            event: dioxus::desktop::tao::event::WindowEvent::Resized(_),
-            ..
-        } = event
-        {
-            sync_maximized(maximized);
+        if std::mem::take(&mut hidden_by_hold) {
+            show_again();
+        }
+        let Event::WindowEvent { event, .. } = event else {
+            return;
+        };
+        match event {
+            WindowEvent::Resized(_) => sync_maximized(maximized),
+            WindowEvent::CloseRequested => hidden_by_hold = answer_system_close(&handle),
+            _ => {}
         }
     });
-    use_context_provider(|| WindowChromeHandle::new(Rc::new(DesktopWindowChrome), maximized))
+}
+
+/// O `dioxus-desktop` não deixa recusar o fechamento, só trocá-lo por
+/// esconder a janela: quem segurou reaparece no evento seguinte.
+fn answer_system_close(handle: &WindowChromeHandle) -> bool {
+    let held = handle.close_requested();
+    window().set_close_behavior(if held {
+        WindowCloseBehaviour::WindowHides
+    } else {
+        WindowCloseBehaviour::WindowCloses
+    });
+    held
+}
+
+fn show_again() {
+    let desktop = window();
+    desktop.set_visible(true);
+    desktop.set_minimized(false);
+    desktop.set_focus();
 }
 
 fn sync_maximized(mut maximized: Signal<bool>) {
@@ -207,6 +274,35 @@ mod tests {
             handle.start_drag();
             handle.close();
             assert_eq!(*chrome.calls.borrow(), ["minimize", "start_drag", "close"]);
+        });
+    }
+
+    #[test]
+    fn a_held_close_waits_until_it_is_released() {
+        let mut dom = VirtualDom::new(|| rsx! {});
+        dom.rebuild_in_place();
+        dom.in_scope(ScopeId::ROOT, || {
+            let chrome = Rc::new(RecordingChrome::default());
+            let handle = WindowChromeHandle::new(chrome.clone(), Signal::new(false));
+            handle.hold_close(Callback::new(|()| true));
+            handle.close();
+            assert!(chrome.calls.borrow().is_empty());
+            handle.release_close();
+            handle.close();
+            assert_eq!(*chrome.calls.borrow(), ["close"]);
+        });
+    }
+
+    #[test]
+    fn closing_without_saving_does_not_ask_again() {
+        let mut dom = VirtualDom::new(|| rsx! {});
+        dom.rebuild_in_place();
+        dom.in_scope(ScopeId::ROOT, || {
+            let chrome = Rc::new(RecordingChrome::default());
+            let handle = WindowChromeHandle::new(chrome.clone(), Signal::new(false));
+            handle.hold_close(Callback::new(|()| true));
+            handle.close_now();
+            assert_eq!(*chrome.calls.borrow(), ["close"]);
         });
     }
 }

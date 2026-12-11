@@ -67,7 +67,6 @@ pub enum IconName {
     /// Ocultar senha (Lucide `eye-off`).
     EyeOff,
     /// Sair da sessão (Lucide `log-out`).
-    LogOut,
     /// Aviso de erro (Lucide `circle-alert`).
     CircleAlert,
     /// Aviso neutro (Lucide `info`).
@@ -128,7 +127,7 @@ pub enum IconName {
 
 impl IconName {
     /// Todos os ícones, na ordem da barra de ferramentas e depois os de ação.
-    pub const ALL: [Self; 46] = [
+    pub const ALL: [Self; 45] = [
         Self::Select,
         Self::PaintCell,
         Self::TextureBrush,
@@ -146,7 +145,6 @@ impl IconName {
         Self::Plus,
         Self::Eye,
         Self::EyeOff,
-        Self::LogOut,
         Self::CircleAlert,
         Self::Info,
         Self::Folder,
@@ -196,7 +194,6 @@ impl IconName {
             Self::Plus => PLUS,
             Self::Eye => EYE,
             Self::EyeOff => EYE_OFF,
-            Self::LogOut => LOG_OUT,
             Self::CircleAlert => CIRCLE_ALERT,
             Self::Info => INFO,
             Self::Folder => FOLDER,
@@ -310,11 +307,6 @@ const EYE_OFF: &[IconStroke] = &[
         "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143",
     ),
     outline("m2 2 20 20"),
-];
-const LOG_OUT: &[IconStroke] = &[
-    outline("m16 17 5-5-5-5"),
-    outline("M21 12H9"),
-    outline("M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"),
 ];
 const CIRCLE_ALERT: &[IconStroke] = &[
     outline("M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0Z"),

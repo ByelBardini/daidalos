@@ -22,7 +22,7 @@ Os arquivos de `docs/context/` existem para que um agente de IA planeje e codifi
 O `/refatorar`, o `/testar` e o `/desenvolver-server` montam o `leia antes:` pelo caminho do alvo, sem tabela de apelidos:
 
 - **Hub de crate** = nome da pasta do crate: `docs/context/core.md`, `api.md`, `app.md`, `server.md`.
-- **Área** = nome da pasta ou do módulo dela no código, em inglês como o código (`server/src/modules/maps` → `docs/context/maps.md`; `app/src/editor` → `editor.md`; `crates/core/src/render` → `render.md`). Área grande vira hub com subpasta (`editor.md` + `editor/`), e um assunto de um crate pode morar em `docs/context/<crate>/<área>.md`.
+- **Área** = nome da pasta ou do módulo dela no código, em inglês como o código (`app/src/editor` → `docs/context/editor.md`; `crates/core/src/render` → `render.md`). Área grande vira hub com subpasta (`editor.md` + `editor/`), e um assunto de um crate pode morar em `docs/context/<crate>/<área>.md`.
 - O **conteúdo** é em pt-BR. Nome fora dessa regra faz a skill não achar o doc e o agente abrir fonte sem contexto.
 
 ## O que entra nos arquivos

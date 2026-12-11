@@ -31,7 +31,7 @@ fn shows_the_untitled_map_inside_the_library() {
 
 /// "Biblioteca" e "Campanha" clicáveis, "Cripta" o mapa; o clique conta.
 #[component]
-fn TitleWithPath(recorder: SignOutRecorder) -> Element {
+fn TitleWithPath(recorder: ClickRecorder) -> Element {
     let calls = recorder.calls;
     let link = |label: &str| {
         let calls = Rc::clone(&calls);
@@ -47,7 +47,7 @@ fn TitleWithPath(recorder: SignOutRecorder) -> Element {
     rsx! { TitleBar { path: vec![link("Biblioteca"), link("Campanha"), map] } }
 }
 
-fn path_dom(recorder: &SignOutRecorder) -> VirtualDom {
+fn path_dom(recorder: &ClickRecorder) -> VirtualDom {
     let props = TitleWithPathProps {
         recorder: recorder.clone(),
     };
@@ -58,7 +58,7 @@ fn path_dom(recorder: &SignOutRecorder) -> VirtualDom {
 
 #[test]
 fn the_path_links_every_level_and_ends_on_the_map() {
-    let mut dom = path_dom(&SignOutRecorder::default());
+    let mut dom = path_dom(&ClickRecorder::default());
     dom.rebuild_in_place();
     let html = dioxus_ssr::render(&dom);
     let library = html
@@ -76,7 +76,7 @@ fn the_path_links_every_level_and_ends_on_the_map() {
 
 #[test]
 fn clicking_a_level_calls_its_handler() {
-    let recorder = SignOutRecorder::default();
+    let recorder = ClickRecorder::default();
     let mut dom = path_dom(&recorder);
     let edits = dom.rebuild_to_vec().edits;
     let links: Vec<ElementId> = edits
@@ -114,59 +114,16 @@ fn brand_icon_is_named_for_screen_readers() {
     assert!(html.contains("alt=\"Daidalos\""), "{html}");
 }
 
-#[test]
-fn without_an_account_there_is_no_user_nor_sign_out() {
-    let html = render_title();
-    assert!(!html.contains("title-bar__account"), "{html}");
-    assert!(!html.contains("Sair da conta"), "{html}");
-}
-
-/// Quantas vezes o "Sair" foi chamado; o handler registrado na conta.
+/// Quantas vezes um nível do caminho foi clicado.
 #[derive(Clone, Default)]
-struct SignOutRecorder {
+struct ClickRecorder {
     calls: Rc<Cell<u32>>,
 }
 
-#[component]
-fn SignedInTitle(username: String, recorder: SignOutRecorder) -> Element {
-    let calls = recorder.calls;
-    let account = TitleBarAccount {
-        username,
-        on_sign_out: EventHandler::new(move |()| calls.set(calls.get() + 1)),
-    };
-    rsx! { TitleBar { account } }
-}
-
-impl PartialEq for SignOutRecorder {
+impl PartialEq for ClickRecorder {
     fn eq(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.calls, &other.calls)
     }
-}
-
-fn signed_in_dom(recorder: &SignOutRecorder) -> VirtualDom {
-    let props = SignedInTitleProps {
-        username: "mestre".to_owned(),
-        recorder: recorder.clone(),
-    };
-    let dom = VirtualDom::new_with_props(SignedInTitle, props);
-    dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
-    dom
-}
-
-#[test]
-fn with_an_account_shows_the_user_and_sign_out_after_the_history() {
-    let mut dom = signed_in_dom(&SignOutRecorder::default());
-    dom.rebuild_in_place();
-    let html = dioxus_ssr::render(&dom);
-    let user = html
-        .find("<span class=\"title-bar__user\">mestre</span>")
-        .expect("the user name is shown");
-    let sign_out = html
-        .find("aria-label=\"Sair da conta mestre\"")
-        .expect("the sign out button names the account");
-    let redo = html.find("Refazer (Ctrl+Y)").expect("redo");
-    assert!(redo < user && user < sign_out, "{html}");
-    assert!(html.contains("class=\"title-bar__account\""), "{html}");
 }
 
 struct StillWindow;
@@ -186,48 +143,27 @@ fn TitleInWindow() -> Element {
     use_context_provider(|| {
         crate::services::WindowChromeHandle::new(Rc::new(StillWindow), Signal::new(false))
     });
-    let account = TitleBarAccount {
-        username: "mestre".to_owned(),
-        on_sign_out: EventHandler::new(|()| {}),
-    };
-    rsx! { TitleBar { account } }
+    rsx! { TitleBar {} }
 }
 
 #[test]
-fn in_the_frameless_window_the_controls_close_the_bar_after_sign_out() {
+fn in_the_frameless_window_the_controls_close_the_bar_after_the_history() {
     let mut dom = VirtualDom::new(TitleInWindow);
     dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
     dom.rebuild_in_place();
     let html = dioxus_ssr::render(&dom);
-    let sign_out = html.find("Sair da conta mestre").expect("sign out");
     let close = html.find("aria-label=\"Fechar\"").expect("close");
     let drag = html.find("class=\"window-drag\"").expect("drag region");
     let undo = html.find("Desfazer (Ctrl+Z)").expect("undo");
-    assert!(drag < undo && sign_out < close, "{html}");
+    assert!(drag < undo && undo < close, "{html}");
     assert!(html.contains("aria-label=\"Minimizar\""), "{html}");
 }
 
 #[test]
-fn clicking_sign_out_calls_the_account_handler_once() {
-    let recorder = SignOutRecorder::default();
-    let mut dom = signed_in_dom(&recorder);
-    let edits = dom.rebuild_to_vec().edits;
-    let clickable: Vec<ElementId> = edits
-        .iter()
-        .filter_map(|edit| match edit {
-            Mutation::NewEventListener { name, id } if name == "click" => Some(*id),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(clickable.len(), 3, "undo, redo and sign out: {edits:?}");
-    set_event_converter(Box::new(SerializedHtmlEventConverter));
-    // Clica em todos: só o Sair tem o handler da conta.
-    for button in clickable {
-        let click = PlatformEventData::new(Box::new(SerializedMouseData::default()));
-        dom.runtime()
-            .handle_event("click", Event::new(Rc::new(click), true), button);
-    }
-    assert_eq!(recorder.calls.get(), 1);
+fn the_bar_has_no_account_nor_sign_out() {
+    let html = render_title();
+    assert!(!html.contains("title-bar__account"), "{html}");
+    assert!(!html.contains("Sair da conta"), "{html}");
 }
 
 /// Quantas vezes desfazer e refazer foram chamados.
@@ -348,8 +284,10 @@ fn a_saved_map_reads_saved() {
 #[test]
 fn a_failed_save_reads_not_saved_in_the_error_tone() {
     let failed = SaveStatus::Failed {
-        retry: None,
-        reason: crate::state::FailReason::Offline,
+        retry: crate::state::RetryPlan {
+            at: tokio::time::Instant::now(),
+            after: std::time::Duration::from_secs(5),
+        },
     };
     let html = render_save(failed);
     assert!(

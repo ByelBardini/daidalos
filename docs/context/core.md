@@ -1,6 +1,6 @@
 # core (`daidalos-core`)
 
-Rust puro com as regras que o app **e** o servidor usam: valores do grid e do mundo, formas e snap, o `MapDocument` schema 8 (camadas de Chão, Paredes, Objetos e Iluminação; migra os schemas 1 a 7), os comandos de edição com desfazer/refazer, a regra do que se ilumina e as regras da biblioteca. Render e exportação ainda não existem (alvo na spec §4, §6, §7).
+Rust puro com as regras do domínio, para o app **e** o servidor (hoje só o app as usa): valores do grid e do mundo, formas e snap, o `MapDocument` schema 8 (camadas de Chão, Paredes, Objetos e Iluminação; migra os schemas 1 a 7), os comandos de edição com desfazer/refazer, a regra do que se ilumina e as regras da biblioteca. Render e exportação ainda não existem (alvo na spec §4, §6, §7).
 
 ## Regras do crate
 
@@ -138,7 +138,7 @@ Detalhe em [`core/documento.md`](core/documento.md): `MapDocument::new` nasce co
 - `copy_name(&MapName) -> MapName`: `"<original> (cópia)"`; passaria de 120 `char` → corta o original para 112 e tira o espaço do fim antes do sufixo. Nunca falha.
 - `FolderTree<Id: Copy + Eq + Hash + Debug>` nasce de `(id, pai)` com a raiz como `None` e recusa pai ausente e ciclo. `depth`: filha da raiz = 1; `subtree_height`: a pasta sozinha = 1; id fora da árvore conta 0 nos dois. `descendants` sai em qualquer ordem.
 - `check_move(folder, target)`: `UnknownFolder` (pasta ou destino fora da árvore) → `IntoItself` (destino é ela ou descendente) → `TooDeep` quando `depth(target) + subtree_height(folder) > 16`. `check_create(parent)` é a mesma conta com altura 1.
-- Quem usa: o diálogo "Mover para…" e o arrastar do app (desabilitam o destino recusado) e o domínio de `folders` no server (recusa).
+- Quem usa: o diálogo "Mover para…" e o arrastar do app (desabilitam o destino recusado) e o `LocalFolders` do app (recusa).
 
 ## Testes
 

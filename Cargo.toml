@@ -23,15 +23,14 @@ dioxus = { version = "0.7.9", features = ["desktop", "router"] }
 dioxus-ssr = "0.7.9"
 fluent-bundle = "0.16"
 unic-langid = "0.9"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
-keyring = { version = "3.6", features = ["windows-native"] }
 rfd = "0.17"
+cargo-packager-updater = "0.2.3"
 dirs = "7"
 base64 = "0.23"
 
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "time", "migrate", "macros"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "uuid", "time", "migrate", "macros"] }
 uuid = { version = "1", features = ["v7", "serde"] }
 time = "0.3"
 tracing = "0.1"

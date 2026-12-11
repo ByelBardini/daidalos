@@ -88,19 +88,16 @@ fn theme_has_the_library_screen_classes() {
         ".map-tile__tags",
         ".library-state__title",
         ".skeleton-tile__line--short",
+        ".title-bar__version",
+        ".update-notice--error",
+        ".update-notice__text",
+        ".update-notice__detail",
+        ".update-notice progress",
+        ".update-notice__percent",
     ];
     let missing: Vec<&str> = expected
         .into_iter()
         .filter(|class| !theme.contains(class))
         .collect();
     assert!(missing.is_empty(), "theme.css misses {missing:?}");
-}
-
-#[test]
-fn nothing_on_screen_shows_the_server_address() {
-    let html = render_screen(ravenloft_view());
-    assert!(
-        !html.contains("127.0.0.1") && !html.contains("http"),
-        "{html}"
-    );
 }

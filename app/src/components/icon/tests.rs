@@ -25,15 +25,14 @@ fn every_icon_draws_its_paths() {
 }
 
 #[test]
-fn auth_icons_are_listed_and_hidden_from_screen_readers() {
-    let auth_icons = [
+fn eye_icons_are_listed_and_hidden_from_screen_readers() {
+    let eye_icons = [
         IconName::Eye,
         IconName::EyeOff,
-        IconName::LogOut,
         IconName::CircleAlert,
         IconName::Info,
     ];
-    for name in auth_icons {
+    for name in eye_icons {
         assert!(IconName::ALL.contains(&name), "{name:?} missing from ALL");
         let html = render_icon(name);
         assert!(html.starts_with("<svg"), "{name:?}: {html}");

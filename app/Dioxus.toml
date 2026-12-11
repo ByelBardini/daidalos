@@ -11,3 +11,14 @@ publisher = "Daidalos"
 icon = ["assets/brand/png/daidalos-icon-256.png", "assets/brand/daidalos.ico"]
 short_description = "Editor de grids e mapas de batalha para RPG"
 category = "Game"
+
+[bundle.windows]
+# Só o bootstrapper (poucos MB) vai no instalador, e só roda se faltar o WebView2.
+webview_install_mode = { DownloadBootstrapper = { silent = true } }
+
+[bundle.windows.nsis]
+template = "installer/installer.nsi"
+installer_hooks = "installer/hooks.nsh"
+install_mode = "CurrentUser"
+languages = ["PortugueseBR"]
+installer_icon = "assets/brand/daidalos.ico"

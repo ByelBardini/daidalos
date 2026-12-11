@@ -1,40 +1,38 @@
 //! Executa o [`MapAutosave`] contra o `LibraryRepository`: vigia a revisão do
-//! mapa em edição, dorme até o prazo, manda o documento daquela revisão com o
-//! token da sessão e publica cada estado no `Signal<MapAutosave>` que a
-//! moldura lê.
+//! mapa em edição, dorme até o prazo, grava o documento daquela revisão e
+//! publica cada estado no `Signal<MapAutosave>` que a moldura lê.
 
-use std::pin::pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use daidalos_api::library::MapId;
-use daidalos_api::maps::{MapSummary, SaveMapDocumentRequest};
+use daidalos_api::maps::SaveMapDocumentRequest;
 use dioxus::prelude::{ReadableExt, Signal, WritableExt};
-use tokio::sync::Notify;
+use tokio::runtime::Handle;
+use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
-use super::map_autosave::{AfterFailure, MapAutosave, SaveJob, SaveStatus};
-use super::session_driver::SessionDriver;
+use super::map_autosave::{MapAutosave, SaveJob, SaveStatus};
 use crate::editor::map_editing::MapEditing;
 use crate::services::{LibraryFailure, LibraryRepository};
-
-/// As portas do salvamento: o server e a sessão que dá o token.
-#[derive(Clone)]
-pub struct MapSavePorts {
-    /// As rotas da biblioteca (`PUT /maps/{id}/document`).
-    pub repository: Arc<dyn LibraryRepository>,
-    /// A sessão: o token e o `expire()` no 401.
-    pub session: SessionDriver,
-}
 
 /// O que o driver salva: o mapa, o documento em edição e o estado do autosave.
 #[derive(Clone, Copy)]
 pub struct MapSaveTarget {
-    /// O mapa no server.
+    /// O mapa gravado.
     pub map: Signal<MapId>,
     /// O documento em edição (`None` antes de abrir).
     pub editing: Signal<Option<MapEditing>>,
     /// O estado que a barra e o aviso leem.
     pub autosave: Signal<MapAutosave>,
+}
+
+type SaveOutcome = Result<u64, LibraryFailure>;
+
+/// A gravação a caminho e a resposta dela, quando vier.
+#[derive(Clone)]
+struct InFlight {
+    job: SaveJob,
+    outcome: watch::Receiver<Option<SaveOutcome>>,
 }
 
 /// Dono do autosave de um mapa aberto. Clonar divide o mesmo estado: a
@@ -53,10 +51,10 @@ pub struct MapSaveTarget {
 /// ```
 #[derive(Clone)]
 pub struct MapSaveDriver {
-    ports: MapSavePorts,
+    repository: Arc<dyn LibraryRepository>,
     target: MapSaveTarget,
     wake: Arc<Notify>,
-    settled: Arc<Notify>,
+    in_flight: Arc<Mutex<Option<InFlight>>>,
 }
 
 impl PartialEq for MapSaveDriver {
@@ -66,18 +64,18 @@ impl PartialEq for MapSaveDriver {
 }
 
 impl MapSaveDriver {
-    /// Liga o driver às portas e ao mapa.
+    /// Liga o driver ao repositório e ao mapa.
     ///
     /// # Examples
     ///
     /// Ver [`MapSaveDriver`].
     #[must_use]
-    pub fn new(ports: MapSavePorts, target: MapSaveTarget) -> Self {
+    pub fn new(repository: Arc<dyn LibraryRepository>, target: MapSaveTarget) -> Self {
         Self {
-            ports,
+            repository,
             target,
             wake: Arc::new(Notify::new()),
-            settled: Arc::new(Notify::new()),
+            in_flight: Arc::default(),
         }
     }
 
@@ -113,7 +111,8 @@ impl MapSaveDriver {
         loop {
             self.observe();
             if let Some(job) = self.take_due() {
-                self.save(job).await;
+                self.start(job);
+                self.finish_in_flight().await;
                 continue;
             }
             self.sleep_until_due().await;
@@ -121,30 +120,47 @@ impl MapSaveDriver {
     }
 
     /// Salva já o que falta e espera a resposta, para sair: `true` quando
-    /// tudo está no server; `false` quando falhou ou parou com mudança.
+    /// tudo está gravado; `false` quando falhou ou parou com mudança.
     ///
     /// # Examples
     ///
     /// Ver [`MapSaveDriver`].
     pub async fn flush(&self) -> bool {
         loop {
-            let mut settled = pin!(self.settled.notified());
-            settled.as_mut().enable();
             self.observe();
             let status = self.target.autosave.peek().status();
             match status {
-                SaveStatus::Saving => settled.await,
-                SaveStatus::Pending => self.save_now().await,
+                SaveStatus::Saving => self.finish_in_flight().await,
+                SaveStatus::Pending => self.start_now(),
                 _ => return self.target.autosave.peek().is_clean(),
             }
         }
     }
 
-    async fn save_now(&self) {
+    /// O [`MapSaveDriver::flush`] sem devolver a thread, para o fechamento da
+    /// janela: a resposta precisa existir antes de ela fechar, e uma webview
+    /// minimizada ou escondida para de rodar o `VirtualDom`. Pede o runtime
+    /// de várias threads (o do `dioxus-desktop`).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use daidalos_app::state::MapSaveDriver;
+    ///
+    /// fn may_close(driver: &MapSaveDriver) -> bool {
+    ///     driver.flush_blocking()
+    /// }
+    /// ```
+    #[must_use]
+    pub fn flush_blocking(&self) -> bool {
+        tokio::task::block_in_place(|| Handle::current().block_on(self.flush()))
+    }
+
+    fn start_now(&self) {
         let mut autosave = self.target.autosave;
         autosave.write().retry_now(Instant::now());
         if let Some(job) = self.take_due() {
-            self.save(job).await;
+            self.start(job);
         }
     }
 
@@ -183,46 +199,69 @@ impl MapSaveDriver {
         let _ = tokio::time::timeout_at(due_at, self.wake.notified()).await;
     }
 
-    async fn save(&self, job: SaveJob) {
-        let outcome = self.send(job).await;
+    /// Grava numa tarefa própria do tokio: anda mesmo sem ninguém esperando.
+    fn start(&self, job: SaveJob) {
+        let (answer, outcome) = watch::channel(None);
+        let write = self.write_of(job);
+        tokio::spawn(async move {
+            // Sem quem espere (a moldura saiu), a gravação vale do mesmo jeito.
+            let _ = answer.send(Some(write.await));
+        });
+        *self.slot() = Some(InFlight { job, outcome });
+    }
+
+    /// O documento é lido aqui, antes de qualquer `await`: é o da revisão do
+    /// `job`.
+    fn write_of(&self, job: SaveJob) -> impl Future<Output = SaveOutcome> + Send + 'static {
+        let editing = self.target.editing.peek();
+        let document = editing.as_ref().map(|state| state.document().clone());
+        let map = self.target.map.peek().clone();
+        let repository = Arc::clone(&self.repository);
+        async move {
+            let document = document.ok_or(LibraryFailure::Unexpected)?;
+            let request = SaveMapDocumentRequest::new(job.doc_version, document);
+            let summary = repository.save_map_document(&map, &request).await?;
+            Ok(summary.doc_version)
+        }
+    }
+
+    /// Espera a gravação a caminho, se há uma, e anota o resultado.
+    async fn finish_in_flight(&self) {
+        let Some(mut waiting) = self.slot().clone() else {
+            return;
+        };
+        let answered = waiting.outcome.wait_for(Option::is_some).await;
+        let outcome = answered.ok().and_then(|answer| *answer);
+        self.settle(&waiting, outcome.unwrap_or(Err(LibraryFailure::Unexpected)));
+    }
+
+    /// O laço e o `flush` podem esperar a mesma gravação: só o primeiro anota.
+    fn settle(&self, finished: &InFlight, outcome: SaveOutcome) {
+        let settled = self
+            .slot()
+            .take_if(|current| current.outcome.same_channel(&finished.outcome));
+        if settled.is_none() {
+            return;
+        }
         let now = Instant::now();
         let mut autosave = self.target.autosave;
         match outcome {
-            Ok(summary) => autosave.write().saved(job, summary.doc_version, now),
-            Err(failure) => self.apply_failure(job, failure, now),
+            Ok(doc_version) => autosave.write().saved(finished.job, doc_version, now),
+            Err(failure) => self.apply_failure(finished.job, failure, now),
         }
-        self.settled.notify_waiters();
+        self.wake.notify_one();
+    }
+
+    fn slot(&self) -> MutexGuard<'_, Option<InFlight>> {
+        self.in_flight
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn apply_failure(&self, job: SaveJob, failure: LibraryFailure, now: Instant) {
         tracing::warn!(%failure, revision = job.revision, "map autosave failed");
         let mut autosave = self.target.autosave;
-        let after = autosave.write().failed(job, &failure, now);
-        if after == AfterFailure::SessionExpired {
-            self.ports.session.expire();
-        }
-    }
-
-    /// O documento é lido antes do primeiro `await`: é o da revisão do `job`.
-    async fn send(&self, job: SaveJob) -> Result<MapSummary, LibraryFailure> {
-        let document = self
-            .target
-            .editing
-            .peek()
-            .as_ref()
-            .map(|state| state.document().clone())
-            .ok_or(LibraryFailure::Unexpected)?;
-        let token = self
-            .ports
-            .session
-            .current_token()
-            .ok_or(LibraryFailure::Unauthenticated)?;
-        let map = self.target.map.peek().clone();
-        let request = SaveMapDocumentRequest::new(job.doc_version, document);
-        self.ports
-            .repository
-            .save_map_document(&token, &map, &request)
-            .await
+        autosave.write().failed(job, &failure, now);
     }
 }
 

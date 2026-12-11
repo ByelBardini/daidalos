@@ -1,4 +1,3 @@
-use daidalos_api::auth::{SessionUser, UserRole};
 use daidalos_api::folders::{FolderListResponse, FolderSummary};
 use daidalos_api::library::UnixMillis;
 use daidalos_api::maps::{MapListQuery, MapListResponse, MapPreview, MapScope, MapSummary};
@@ -9,17 +8,12 @@ use dioxus::core::{RuntimeGuard, ScopeId, VNode, VirtualDom};
 use dioxus::prelude::Element;
 
 use super::*;
-use crate::services::CredentialStore;
-use crate::state::{LibraryNotice, LoadState, SessionPhase, SignedOutNotice};
-use crate::test_support::{
-    InMemoryCredentialStore, LibraryCall, ScriptedAuthApi, ScriptedLibraryRepository,
-};
+use crate::state::{LibraryNotice, LoadState};
+use crate::test_support::{LibraryCall, ScriptedLibraryRepository};
 
 struct DriverFixture {
     driver: LibraryDriver,
     repository: Arc<ScriptedLibraryRepository>,
-    store: Arc<InMemoryCredentialStore>,
-    phase: Signal<SessionPhase>,
     view: Signal<LibraryView>,
     _runtime: RuntimeGuard,
     _dom: VirtualDom,
@@ -29,40 +23,17 @@ fn empty_app() -> Element {
     VNode::empty()
 }
 
-fn token() -> SessionToken {
-    SessionToken::new("guardado")
-}
-
-fn signed_in() -> SessionPhase {
-    SessionPhase::SignedIn {
-        user: SessionUser {
-            id: String::from("1"),
-            username: String::from("mestre"),
-            role: UserRole::Admin,
-        },
-        token: token(),
-        remember: true,
-    }
-}
-
 impl DriverFixture {
     fn new(repository: ScriptedLibraryRepository) -> Self {
         // O `Signal` só nasce e só é escrito dentro de um runtime do Dioxus.
         let dom = VirtualDom::new(empty_app);
         let runtime = RuntimeGuard::new(dom.runtime());
-        let phase = dom.in_scope(ScopeId::ROOT, || Signal::new(signed_in()));
         let view = dom.in_scope(ScopeId::ROOT, || Signal::new(LibraryView::default()));
-        let store = Arc::new(InMemoryCredentialStore::default());
-        store.save(&token()).unwrap();
-        let session =
-            SessionDriver::new(Arc::new(ScriptedAuthApi::default()), store.clone(), phase);
         let repository = Arc::new(repository);
-        let driver = LibraryDriver::new(repository.clone(), session, view);
+        let driver = LibraryDriver::new(repository.clone(), view);
         Self {
             driver,
             repository,
-            store,
-            phase,
             view,
             _runtime: runtime,
             _dom: dom,
@@ -156,12 +127,6 @@ async fn opened_at_a(
     fixture
 }
 
-fn assert_session_ended(fixture: &DriverFixture) {
-    let notice = Some(SignedOutNotice::SessionEnded);
-    assert_eq!(*fixture.phase.peek(), SessionPhase::SignedOut { notice });
-    assert_eq!(fixture.store.load().unwrap(), None);
-}
-
 #[tokio::test]
 async fn opening_a_folder_reads_the_panel_and_its_maps() {
     let fixture = opened_at_a(|script| script).await;
@@ -226,12 +191,12 @@ async fn trashing_a_map_rereads_the_maps() {
 #[tokio::test]
 async fn failed_duplicate_warns_without_rereading() {
     let fixture =
-        opened_at_a(|script| script.with_duplicate_map(Err(LibraryFailure::Offline))).await;
+        opened_at_a(|script| script.with_duplicate_map(Err(LibraryFailure::Storage))).await;
     let answer = fixture.driver.duplicate(&MapId::new("m1")).await;
-    assert_eq!(answer, Err(LibraryFailure::Offline));
+    assert_eq!(answer, Err(LibraryFailure::Storage));
     let notice = LibraryNotice::ActionFailed {
         action: LibraryAction::DuplicateMap,
-        failure: LibraryFailure::Offline,
+        failure: LibraryFailure::Storage,
     };
     assert_eq!(fixture.view().notice, Some(notice));
     assert_eq!(fixture.view().maps, vec![map("m1", "Cripta")]);
@@ -349,32 +314,13 @@ async fn restore_to_root_warns_with_the_item_and_its_origin() {
 }
 
 #[tokio::test]
-async fn unauthenticated_action_ends_the_session() {
-    let fixture =
-        opened_at_a(|script| script.with_purge(Err(LibraryFailure::Unauthenticated))).await;
-    let answer = fixture.driver.purge(&trash_item()).await;
-    assert_eq!(answer, Err(LibraryFailure::Unauthenticated));
-    assert_session_ended(&fixture);
-}
-
-#[tokio::test]
-async fn unauthenticated_read_ends_the_session() {
-    let repository = ScriptedLibraryRepository::default()
-        .with_list_folders(Err(LibraryFailure::Unauthenticated));
+async fn a_read_the_disk_refuses_leaves_the_place_failed() {
+    let repository =
+        ScriptedLibraryRepository::default().with_list_folders(Err(LibraryFailure::Storage));
     let fixture = DriverFixture::new(repository);
     fixture.driver.open(folder_a()).await;
-    assert_session_ended(&fixture);
-    let failed = LoadState::Failed(LibraryFailure::Unauthenticated);
+    let failed = LoadState::Failed(LibraryFailure::Storage);
     assert_eq!(fixture.view().load, failed);
-}
-
-#[tokio::test]
-async fn without_a_session_nothing_is_called() {
-    let fixture = DriverFixture::new(ScriptedLibraryRepository::default());
-    fixture.driver.session.expire();
-    let answer = fixture.driver.empty_trash().await;
-    assert_eq!(answer, Err(LibraryFailure::Unauthenticated));
-    assert_eq!(fixture.calls(), []);
 }
 
 #[tokio::test]

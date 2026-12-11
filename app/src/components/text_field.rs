@@ -1,6 +1,5 @@
 //! Campo de texto com rótulo acima, ligado por `for`, e o erro em linha ligado
-//! por `aria-describedby`. A parte do `input` e do erro é compartilhada com o
-//! campo de senha (`password_field.rs`).
+//! por `aria-describedby`.
 
 use dioxus::prelude::*;
 
@@ -59,10 +58,10 @@ pub(super) fn FieldError(field_id: String, text: Option<String>) -> Element {
 /// fn username_field() -> Element {
 ///     rsx! {
 ///         TextField {
-///             id: "login-username",
+///             id: "map-name",
 ///             label: "Usuário",
 ///             value: "",
-///             autocomplete: "username",
+///             autocomplete: "off",
 ///             error: "Informe seu usuário.".to_owned(),
 ///             oninput: |_| {},
 ///         }
@@ -113,10 +112,10 @@ mod tests {
     fn field_without_error() -> Element {
         rsx! {
             TextField {
-                id: "login-username",
+                id: "map-name",
                 label: "Usuário",
                 value: "mestre",
-                autocomplete: "username",
+                autocomplete: "off",
                 placeholder: "mestre".to_owned(),
                 oninput: |_| {},
             }
@@ -126,10 +125,10 @@ mod tests {
     fn field_with_error() -> Element {
         rsx! {
             TextField {
-                id: "login-username",
+                id: "map-name",
                 label: "Usuário",
                 value: "",
-                autocomplete: "username",
+                autocomplete: "off",
                 error: "Informe seu usuário.".to_owned(),
                 oninput: |_| {},
             }
@@ -139,8 +138,8 @@ mod tests {
     #[test]
     fn label_points_at_the_input() {
         let html = render(field_without_error);
-        assert!(html.contains("for=\"login-username\""), "{html}");
-        assert!(html.contains("id=\"login-username\""), "{html}");
+        assert!(html.contains("for=\"map-name\""), "{html}");
+        assert!(html.contains("id=\"map-name\""), "{html}");
         assert!(html.contains(">Usuário</label>"), "{html}");
         assert!(html.contains("class=\"text-input\""), "{html}");
         assert!(html.contains("value=\"mestre\""), "{html}");
@@ -159,17 +158,17 @@ mod tests {
         let html = render(field_with_error);
         assert!(html.contains("aria-invalid=\"true\""), "{html}");
         assert!(
-            html.contains("aria-describedby=\"login-username-error\""),
+            html.contains("aria-describedby=\"map-name-error\""),
             "{html}"
         );
         assert!(
-            html.contains("id=\"login-username-error\">Informe seu usuário.</p>"),
+            html.contains("id=\"map-name-error\">Informe seu usuário.</p>"),
             "{html}"
         );
     }
 
     #[test]
     fn error_id_is_the_field_id_with_suffix() {
-        assert_eq!(field_error_id("login-password"), "login-password-error");
+        assert_eq!(field_error_id("map-name"), "map-name-error");
     }
 }

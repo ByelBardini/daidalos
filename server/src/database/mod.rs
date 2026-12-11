@@ -122,7 +122,8 @@ mod tests {
             [
                 "create users and sessions",
                 "add sessions persistent",
-                "create library"
+                "create library",
+                "drop library"
             ]
         );
     }

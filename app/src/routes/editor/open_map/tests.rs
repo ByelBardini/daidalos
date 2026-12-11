@@ -1,5 +1,5 @@
 //! O editor roteado de verdade em `/maps/m1`: abrindo, o mapa com o fundo e o
-//! grid do documento, não encontrado, sem rede e a sessão encerrada.
+//! grid do documento, não encontrado e a leitura que falha.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,9 +11,9 @@ use daidalos_core::document::{DocumentName, MapDocument};
 use crate::routes::Route;
 use crate::routes::library::fixtures::dom_events::{mount, mouse, rerender};
 use crate::routes::library::fixtures::{map, ravenloft_view};
-use crate::routes::routed_test_app::{RoutedApp, signed_in_as};
+use crate::routes::routed_test_app::RoutedApp;
 use crate::services::LibraryFailure;
-use crate::state::{LibraryPlace, LibraryView, SessionPhase, SignedOutNotice};
+use crate::state::{LibraryPlace, LibraryView};
 use crate::test_support::{LibraryCall, ScriptedLibraryRepository};
 
 const CRYPT: &str = "Cripta do Rei Afogado — térreo";
@@ -32,7 +32,7 @@ fn library_with_the_crypt() -> LibraryView {
     view
 }
 
-/// O documento da cripta em pedra escura (`#4a5560`), lido como o server manda.
+/// O documento da cripta em pedra escura (`#4a5560`), lido como a biblioteca entrega.
 fn dark_stone_crypt() -> MapResponse {
     let document = MapDocument::new(DocumentName::new(CRYPT).expect("valid name"));
     let mut json = serde_json::to_value(&document).expect("the document serializes");
@@ -48,7 +48,7 @@ fn editor_app(fake: ScriptedLibraryRepository) -> RoutedApp {
     let editor = Route::Editor {
         id: "m1".to_owned(),
     };
-    let app = RoutedApp::at(editor, signed_in_as("mestre"), Arc::new(fake));
+    let app = RoutedApp::at(editor, Arc::new(fake));
     app.hold_view(library_with_the_crypt());
     app
 }
@@ -96,7 +96,7 @@ async fn the_map_is_read_by_its_id() {
     let editor = Route::Editor {
         id: "m1".to_owned(),
     };
-    let mut app = RoutedApp::at(editor, signed_in_as("mestre"), Arc::clone(&fake));
+    let mut app = RoutedApp::at(editor, Arc::clone(&fake));
     app.mount();
     app.settle().await;
     assert_eq!(fake.calls(), vec![LibraryCall::GetMap(MapId::new("m1"))]);
@@ -130,23 +130,9 @@ async fn a_missing_map_says_so_and_goes_back_to_the_library_root() {
 }
 
 #[tokio::test]
-async fn an_unauthenticated_read_ends_the_session_and_lands_on_the_login() {
-    let fake =
-        ScriptedLibraryRepository::default().with_get_map(Err(LibraryFailure::Unauthenticated));
-    let mut app = editor_app(fake);
-    app.mount();
-    app.settle().await;
-    let ended = SessionPhase::SignedOut {
-        notice: Some(SignedOutNotice::SessionEnded),
-    };
-    assert_eq!(app.session_phase(), ended);
-    assert_eq!(app.route(), "/login");
-}
-
-#[tokio::test]
-async fn offline_shows_the_error_and_retries_on_demand() {
+async fn a_read_the_disk_refuses_shows_the_error_and_retries_on_demand() {
     let fake = ScriptedLibraryRepository::default()
-        .with_get_map(Err(LibraryFailure::Offline))
+        .with_get_map(Err(LibraryFailure::Storage))
         .with_get_map(Ok(dark_stone_crypt()));
     let mut app = editor_app(fake);
     mount(&mut app.dom);
@@ -154,7 +140,7 @@ async fn offline_shows_the_error_and_retries_on_demand() {
     let shown = rerender(&mut app.dom);
     let html = dioxus_ssr::render(&app.dom);
     assert!(
-        html.contains("Sem conexão com o servidor. Confira sua internet e tente de novo."),
+        html.contains("Não deu para abrir este mapa neste computador."),
         "{html}"
     );
     mouse(
@@ -172,7 +158,7 @@ async fn the_open_map_starts_saved_and_sends_nothing() {
     let editor = Route::Editor {
         id: "m1".to_owned(),
     };
-    let mut app = RoutedApp::at(editor, signed_in_as("mestre"), Arc::clone(&fake));
+    let mut app = RoutedApp::at(editor, Arc::clone(&fake));
     app.mount();
     let html = app.settle().await;
     assert!(

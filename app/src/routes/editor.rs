@@ -39,8 +39,7 @@ use self::viewport_pane::{
 use crate::editor::ObjectImports;
 use crate::editor::frame::ObjectsPanelEvent;
 use crate::editor::frame::{
-    ShapeStyle, SidePanels, StatusBar, TitleBar, TitleBarAccount, TitleBarHistory, TitleCrumb,
-    ToolBar, WallStyle,
+    ShapeStyle, SidePanels, StatusBar, TitleBar, TitleBarHistory, TitleCrumb, ToolBar, WallStyle,
 };
 use crate::editor::history_keys::{HistoryAction, history_action};
 use crate::editor::map_editing::{LayerBlock, LayerKind, MapEditing};
@@ -49,28 +48,10 @@ use crate::editor::pan_gesture::is_pan_key;
 use crate::editor::selection_gesture::selection_key;
 use crate::editor::tool::EditorTool;
 use crate::i18n::{MessageArg, Translator, use_translator};
-use crate::state::{SaveStatus, SessionDriver, SessionPhase};
+use crate::state::SaveStatus;
 
 pub use self::autosave::MapSaveLink;
 pub use self::open_map::EditorRoute;
-
-/// A conta da barra de título, quando a guarda da sessão está no contexto e a
-/// sessão está aberta; sem ela (a cena de carga, o mockup), nenhuma.
-fn use_title_bar_account() -> Option<TitleBarAccount> {
-    let phase = try_use_context::<Signal<SessionPhase>>();
-    let driver = try_use_context::<SessionDriver>();
-    let on_sign_out = use_callback(move |()| {
-        let Some(driver) = driver.clone() else { return };
-        spawn(async move { driver.sign_out().await });
-    });
-    let SessionPhase::SignedIn { user, .. } = phase?() else {
-        return None;
-    };
-    Some(TitleBarAccount {
-        username: user.username,
-        on_sign_out,
-    })
-}
 
 /// Desfaz ou refaz um passo; a recusa do core fica no log (o documento não
 /// muda).
@@ -347,7 +328,6 @@ fn EditorFrame(
     let view = ViewState::use_new(mode);
     let stress = StressState::use_new(mode);
     let leave = use_leave_guard(saving.clone());
-    let account = leave.guard_account(use_title_bar_account());
     let path = leave.guard_path(path);
     let map_name = map
         .as_deref()
@@ -434,7 +414,7 @@ fn EditorFrame(
                     pan.write().release_space();
                 }
             },
-            TitleBar { account, path, history, save }
+            TitleBar { path, history, save }
             ToolBar {
                 active: active(),
                 show_tip: tip_shown(),
