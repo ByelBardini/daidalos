@@ -1,0 +1,163 @@
+name: Release
+
+# Every push to main may publish a Windows release of the app. `cargo xtask release-version` reads the
+# commits since the last vX.Y.Z tag: feat or breaking → minor (while in 0.x), fix/perf → patch,
+# anything else → no release. The steps and the secrets are in docs/context/infra.md.
+on:
+  push:
+    branches: [main]
+
+# One release at a time. A superseded pending run loses nothing: the next one counts every commit
+# since the last tag.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The version comes from the tags and the commits since the last one.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Pick the next version
+        id: next
+        run: |
+          version=$(cargo xtask release-version)
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "next version: ${version:-none, no feat, fix, perf or breaking commit since the last tag}"
+
+      # An app built with the placeholder never looks for updates, so it could never leave that version.
+      - name: Refuse the placeholder updater key
+        if: steps.next.outputs.version != ''
+        run: |
+          if grep -rq 'SUBSTITUA_PELA_CHAVE_PUBLICA' app/src; then
+            echo "UPDATE_PUBLIC_KEY ainda é o marcador; cole a chave pública do cargo packager signer (docs/context/infra.md)"
+            exit 1
+          fi
+
+  publish:
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      # Creates the draft release, uploads the three files and publishes it.
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: v${{ needs.version.outputs.version }}
+      # The dx names the installer after the binary in PascalCase.
+      INSTALLER: target/dx/daidalos-app/bundle/windows/nsis/DaidalosApp_${{ needs.version.outputs.version }}_x64-setup.exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # latest-json takes the release notes from git.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install the Dioxus CLI and the signer
+        run: |
+          cargo install dioxus-cli --version 0.7.11 --locked
+          cargo install cargo-packager --version 0.11.8 --locked
+
+      # The tag is the source of truth for the version: written for this build only, never committed.
+      - name: Stamp the release version
+        run: cargo xtask stamp-version "$VERSION"
+
+      - name: Bundle the installer
+        run: |
+          dx bundle -p daidalos-app --release --package-types nsis
+          if [ ! -f "$INSTALLER" ]; then
+            echo "o dx não gerou ${INSTALLER}; há: [$(ls "$(dirname "$INSTALLER")" 2>/dev/null | tr '\n' ' ')]"
+            exit 1
+          fi
+
+      - name: Sign the installer
+        env:
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD }}
+        run: cargo packager signer sign "$INSTALLER"
+
+      # The installed apps refuse an installer signed by any other key, and the signer writes only
+      # `timestamp:` and `file:` in the signed comment: the file name is what carries the version.
+      - name: Check the signature
+        run: |
+          key_id() { base64 -d | sed -n 2p | tr -d '\r' | base64 -d | head -c 10 | tail -c 8 | od -An -tx1 | tr -d ' \n'; }
+          public_key=$(sed -n '/const UPDATE_PUBLIC_KEY/,/;/p' app/src/services/updates/packager.rs | grep -o '"[^"]*"' | tr -d '"')
+          expected=$(key_id <<< "$public_key")
+          received=$(key_id < "${INSTALLER}.sig")
+          if [ "${#expected}" -ne 16 ] || [ "$received" != "$expected" ]; then
+            echo "a assinatura é da chave [${received}] e o app confere com a chave [${expected}]"
+            exit 1
+          fi
+          comment=$(base64 -d < "${INSTALLER}.sig" | sed -n 3p | tr -d '\r')
+          name=$(basename "$INSTALLER")
+          if [[ "$comment" != "trusted comment: "*$'\t'"file:${name}" ]]; then
+            echo "o comentário assinado devia terminar em file:${name}; veio [${comment}]"
+            exit 1
+          fi
+
+      - name: Write latest.json
+        run: cargo xtask latest-json "$VERSION" "$INSTALLER" "${INSTALLER}.sig"
+
+      # /releases/latest (the updater's latest.json) must never point at a release without its three
+      # files: it starts as a draft and only goes public after they are there.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # A rerun of an old workflow must not take "latest" back to an older version.
+          published=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '.[].tagName' | sort -V | tail -n 1)
+          if [ -n "$published" ] && [ "$(printf '%s\n%s\n' "$published" "$TAG" | sort -V | tail -n 1)" = "$published" ]; then
+            echo "já há a release ${published}; esperado publicar uma versão maior, veio ${TAG}"
+            exit 1
+          fi
+          # A draft left by a failed run is replaced.
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = "true" ]; then
+            gh release delete "$TAG" --yes
+          fi
+          manifest="$(dirname "$INSTALLER")/latest.json"
+          jq -r .notes "$manifest" > "${RUNNER_TEMP}/notes.md"
+          gh release create "$TAG" "$INSTALLER" "${INSTALLER}.sig" "$manifest" \
+            --draft --target "$GITHUB_SHA" --title "Daidalos ${VERSION}" --notes-file "${RUNNER_TEMP}/notes.md"
+          # The API can lag behind a draft that was just created.
+          assets=""
+          for attempt in 1 2 3 4 5 6; do
+            assets=$(gh release view "$TAG" --json assets --jq '.assets[].name') && break
+            sleep $((attempt * 5))
+          done
+          for file in "$INSTALLER" "${INSTALLER}.sig" "$manifest"; do
+            if ! grep -qxF "$(basename "$file")" <<< "$assets"; then
+              echo "a release ${TAG} não tem $(basename "$file"); recebido: [${assets//$'\n'/, }]. Ela fica em rascunho."
+              exit 1
+            fi
+          done
+          gh release edit "$TAG" --draft=false --latest
