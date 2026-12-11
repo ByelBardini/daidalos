@@ -1,5 +1,5 @@
-//! Servidor do Daidalos: a API HTTP (Axum) sobre Postgres e S3 que guarda os
-//! usuários, os mapas e os assets de cada um.
+//! Servidor do Daidalos: a API HTTP (Axum) sobre Postgres com as contas e o
+//! login, base de uma futura biblioteca compartilhada.
 
 pub mod app;
 pub mod auth;

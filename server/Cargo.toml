@@ -1,6 +1,6 @@
 [package]
 name = "daidalos-server"
-description = "Servidor do Daidalos (Axum + Postgres + S3): usuários, mapas e assets"
+description = "Servidor do Daidalos (Axum + Postgres): contas e login"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,7 +16,7 @@ path = "src/main.rs"
 daidalos-core.workspace = true
 daidalos-api.workspace = true
 anyhow.workspace = true
-sqlx.workspace = true
+sqlx = { workspace = true, features = ["postgres", "tls-rustls"] }
 tokio.workspace = true
 thiserror.workspace = true
 axum.workspace = true
@@ -29,13 +29,15 @@ rpassword.workspace = true
 dotenvy.workspace = true
 uuid.workspace = true
 time.workspace = true
-serde_json.workspace = true
 
 [dev-dependencies]
-# `test-util`: o relógio pausado do `#[tokio::test(start_paused = true)]` (laço do expurgo).
-tokio = { workspace = true, features = ["test-util"] }
+serde_json.workspace = true
 tower.workspace = true
 http-body-util.workspace = true
+
+# Aresta do grafo de crates sem uso hoje: volta com a biblioteca compartilhada.
+[package.metadata.cargo-machete]
+ignored = ["daidalos-core"]
 
 [lints]
 workspace = true

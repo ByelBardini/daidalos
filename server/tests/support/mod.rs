@@ -1,6 +1,5 @@
 //! Fakes das portas públicas para os testes de integração (os de `src/test_support.rs`
-//! são `#[cfg(test)]` e não chegam aqui), e o router com dois donos logados para
-//! as rotas da biblioteca.
+//! são `#[cfg(test)]` e não chegam aqui), e o router com uma conta logada.
 
 #![allow(
     dead_code,
@@ -28,8 +27,7 @@ use tower::ServiceExt;
 /// Erro de qualquer passo do apoio.
 pub(crate) type SupportError = Box<dyn Error>;
 
-const OWNER_A: (&str, &str) = ("mestre", "labirinto");
-const OWNER_B: (&str, &str) = ("icaro", "asas-de-cera");
+const ACCOUNT: (&str, &str) = ("mestre", "labirinto");
 
 /// Relógio parado numa hora fixa, que só anda com [`FakeClock::advance`].
 pub(crate) struct FakeClock {
@@ -61,33 +59,26 @@ pub(crate) struct Reply {
     pub(crate) body: Value,
 }
 
-/// O router real com o relógio dado e dois donos logados: A (`mestre`) e B (`icaro`).
-pub(crate) struct TwoOwners {
+/// O router real e o token da conta logada nele.
+pub(crate) struct SignedIn {
     pub(crate) router: Router,
-    pub(crate) token_a: String,
-    pub(crate) token_b: String,
+    pub(crate) token: String,
 }
 
-/// Monta o [`TwoOwners`] sobre o banco do `#[sqlx::test]`.
-pub(crate) async fn two_owners(
+/// Monta o [`SignedIn`] sobre o banco do `#[sqlx::test]`, com o relógio dado.
+pub(crate) async fn signed_in(
     pool: &PgPool,
     clock: Arc<dyn Clock>,
-) -> Result<TwoOwners, SupportError> {
+) -> Result<SignedIn, SupportError> {
     let ports = AppPorts {
         clock,
         ..AppPorts::production()
     };
-    create_account(pool, &ports, OWNER_A).await?;
-    create_account(pool, &ports, OWNER_B).await?;
+    create_account(pool, &ports, ACCOUNT).await?;
     let peer = SocketAddr::from(([10, 0, 0, 1], 40_000));
     let router = build_router(AppState::new(pool.clone(), ports)?).layer(MockConnectInfo(peer));
-    let token_a = login(&router, OWNER_A).await?;
-    let token_b = login(&router, OWNER_B).await?;
-    Ok(TwoOwners {
-        router,
-        token_a,
-        token_b,
-    })
+    let token = login(&router, ACCOUNT).await?;
+    Ok(SignedIn { router, token })
 }
 
 async fn create_account(
@@ -147,72 +138,4 @@ pub(crate) async fn send(router: &Router, request: Request<Body>) -> Result<Repl
     let bytes = response.into_body().collect().await?.to_bytes();
     let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     Ok(Reply { status, body })
-}
-
-/// `POST /folders` como o dono do token; devolve o id da pasta criada.
-pub(crate) async fn create_folder(
-    router: &Router,
-    token: &str,
-    name: &str,
-    parent: Option<&str>,
-) -> Result<String, SupportError> {
-    let body = json!({"name": name, "parent_id": parent});
-    let request = json_request(Method::POST, "/folders", Some(token), Some(&body))?;
-    let reply = send(router, request).await?;
-    if reply.status != StatusCode::CREATED {
-        return Err(format!(
-            "create folder must answer 201, got {} {}",
-            reply.status, reply.body
-        )
-        .into());
-    }
-    let id = reply.body["id"]
-        .as_str()
-        .ok_or("created folder without an id")?;
-    Ok(id.to_owned())
-}
-
-/// `POST /maps` como o dono do token; devolve o id do mapa criado.
-pub(crate) async fn create_map(
-    router: &Router,
-    token: &str,
-    name: &str,
-    folder: Option<&str>,
-) -> Result<String, SupportError> {
-    let body = json!({"name": name, "folder_id": folder});
-    let request = json_request(Method::POST, "/maps", Some(token), Some(&body))?;
-    let reply = send(router, request).await?;
-    if reply.status != StatusCode::CREATED {
-        return Err(format!(
-            "create map must answer 201, got {} {}",
-            reply.status, reply.body
-        )
-        .into());
-    }
-    let id = reply.body["id"]
-        .as_str()
-        .ok_or("created map without an id")?;
-    Ok(id.to_owned())
-}
-
-/// `POST /tags` como o dono do token; devolve o id da tag criada.
-pub(crate) async fn create_tag(
-    router: &Router,
-    token: &str,
-    name: &str,
-) -> Result<String, SupportError> {
-    let body = json!({"name": name});
-    let request = json_request(Method::POST, "/tags", Some(token), Some(&body))?;
-    let reply = send(router, request).await?;
-    if reply.status != StatusCode::CREATED {
-        return Err(format!(
-            "create tag must answer 201, got {} {}",
-            reply.status, reply.body
-        )
-        .into());
-    }
-    let id = reply.body["id"]
-        .as_str()
-        .ok_or("created tag without an id")?;
-    Ok(id.to_owned())
 }
