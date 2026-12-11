@@ -110,7 +110,8 @@ jobs:
       - name: Check the signature
         run: |
           key_id() { base64 -d | sed -n 2p | tr -d '\r' | base64 -d | head -c 10 | tail -c 8 | od -An -tx1 | tr -d ' \n'; }
-          public_key=$(sed -n '/const UPDATE_PUBLIC_KEY/,/;/p' app/src/services/updates/packager.rs | grep -o '"[^"]*"' | tr -d '"')
+          # Stops at the constant's own `;`: a sed range would run on into the next constant.
+          public_key=$(sed -n '/const UPDATE_PUBLIC_KEY/{:a;/;/!{N;ba};p;q}' app/src/services/updates/packager.rs | grep -o '"[^"]*"' | tr -d '"')
           expected=$(key_id <<< "$public_key")
           received=$(key_id < "${INSTALLER}.sig")
           if [ "${#expected}" -ne 16 ] || [ "$received" != "$expected" ]; then
