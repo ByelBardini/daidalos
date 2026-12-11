@@ -206,7 +206,7 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 `V` selecionar · `B` pincel · `G` preenchimento · `W` parede · `D` porta/janela · `O` objeto · `E` borracha · `Ctrl+Z` / `Ctrl+Y` · `Ctrl+C` / `Ctrl+V` / `Ctrl+D` · `Ctrl+G` agrupar · `Del` apagar · `#` mostrar/ocultar grid
 
 ### Salvamento
-- **Autosave** no banco local com debounce (~2 s depois da última alteração) e ao sair do mapa
+- **Autosave** no banco local com debounce (~2 s depois da última alteração), ao sair do mapa e ao fechar o app; se não der para gravar, o app pergunta antes de sair
 - Indicador de estado: "salvo", "salvando…", "erro ao salvar" (tenta de novo sozinho)
 - Controle de versão otimista (`doc_version`): se o mapa mudou em outro lugar (outra janela), avisa em vez de sobrescrever
 

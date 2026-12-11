@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
+use tokio::sync::oneshot;
 
 use daidalos_api::folders::{
     CreateFolderRequest, FolderListResponse, FolderSummary, UpdateFolderRequest,
@@ -55,6 +56,7 @@ macro_rules! scripted_queues {
         pub(crate) struct ScriptedLibraryRepository {
             $($queue: AnswerQueue<$answer>,)*
             calls: Mutex<Vec<LibraryCall>>,
+            save_gate: Mutex<Option<oneshot::Receiver<()>>>,
         }
 
         impl ScriptedLibraryRepository {
@@ -91,6 +93,12 @@ scripted_queues! {
 }
 
 impl ScriptedLibraryRepository {
+    /// A próxima gravação só responde depois de `gate` abrir.
+    pub(crate) fn holding_next_save(self, gate: oneshot::Receiver<()>) -> Self {
+        *lock(&self.save_gate) = Some(gate);
+        self
+    }
+
     pub(crate) fn calls(&self) -> Vec<LibraryCall> {
         lock(&self.calls).clone()
     }
@@ -136,7 +144,14 @@ impl LibraryRepository for ScriptedLibraryRepository {
         request: &'a SaveMapDocumentRequest,
     ) -> LibraryFuture<'a, MapSummary> {
         let call = LibraryCall::SaveMapDocument(id.clone(), request.doc_version);
-        self.answer(call, &self.save_map_document)
+        let gate = lock(&self.save_gate).take();
+        let answer = self.answer(call, &self.save_map_document);
+        let Some(gate) = gate else { return answer };
+        Box::pin(async move {
+            // Abrir o portão e largá-lo dão no mesmo: segue a resposta.
+            let _ = gate.await;
+            answer.await
+        })
     }
 
     fn move_map<'a>(

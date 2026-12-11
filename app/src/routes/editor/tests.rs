@@ -142,6 +142,7 @@ fn select_tool_viewport_has_no_hand_cursor() {
 
 mod area_tool;
 mod autosave;
+mod closing;
 mod drawing;
 mod layers_panel;
 mod light_selection;

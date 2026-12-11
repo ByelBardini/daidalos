@@ -1,8 +1,9 @@
 use std::future::Future;
+use std::pin::pin;
 use std::time::Duration;
 
 use daidalos_api::library::UnixMillis;
-use daidalos_api::maps::MapPreview;
+use daidalos_api::maps::{MapPreview, MapSummary};
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{DocumentName, LayerId, MapDocument};
 use daidalos_core::library::MapName;
@@ -225,4 +226,46 @@ async fn flush_without_changes_sends_nothing() {
     let fixture = DriverFixture::new(ScriptedLibraryRepository::default());
     assert!(fixture.driver.flush().await);
     assert_eq!(fixture.saves(), Vec::new());
+}
+
+/// Como o event loop do `dioxus-desktop`: dentro de um `block_on` de um
+/// runtime de várias threads, sem ninguém rodando o `VirtualDom`.
+#[tokio::test(flavor = "multi_thread")]
+async fn closing_writes_the_pending_change_before_it_answers() {
+    let fixture = DriverFixture::new(
+        ScriptedLibraryRepository::default().with_save_map_document(Ok(saved_as(4))),
+    );
+    fixture.edit();
+    assert!(fixture.driver.flush_blocking());
+    assert_eq!(fixture.saves(), vec![save_call(3)]);
+    assert_eq!(fixture.status(), SaveStatus::Saved);
+}
+
+// Regression: o `flush` esperava o aviso do laço do autosave, que não anda
+// enquanto o fechamento segura a thread da janela (2026-12-10).
+#[tokio::test(flavor = "multi_thread")]
+async fn closing_during_a_save_finishes_it_without_the_autosave_loop() {
+    let (open, gate) = tokio::sync::oneshot::channel();
+    let repository = ScriptedLibraryRepository::default()
+        .with_save_map_document(Ok(saved_as(4)))
+        .holding_next_save(gate);
+    let fixture = DriverFixture::new(repository);
+    fixture.edit();
+    fixture.driver.retry_now();
+    let mut stalled = pin!(fixture.driver.run());
+    poll_once(stalled.as_mut()).await;
+    assert_eq!(fixture.status(), SaveStatus::Saving);
+    open.send(()).unwrap();
+    assert!(fixture.driver.flush_blocking());
+    assert_eq!(fixture.saves(), vec![save_call(3)]);
+    assert_eq!(fixture.autosave.peek().doc_version(), 4);
+}
+
+async fn poll_once(future: std::pin::Pin<&mut impl Future<Output = ()>>) {
+    let mut future = future;
+    std::future::poll_fn(|context| {
+        let _ = future.as_mut().poll(context);
+        std::task::Poll::Ready(())
+    })
+    .await;
 }

@@ -14,9 +14,10 @@ O mapa aberto pela rota `/maps/:id` se salva sozinho no banco local (`LibraryRep
 
 ## Driver (`app/src/state/map_save_driver.rs`)
 
+- A gravação roda numa tarefa própria do tokio (`start`), com a resposta num `watch`: quem espera (o laço ou o `flush`) é quem anota, uma vez só. Ela anda mesmo com a thread da janela parada ou a moldura já desmontada.
 - `MapSaveDriver::new(Arc<dyn LibraryRepository>, MapSaveTarget { map: Signal<MapId>, editing: Signal<Option<MapEditing>>, autosave: Signal<MapAutosave> })`. Clonar divide o estado (`Notify` em `Arc`); `PartialEq` = o mesmo driver.
 - `run()`: laço sem fim — lê a `revision()` do `MapEditing`, salva o que venceu, senão dorme até o prazo (`timeout_at`) ou uma edição (`edited()` acorda). O documento é clonado **antes** do primeiro `await`: é o da revisão do job. Falha vai ao log (`map autosave failed`).
-- `edited()`, `retry_now()`, `flush() -> bool`: salva já o que espera (ou aguarda o que está a caminho) e devolve se tudo foi gravado.
+- `edited()`, `retry_now()`, `flush() -> bool`: salva já o que espera (ou aguarda o que está a caminho) e devolve se tudo foi gravado. `flush_blocking()`: o mesmo sem devolver a thread (`block_in_place` + `block_on`, pede o runtime de várias threads), para o fechamento da janela.
 
 ## Na tela (`app/src/routes/editor/autosave.rs`, `save_notice.rs`)
 
@@ -26,15 +27,21 @@ O mapa aberto pela rota `/maps/:id` se salva sozinho no banco local (`LibraryRep
 - A `EditorFrame` recebe `saving: Option<MapSaving>`: `TitleBar { save }` ("Salvo", "Salvando…" também em `Pending`, "Não salvo", "Salvamento parado"; `--error` nos dois últimos), `ViewportPane { notice }` com o `SaveNotice` (`div.editor-notice` no topo do `main`, `FormMessage` de erro + `SecondaryButton` pequeno; o `mousedown` não sobe ao viewport).
 - Avisos: `Failed` → "Erro ao salvar: não deu para gravar neste computador. Tentamos de novo em <n> s; não feche o app até salvar." (`n` = `RetryPlan.after`) + "Tentar agora"; `Conflict` (outra janela gravou) → "Recarregar o mapa"; `Gone` → "Voltar à biblioteca". Textos `editor-save-*` no `editor.ftl`. A leitura que falha ao abrir mostra "Não deu para abrir este mapa neste computador." (`editor-map-failed`).
 - **Parado = só leitura**: formas desabilitadas, sem seleção (`selects` falso, painel "Seleção" some), sem comandos de camada (`on_layer_event` `None`), sem desfazer/refazer, dica `editor-save-stopped-hint`.
-- **Saída** (os níveis do caminho passam pela `LeaveGuard`): limpo → sai; `Pending`/`Saving` com driver → `flush()` e sai se salvou; senão → `LeaveDialog` (`Dialog` `alert`, "Sair sem salvar?", "Ficar no mapa" · `PrimaryButton` destrutivo "Sair sem salvar"). Fechar a janela não passa pela guarda: o pendente se perde.
+- **Saída** (os níveis do caminho passam pela `LeaveGuard`): limpo → sai; `Pending`/`Saving` com driver → `flush()` e sai se salvou; senão → `LeaveDialog` (`Dialog` `alert`, "Sair sem salvar?", "Ficar no mapa" · `PrimaryButton` destrutivo "Sair sem salvar").
+- **Fechar a janela** (botão Fechar, Alt+F4, barra de tarefas): a `use_leave_guard` registra no `WindowChromeHandle` (`hold_close`) quem é perguntado antes; sai do contexto quando a moldura desmonta (`release_close`). A resposta é **síncrona**: `flush_blocking()` grava ali mesmo; gravou → a janela fecha; não gravou (falha, conflito, mapa sumido com mudança) → a janela fica e o mesmo `LeaveDialog` aparece, e "Sair sem salvar" chama `close_now()`.
+- A atualização encerra o processo (`install`), mas só é pedida na rota da biblioteca, depois de a saída do editor já ter gravado.
+- **Não coberto**: processo morto sem pedido de fechar (Gerenciador de Tarefas, desligar ou sair da conta do Windows: o `tao` não trata `WM_QUERYENDSESSION`) perde o que esperava o autosave.
 
 ## Testes
 
 - `cargo test -p daidalos-app state::map_autosave`: prazos, revisão certa, edição durante o salvamento, recuo 5/15/30, conflito, sumiço, disco que recusa (sem UI).
-- `cargo test -p daidalos-app state::map_save_driver`: `tokio::time::pause` + `ScriptedLibraryRepository` (a chamada leva só o `doc_version`; a revisão salva se confere pelo `latest_revision` limpo), `flush`.
+- `cargo test -p daidalos-app state::map_save_driver`: `tokio::time::pause` + `ScriptedLibraryRepository` (a chamada leva só o `doc_version`; a revisão salva se confere pelo `latest_revision` limpo), `flush`, `flush_blocking` (inclusive com uma gravação a caminho e o laço parado).
+- `routes::editor::tests::closing`: o fechamento segurado ou não, e o "Sair sem salvar" que fecha.
 - `routes::editor::save_notice`, `routes::editor::tests::autosave` (barra, aviso, só leitura, diálogo) e `routes::editor::open_map` ("Salvo" ao abrir) por `dioxus-ssr`.
 
 ## Armadilhas
 
+- Nada do fechamento pode esperar o `VirtualDom`: o `dioxus-desktop` aplica as edições num `requestAnimationFrame`, que não roda com a webview minimizada ou escondida, e o laço do autosave deixa de ser consultado. Por isso a gravação é uma tarefa do tokio e o fechamento a espera na própria thread.
+- O `dioxus-desktop` 0.7 não recusa um fechamento: só dá para trocar "fechar" por "esconder" (`set_close_behavior`) dentro do `CloseRequested`, e mostrar a janela de novo no evento seguinte.
 - O `use_reactive` do mapa aberto não pode pular "o primeiro efeito": na rota, o documento chega antes de os efeitos rodarem e o primeiro efeito já vê o mapa aberto. Compare o documento e a versão recebidos.
 - O link do caminho não tem atributo dinâmico: o teste o acha clicando cada `click` numa moldura igual até um tentar sair.

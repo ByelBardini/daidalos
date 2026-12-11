@@ -1,7 +1,7 @@
 //! O autosave na tela do editor: o mapa aberto e o estado do salvamento
 //! nascem juntos (e renascem no "Recarregar o mapa"), o driver roda numa
-//! tarefa da moldura e a saída pelo caminho passa pela guarda
-//! que salva antes ou pergunta "Sair sem salvar?".
+//! tarefa da moldura; a saída pelo caminho e o fechamento da janela passam
+//! pela guarda que salva antes ou pergunta "Sair sem salvar?".
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -14,7 +14,7 @@ use dioxus::prelude::*;
 use super::save_notice::{LeaveDialog, NoticeAction};
 use crate::editor::frame::TitleCrumb;
 use crate::editor::map_editing::MapEditing;
-use crate::services::LibraryRepository;
+use crate::services::{LibraryRepository, WindowChromeHandle};
 use crate::state::{MapAutosave, MapSaveDriver, MapSaveTarget, SaveStatus};
 
 /// O que a rota passa ao editor para salvar o mapa aberto: o id, o
@@ -187,7 +187,33 @@ pub(super) struct LeaveGuard {
 
 pub(super) fn use_leave_guard(saving: Option<MapSaving>) -> LeaveGuard {
     let pending = use_signal(|| None);
-    LeaveGuard { pending, saving }
+    let guard = LeaveGuard { pending, saving };
+    use_close_hold(guard.clone());
+    guard
+}
+
+/// Enquanto a moldura existe, o fechamento da janela pergunta à guarda; sem
+/// janela no contexto (testes, mockup), nada.
+fn use_close_hold(guard: LeaveGuard) {
+    let window = try_use_context::<WindowChromeHandle>();
+    let closing = window.clone();
+    let close = use_callback(move |()| {
+        if let Some(window) = &closing {
+            window.close_now();
+        }
+    });
+    let hold = use_callback(move |()| guard.holds_close(close));
+    let registering = window.clone();
+    use_hook(move || {
+        if let Some(window) = registering {
+            window.hold_close(hold);
+        }
+    });
+    use_drop(move || {
+        if let Some(window) = window {
+            window.release_close();
+        }
+    });
 }
 
 impl LeaveGuard {
@@ -199,6 +225,23 @@ impl LeaveGuard {
                 label: crumb.label,
             })
             .collect()
+    }
+
+    /// Grava já o que falta; `true` (a janela fica) só quando não gravou, e
+    /// aí o "Sair sem salvar?" espera com o `close`.
+    fn holds_close(&self, close: EventHandler<()>) -> bool {
+        let Some(saving) = &self.saving else {
+            return false;
+        };
+        let saved = match &saving.driver {
+            Some(driver) => driver.flush_blocking(),
+            None => saving.autosave.peek().is_clean(),
+        };
+        if !saved {
+            let mut pending = self.pending;
+            pending.set(Some(close));
+        }
+        !saved
     }
 
     fn wrap(&self, leave: EventHandler<()>) -> EventHandler<()> {
