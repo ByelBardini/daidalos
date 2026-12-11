@@ -1,7 +1,7 @@
 ---
 name: desenvolver-server
-description: Implementa uma fatia nova do server (Axum + SQLx + S3) nas camadas fixas do projeto — tipos da API em crates/api, valores compartilhados em crates/core, e no módulo do server domain, repository, service, routes, error e a fiação no mod.rs — na ordem certa, com a conferência de camadas provando que cada arquivo ficou na camada certa, que nenhum use aponta para trás e que a fatia terminou de ser ligada. Pergunta antes de qualquer coisa que saia do padrão (tabela nova, env var, lib de terceiro, mudança de contrato, rota sem autenticação, dado sem filtro por dono). Use quando o usuário pedir para implementar, criar ou adicionar endpoint, módulo, campo, regra, consulta ou feature no backend/server.
-argument-hint: [o que implementar + o módulo alvo — ex.: 'duplicar mapa em server/src/modules/maps']
+description: Implementa uma fatia nova do server (Axum + SQLx) nas camadas fixas do projeto — tipos da API em crates/api, valores compartilhados em crates/core, e no módulo do server domain, repository, service, routes, error e a fiação no mod.rs — na ordem certa, com a conferência de camadas provando que cada arquivo ficou na camada certa, que nenhum use aponta para trás e que a fatia terminou de ser ligada. Pergunta antes de qualquer coisa que saia do padrão (tabela nova, env var, lib de terceiro, mudança de contrato, rota sem autenticação, dado sem filtro por dono). Use quando o usuário pedir para implementar, criar ou adicionar endpoint, módulo, campo, regra, consulta ou feature no backend/server.
+argument-hint: [o que implementar + o módulo alvo — ex.: 'trocar a senha em server/src/modules/users']
 allowed-tools: Read, Grep, Glob, Edit, Write, AskUserQuestion, Bash(cargo:*), Bash(docker:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(ls:*), Bash(find:*)
 ---
 
@@ -33,22 +33,22 @@ Para refatorar o que já existe é `/refatorar-server`; para escrever os testes 
 | **rotas**           | borda HTTP: extrai `Json<…>`/`Path`/`Query` do `crates/api` e o `AuthUser`, uma chamada ao serviço, `?` traduz o erro                                                   | `<m>/routes.rs`                                            | regra, SQL                          |
 | **erro**            | `enum <M>Error` com `thiserror`, cada variante citando o valor recebido e a forma esperada; `impl IntoResponse` diz o status                                            | `<m>/error.rs`                                             | —                                   |
 | **fiação**          | `pub fn router() -> Router<AppState>` com as rotas do módulo; registrado em `server/src/app/`                                                                           | `<m>/mod.rs`                                               | lógica                              |
-| **porta**           | contrato de I/O que não é banco (storage S3, relógio, gerador de id, hash de senha): só `trait`                                                                         | `server/src/ports/<x>.rs` (adaptador em `server/src/infrastructure/<x>/`) | implementação           |
+| **porta**           | contrato de I/O que não é banco (relógio, gerador de id, hash de senha, token da sessão): só `trait`                                                                         | `server/src/ports/<x>.rs` (adaptador em `server/src/infrastructure/<x>/`) | implementação           |
 
 Pastas transversais do server (o "encanamento", fora da matriz de camadas): `server/src/app/` (monta o `Router` e o `AppState`, registra os módulos), `server/src/config/` (env), `server/src/database/` (pool e transação), `server/src/auth/` (extrator `AuthUser`, rate limit), `server/src/infrastructure/` (adaptadores), `server/src/lib/` (genérico sem domínio).
 
 ### O caminho de um pedido
 
 ```
-app ──tipo da API──► routes ──► service ──► repository ──► Postgres
-                     (extrai,      │            │
-                      AuthUser)    │◄── domínio ┘ (linha → domínio no repositório)
-                                   ├─► domain decide (usa valores do core)
-                                   ├─► repository grava (persiste ANTES de responder)
-                                   └─► domínio → tipo da API ──► resposta
+cliente ──tipo da API──► routes ──► service ──► repository ──► Postgres
+                         (extrai,      │            │
+                          AuthUser)    │◄── domínio ┘ (linha → domínio no repositório)
+                                       ├─► domain decide (usa valores do core)
+                                       ├─► repository grava (persiste ANTES de responder)
+                                       └─► domínio → tipo da API ──► resposta
 ```
 
-O molde vivo é o primeiro módulo completo do server (`users`/`sessions`, fase 2 da spec): quando ele existir com testes de unit e de integração, registre-o em `docs/context/server.md` como o molde e cite-o aqui.
+O molde vivo é `server/src/modules/sessions/`: todas as camadas, unit com fakes nomeados e integração em `server/tests/auth.rs` (contexto em `docs/context/server/auth.md`).
 
 ## Passo a passo
 
@@ -121,7 +121,7 @@ Cada item abaixo é uma decisão que **não é sua**. Junte as que aparecerem e 
 | **Tabela, coluna, índice ou enum novo**                                                       | é migração (`server/migrations/`), entrega própria e irreversível em produção sem outra migração          |
 | **Encanamento novo ou mudado** (`app/`, `database/`, `auth/`, `config/` do server)            | a forma do app, do pool e da sessão vale para todos os módulos (o que existe está em `docs/context/server.md`) |
 | **Env var nova**                                                                              | entra no `server/src/config/`, no `.env.example`, no compose e em quem a recebe                           |
-| **Mudança de contrato** (tipo da API, rota, status de erro)                                   | o app consome pelo mesmo `daidalos-api`; as duas pontas mudam juntas ou o app quebra                     |
+| **Mudança de contrato** (tipo da API, rota, status de erro)                                   | o contrato é o `daidalos-api`; quem consome muda junto ou quebra                     |
 | **Mudança no `MapDocument`**                                                                  | é `schema_version` nova e migração no core; arquivos `.daidalos` antigos precisam continuar abrindo       |
 | **Lib de terceiro nova**                                                                      | exige porta + adaptador, e a escolha da lib é do usuário                                                 |
 | **Rota sem autenticação**                                                                     | é furo consciente na sessão, não detalhe de implementação                                                |
@@ -135,10 +135,10 @@ Cada item abaixo é uma decisão que **não é sua**. Junte as que aparecerem e 
 
 - **A trait do repositório mora no módulo, não em `ports/`.** Porta é I/O que não é banco; o repositório é a fronteira do banco e tem o seu próprio lugar. O fake (`InMemory<M>Repository`) mora no `mod tests` do serviço ou no `test_support.rs` do server.
 - **`async fn` em trait** precisa de `Send` para atravessar o `tokio::spawn` do Axum; se o compilador reclamar de `Send`, confira a versão da doc antes de adicionar `async-trait` (dependência nova é pergunta).
-- **A conversão linha → domínio fica no repositório** (`impl TryFrom<MapRow> for Map`), e a domínio → tipo da API num `impl From` no `domain.rs` ou no `service.rs` (o tipo do domínio é local, então a regra de órfão deixa). O tipo da API nunca chega ao repositório.
+- **A conversão linha → domínio fica no repositório** (`impl TryFrom<UserRow> for User`), e a domínio → tipo da API num `impl From` no `domain.rs` ou no `service.rs` (o tipo do domínio é local, então a regra de órfão deixa). O tipo da API nunca chega ao repositório.
 - **`404` e não `403` para dado de outro dono**: `403` confirma que o id existe. O teste de isolamento confere o status e que o corpo não cita o dono.
 - **`deny_unknown_fields` não combina com `#[serde(flatten)]`.** Se o tipo precisar dos dois, é pergunta.
-- **`sqlx::query!` confere o SQL contra o banco em tempo de compilação** e precisa do `DATABASE_URL` ou do cache `.sqlx/` (`cargo sqlx prepare`). Sem nenhum dos dois, o build quebra antes do teste: o CI usa o cache versionado.
+- **`sqlx::query!` confere o SQL contra o banco em tempo de compilação** e precisa do `DATABASE_URL` ou do cache `.sqlx/` (`cargo sqlx prepare`). Sem nenhum dos dois, o build quebra antes do teste. Hoje o server só usa `sqlx::query` (conferido em execução): adotar `query!` pede cache versionado e CI ajustado.
 - **Erro de domínio que vira `500`** é variante sem status no `IntoResponse`. Toda variante nova entra no `match` do `into_response` — o compilador cobra o `match` exaustivo.
 
 ## Troubleshooting

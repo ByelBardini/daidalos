@@ -50,15 +50,15 @@ O fluxo é o da skill `testar`: auditoria → contexto da área → cenários do
 | o que                                                       | camada     | onde                                   | fake                                                                                           |
 | ----------------------------------------------------------- | ---------- | -------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | **Domínio** (regra do caso de uso, dono, versão, limites)   | unit       | `mod tests` do `domain.rs`             | nenhum; valores de fábrica → decisão                                                           |
-| **Serviço** (orquestração, ordem persistir → responder)     | unit       | `mod tests` do `service.rs`            | `InMemoryMapRepository`, `FakeClock`, `InMemoryObjectStorage` que guardam o que receberam     |
-| Porta e adaptador (`server/src/infrastructure/`)            | unit       | `mod tests` do adaptador               | o contrato da porta; S3 real só na integração                                                  |
+| **Serviço** (orquestração, ordem persistir → responder)     | unit       | `mod tests` do `service.rs`            | `InMemorySessionRepository`, `InMemoryUserRepository`, `FakeClock` que guardam o que receberam|
+| Porta e adaptador (`server/src/infrastructure/`)            | unit       | `mod tests` do adaptador               | o contrato da porta; o adaptador real também na integração                                                  |
 | **Borda HTTP**: tipo da API, status, erro → 4xx             | integração | `server/tests/<m>.rs`                  | nenhum: o `Router` real chamado por `tower::ServiceExt::oneshot`                               |
-| **Repositório**, migração e **isolamento por dono**         | integração | `server/tests/<m>.rs`                  | Postgres descartável por `#[sqlx::test]`: **"o usuário B não vê o mapa do A (404)"** é obrigatório para todo dado de usuário |
+| **Repositório**, migração e **isolamento por dono**         | integração | `server/tests/<m>.rs`                  | Postgres descartável por `#[sqlx::test]`: **"o usuário B não vê o dado do A (404)"** é obrigatório para todo dado de usuário |
 | Autenticação e sessão                                       | integração | `server/tests/auth.rs`                 | sessão real; o cenário negativo (sem token, token vencido) é o que prova a proteção           |
 
-- **Unit não sobe Axum.** `MapsService::new(fakes)` direto. O fake guarda o que recebeu em campo próprio (`saved: Vec<…>`), para o teste asserir com `assert_eq!` do argumento, não só "foi chamado".
-- **Ordem é cenário**: "o mapa é gravado antes da resposta" se prova pela ordem gravada no fake.
-- **Erro é asserido pela variante e pelo valor** (`assert!(matches!(err, MapsError::StaleVersion { expected: 3, got: 2 }))`), porque é isso que a borda traduz em status.
+- **Unit não sobe Axum.** `UsersService::new(fakes)` direto. O fake guarda o que recebeu em campo próprio (o `verified` do `RecordingPasswordHasher`), para o teste asserir com `assert_eq!` do argumento, não só "foi chamado".
+- **Ordem é cenário**: "a sessão é gravada antes de o token sair" se prova pela ordem gravada no fake.
+- **Erro é asserido pela variante e pelo valor** (`assert!(matches!(err, SessionsError::InvalidCredentials { username } if username == "mestre"))`), porque é isso que a borda traduz em status.
 - **Integração é cara**: um cenário por regra de contrato (status, forma, isolamento, autenticação, versão); a combinatória de valores fica no unit do domínio e do core.
 
 ## Lente do app
@@ -67,12 +67,12 @@ O fluxo é o da skill `testar`: auditoria → contexto da área → cenários do
 | ------------------------------------------------------------------------ | ---------- | -------------------------------------- | -------------------------------------------------------- |
 | Câmera (mundo ↔ tela, zoom no cursor, enquadrar)                         | sem UI     | `mod tests` do arquivo                 | nenhum                                                   |
 | Ferramenta do editor (prévia, comando gerado ao soltar, cancelar)        | sem UI     | `mod tests` do arquivo                 | nenhum; documento de fábrica                             |
-| Estado (autosave com debounce, indicador salvo/salvando/erro)            | sem UI     | `mod tests` do arquivo                 | `InMemoryRepository`, relógio falso                      |
-| Serviço (`LocalRepository`, `RemoteRepository`: erro traduzido, versão)  | sem UI     | `mod tests` do arquivo ou `app/tests/` | transporte HTTP falso nomeado; pasta temporária no local |
+| Estado (autosave com debounce, indicador salvo/salvando/erro)            | sem UI     | `mod tests` do arquivo                 | `ScriptedLibraryRepository`, relógio falso               |
+| Serviço (`LocalLibraryRepository` e stores: erro traduzido, versão)      | sem UI     | `mod tests` do arquivo ou `tests.rs`   | SQLite em memória ou pasta temporária; ids e relógio falsos |
 | Componente (tela, painel)                                                | componente | `mod tests` do arquivo                 | renderizado por `dioxus-ssr`; serviço falso nomeado      |
 
 - **Asserção pelo que o usuário vê**: o texto visível no HTML renderizado (título, rótulo, mensagem de estado), não classe CSS nem estrutura de `div`.
-- **Os estados obrigatórios** (vazio, carregando, erro, salvando, sem conexão) são cenário de toda tela com dado.
+- **Os estados obrigatórios** (vazio, carregando, erro, salvando) são cenário de toda tela com dado.
 
 ## Verificação
 

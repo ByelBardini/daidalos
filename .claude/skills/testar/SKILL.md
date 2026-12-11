@@ -19,7 +19,7 @@ O objetivo não é "ter teste": é ter **um teste que quebra quando o comportame
 2. **Vermelho primeiro.** Teste de comportamento novo roda e **falha pela razão certa** antes da implementação (é o TDD do `/planejamento`): falha no `assert`, não por erro de compilação. Para isso a função nasce com a assinatura e corpo `todo!()`, e o teste falha no `panic` do `todo!` ou no `assert` — o primeiro só vale enquanto a implementação não começou. Teste de bug **reproduz o bug** antes da correção e cita de onde veio (`// Regression: <o que quebrava> (#issue, SHA, data ou armadilha)`). Teste que já nasce verde precisa da prova de que falharia: quebre a regra de propósito, veja falhar, desfaça.
 3. **Cenário vem do contrato, não da linha.** Os testes nascem da lista "o que esta fonte promete" (passo 3): entradas válidas, bordas, erros, o que ela recusa. Nunca de "esta linha ainda não está coberta".
 4. **Lugar fixo** (CLAUDE.md): unit no `#[cfg(test)] mod tests` do próprio arquivo (ou no `tests.rs` irmão quando o arquivo passaria de 500 linhas); pela API pública em `<crate>/tests/`; integração do server (Router real, Postgres real) em `server/tests/`.
-5. **A unidade roda de verdade; só as bordas são falsas.** I/O externo entra por **fake nomeado** que implementa a trait da porta (`struct InMemoryObjectStorage`), nunca uma closure solta nem um framework de mock gerando a trait inteira.
+5. **A unidade roda de verdade; só as bordas são falsas.** I/O externo entra por **fake nomeado** que implementa a trait da porta (`struct InMemorySessionRepository`), nunca uma closure solta nem um framework de mock gerando a trait inteira.
 6. **Um cenário por teste, nome = situação + resultado**, em `snake_case`: `saving_with_a_stale_version_is_refused_with_stale_version`, não `test_save` nem `it_works`. Tabela de casos é um `const CASES` percorrido com a entrada na mensagem do `assert` (ou `rstest`, se o usuário aprovar a dependência).
 7. **Nada muda em produção "de passagem".** Bug achado enquanto se testa vira teste de regressão vermelho e item separado; a correção é outra entrega (ou a fase seguinte do plano). `#[ignore]` só com o motivo no atributo (`#[ignore = "…"]`).
 
@@ -75,10 +75,10 @@ Antes de escrever ou julgar qualquer teste, abra a fonte e liste **o que ela pro
 | cenário                                   | entrada                                              | resultado observável                                   | tipo       |
 | ----------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------ | ---------- |
 | porta encaixa no segmento sob o cursor    | parede `(0,0)→(4,0)`, cursor em `(2.1, 0.2)`         | abertura no segmento 0, posição `0.5`                  | feliz      |
-| porta maior que o segmento                | segmento de 1 célula, porta de 2                     | `OpeningError::TooWide { width: 2.0, segment: 1.0 }`   | borda      |
+| porta maior que o segmento                | segmento de 1 célula, porta de 2                     | `WallError::OpeningDoesNotFit { segment: 0, .. }`       | borda      |
 | mover o ponto da parede leva a porta junto| abertura em `0.5`, ponto final vai para `(8,0)`      | abertura continua em `0.5` do novo segmento            | borda      |
-| salvar com versão velha                   | `doc_version` 2, banco em 3                          | `MapsError::StaleVersion { expected: 3, got: 2 }`      | erro       |
-| mapa de outro usuário                     | id existente, dono diferente da sessão               | `404`, nunca vaza que existe                           | isolamento |
+| salvar com versão velha                   | `doc_version` 2, banco em 3                          | `LibraryFailure::VersionConflict`                      | erro       |
+| `/me` com o token de outra conta          | duas contas, token da segunda                        | só o dono daquele token                                | isolamento |
 
 Fontes dos cenários, nesta ordem: o doc da área e o `docs/spec.md` (regra de negócio), a assinatura e os tipos (o que entra, o que sai, as variantes do erro), os `return Err`, `?`, `if` e `match` da fonte (bordas e recusas), o teste existente (o que já está provado). Todo cenário de **erro** e de **borda** entra na lista; o feliz sozinho não é contrato. Cenário que a fonte promete e não cumpre é **bug**: regra 7.
 
@@ -89,7 +89,7 @@ Em modo **completar/auditar**, cruze a tabela com os testes existentes: cenário
 Para cada `erro` e `aviso`: abra o trecho com `Read` (offset/limit), confirme e classifique — confirmado, falso positivo (com o motivo) ou fora do escopo. Critérios que a receita não tem:
 
 - **`eco-do-fake`** é aceitável quando a unidade só repassa e o nome diz isso (`list_returns_the_repository_maps_untouched`). Se ela filtra, ordena ou converte, o teste tem que conferir a transformação.
-- **`so-verifica-chamada`** vira asserção dos argumentos gravados no fake (`assert_eq!(storage.put_keys, vec!["thumbs/maps/7.webp"])`) ou do efeito.
+- **`so-verifica-chamada`** vira asserção dos argumentos gravados no fake (`assert_eq!(hasher.verified_hashes(), vec!["plain$senha"])`) ou do efeito.
 - **`assercao-fraca`**: `is_err()` não basta quando o erro tem variante; `assert!(matches!(err, X::Y { .. }))` com o campo que importa.
 - **`assercao-tautologica`** com chamada dos dois lados (`assert_eq!(f(a), f(a))`) só prova determinismo; se é isso que o cenário quer (o render tem de dar a mesma imagem duas vezes), o nome diz.
 - **`fonte-sem-teste`** em `routes.rs` e `repository.rs`: provados pela integração (`server/tests/`), com Router real e Postgres real; registre qual teste de integração cobre em vez de criar unit vazio. Dispensam teste: `mod.rs` de fiação, `main.rs`, arquivo só de tipos sem construtor que valida, tipo da API sem validação própria.
@@ -100,13 +100,9 @@ Anatomia de um teste que vale:
 
 ```rust
 #[test]
-fn saving_with_a_stale_version_is_refused_with_stale_version() {
-    let stored = map_with_version(3);
-    let result = check_version(&stored, DocVersion::new(2));
-    assert!(matches!(
-        result,
-        Err(MapsError::StaleVersion { expected: 3, got: 2 })
-    ));
+fn session_expires_at_the_exact_instant() {
+    let session = session_from(START, SessionTerm::Transient);
+    assert!(session.is_expired_at(datetime!(2026-12-01 12:00 UTC)));
 }
 ```
 
@@ -166,9 +162,9 @@ Teste que muda só por rename é ajuste; teste que muda de **asserção** é mud
 ## Verificação por crate
 
 ```bash
-cargo test -p daidalos-core geometry::                         # todos os testes de um módulo (filtro por caminho)
-cargo test -p daidalos-core -- --exact geometry::opening::tests::opening_follows_the_moved_wall
-cargo test -p daidalos-core --test golden                       # um arquivo de tests/
+cargo test -p daidalos-core document::wall::                   # todos os testes de um módulo (filtro por caminho)
+cargo test -p daidalos-core -- --exact document::wall::tests::open_wall_with_two_points_has_one_segment_and_keeps_what_came_in
+cargo test -p daidalos-app --test texture_pack_files             # um arquivo de tests/
 cargo test -p daidalos-core --doc                               # só os doctests
 cargo test --workspace                                          # tudo
 ```
@@ -178,10 +174,10 @@ O nome do crate é o do `Cargo.toml` (`daidalos-core`), não a pasta. O filtro d
 Prova de que o teste morde (regra 1). O repo pode ter arquivo ainda não commitado, então a restauração é por cópia no scratchpad, nunca `git stash` nem `git checkout --`:
 
 ```bash
-cp crates/core/src/geometry/opening.rs "$SCRATCHPAD/opening.rs.bak"
-sed -i 's/position <= 1.0/position < 1.0/' crates/core/src/geometry/opening.rs
-cargo test -p daidalos-core geometry::opening   # 1 failed: o cenário da borda
-cp "$SCRATCHPAD/opening.rs.bak" crates/core/src/geometry/opening.rs
+cp server/src/modules/sessions/domain.rs "$SCRATCHPAD/domain.rs.bak"
+sed -i 's/now >= self.expires_at/now > self.expires_at/' server/src/modules/sessions/domain.rs
+cargo test -p daidalos-server sessions::domain   # 1 failed: o cenário da borda
+cp "$SCRATCHPAD/domain.rs.bak" server/src/modules/sessions/domain.rs
 ```
 
 O `cargo-mutants` (`cargo mutants --file <arquivo>`) faz essa prova em lote, trocando operadores e retornos e dizendo quais mutações nenhum teste pegou. Instalar é pergunta para o usuário; até lá, a inversão à mão.
@@ -191,11 +187,8 @@ Integração do server: nunca contra o Postgres do compose de desenvolvimento. O
 ```bash
 MSYS_NO_PATHCONV=1 docker run -d --name daidalos-testar -e POSTGRES_USER=daidalos -e POSTGRES_PASSWORD=daidalos -e POSTGRES_DB=daidalos -p 5470:5432 --tmpfs /var/lib/postgresql/data postgres:17-alpine
 export DATABASE_URL=postgres://daidalos:daidalos@localhost:5470/daidalos
-# S3 descartável, só para os testes que falam com o storage
-MSYS_NO_PATHCONV=1 docker run -d --name daidalos-testar-s3 -p 9470:9000 -e MINIO_ROOT_USER=daidalos -e MINIO_ROOT_PASSWORD=daidalos-dev-secret --tmpfs /data minio/minio server /data
-export S3_ENDPOINT=http://localhost:9470 S3_BUCKET=daidalos-test S3_ACCESS_KEY_ID=daidalos S3_SECRET_ACCESS_KEY=daidalos-dev-secret
-cargo test -p daidalos-server --test maps      # um arquivo de server/tests/
-docker rm -f daidalos-testar daidalos-testar-s3
+cargo test -p daidalos-server --test auth      # um arquivo de server/tests/
+docker rm -f daidalos-testar
 ```
 
 Golden da exportação: a imagem de referência mora em `crates/core/tests/golden/`; o teste compara com tolerância por pixel declarada no próprio teste e, quando falha, grava a imagem obtida ao lado (`*.actual.png`, fora do git) para comparar. Regravar a referência é passo consciente, dito no commit.
@@ -213,6 +206,6 @@ Golden da exportação: a imagem de referência mora em `crates/core/tests/golde
 ## Troubleshooting
 
 - **`error: no test target named …`**: o `--test` recebe o nome do arquivo de `tests/` sem `.rs`.
-- **`running 0 tests`**: o filtro não casou; confira o caminho do módulo (`geometry::opening::tests::…`) com `cargo test -p <crate> -- --list`.
+- **`running 0 tests`**: o filtro não casou; confira o caminho do módulo (`document::wall::tests::…`) com `cargo test -p <crate> -- --list`.
 - **`error: package ID specification … did not match`**: o `-p` é o nome do crate do `Cargo.toml`, não a pasta.
 - **`PoolTimedOut` / conexão recusada na integração**: o Postgres descartável não está de pé ou a porta é outra; `docker ps` e o `DATABASE_URL` exportado.

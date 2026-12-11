@@ -1,5 +1,5 @@
 ---
-description: Refatora um alvo do app (Dioxus desktop + editor em SVG) pela skill refatorar, somando a lente da stack do app — o documento do mapa é a única fonte do desenho; edição só por comando do core, com undo/redo; conta mundo ↔ tela só na câmera; dado só pelos services (Repository local ou remoto); regra que o servidor também usa no core, nunca reescrita; lib de terceiro no seu lugar. Diagnóstico → plano em fases de 5 arquivos → aprovação → execução.
+description: Refatora um alvo do app (Dioxus desktop + editor em SVG) pela skill refatorar, somando a lente da stack do app — o documento do mapa é a única fonte do desenho; edição só por comando do core, com undo/redo; conta mundo ↔ tela só na câmera; dado só pelos services (a biblioteca, pelo LibraryRepository sobre o SQLite local); regra que o servidor também usa no core, nunca reescrita; lib de terceiro no seu lugar. Diagnóstico → plano em fases de 5 arquivos → aprovação → execução.
 argument-hint: [pasta ou arquivo dentro de app/ — ex.: app/src/editor]
 allowed-tools: Skill, Read, Grep, Glob, Edit, Write, AskUserQuestion, Bash(cargo:*), Bash(cp:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(ls:*), Bash(find:*)
 ---
@@ -29,16 +29,16 @@ O fluxo é o da skill `refatorar`: Clippy no alvo → lentes por leitura → tri
 
 | O que                                                                          | Onde                                            | Regra                                                                    |
 | ------------------------------------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------ |
-| Raiz de composição: monta serviços, contexto, janela                           | `app/src/main.rs`                               | o único lugar que escolhe `LocalRepository` × `RemoteRepository`        |
-| Tela (login, biblioteca, editor, configurações)                                | `app/src/routes/`                               | compõe componentes; a lógica vai para `editor/`, `state/` ou o core      |
+| Raiz de composição: monta serviços, contexto, janela                           | `app/src/main.rs`                               | o único lugar que escolhe o adaptador de cada porta                      |
+| Tela (biblioteca, editor; configurações depois)                                | `app/src/routes/`                               | compõe componentes; a lógica vai para `editor/`, `state/` ou o core      |
 | Editor: viewport SVG, câmera, ferramentas, seleção, painéis                    | `app/src/editor/`                               | desenha o documento; edita só por comando do core                        |
 | Componente compartilhado por 2+ telas                                          | `app/src/components/`                           | primitivas de layout e de painel                                         |
 | Estado da aplicação (signals, contexto)                                        | `app/src/state/`                                | o documento salvo e a interação local separados                          |
-| Dado: Repository (local e remoto), cliente HTTP, credenciais                   | `app/src/services/`                             | a tela nunca chama o cliente HTTP nem lê arquivo direto                  |
+| Dado: `LibraryRepository` (SQLite), texturas, objetos, atualização             | `app/src/services/`                             | a tela nunca fala com o banco nem lê arquivo direto                      |
 | Texto da interface                                                             | `app/src/i18n/` (`.ftl`)                        | string de UI literal no RSX é achado                                     |
 | Tokens do tema (cor, espaço, raio, fonte)                                      | `app/assets/` (variáveis CSS)                   | cor crua no componente é achado                                          |
 | Regra do documento, geometria, snap, comando, render, exportação               | `crates/core`                                   | nunca reescrita no app                                                    |
-| Forma do que vem do servidor                                                   | `crates/api`                                    | struct local com os mesmos campos é duplicação                           |
+| Forma do que passa pela porta da biblioteca                                    | `crates/api`                                    | struct local com os mesmos campos é duplicação                           |
 
 ### O documento é a fonte; o comando é o único caminho de edição
 
@@ -53,21 +53,21 @@ O fluxo é o da skill `refatorar`: Clippy no alvo → lentes por leitura → tri
 - Componente acima de 60 linhas úteis: procurar responsabilidades (estado, layout, ação, desenho), não picar por tamanho. Hook próprio acima de 30, o mesmo teste.
 - Signal lido no corpo do componente que não precisa re-renderizar com ele (lido só num handler) é achado de re-render; a leitura vai para dentro do handler.
 - `use_effect` que copia um signal para outro é estado duplicado: o caminho é `use_memo` ou derivar na hora.
-- Recurso assíncrono (`use_resource`, `spawn`) que chama o cliente HTTP direto em vez do `services/` é achado.
+- Recurso assíncrono (`use_resource`, `spawn`) que fala com o banco ou o disco direto em vez de passar pelo `services/` é achado.
 - Estado vazio de **uma coleção** troca só o bloco dela; early return que descarta a coleção irmã é bug.
 - Componente que só uma tela usa mora junto dela; compartilhado de verdade vai para `components/`.
 - Função pura dentro de um arquivo de componente vai para um módulo irmão sem RSX, ou para o core, com teste sem UI.
 
 ### Interface
 
-- Antes da triagem de qualquer componente com RSX, leia `docs/context/app/interface.md` (quando existir): direção, tema escuro, tokens, estados obrigatórios (vazio, carregando, erro, salvando, sem conexão) e o que só a leitura confere.
+- Antes da triagem de qualquer componente com RSX, leia `docs/context/app/interface.md` (quando existir): direção, tema escuro, tokens, estados obrigatórios (vazio, carregando, erro, salvando) e o que só a leitura confere.
 - Cor, espaçamento ou raio literal no `style`/`class` em vez da variável do tema; ícone de ação sem nome acessível (`aria-label`); texto de UI fora do Fluent; transição em tudo (`transition: all`). Cada um entra no diagnóstico com o token ou a propriedade que fica no lugar.
 
 ### Testes
 
 - Unit no `mod tests` do arquivo (ou `tests.rs` irmão). Estado, câmera, ferramentas e seleção são testáveis sem UI: é lá que mora a lógica.
 - Componente: renderizado por `dioxus-ssr` e conferido pelo texto visível, nunca por classe CSS. Spec de interação (clique, arraste) que exija runtime de desktop é pergunta: dependência nova.
-- `Repository` falso nomeado (`InMemoryRepository`) para tela que carrega dado; nada de servidor real no teste do app.
+- Repositório falso nomeado (`ScriptedLibraryRepository`) para tela que carrega dado; nada de banco real no teste de tela.
 
 ## Verificação (da raiz)
 
@@ -80,7 +80,7 @@ Ao fim de cada fase, re-rode o Clippy no crate e repasse a lente nos arquivos to
 
 ## Docs
 
-- Tela, editor, estado ou serviço mudou → `docs/context/app.md` e o doc da área (`editor.md`, `library.md`…), com a linha no índice do hub.
+- Tela, editor, estado ou serviço mudou → `docs/context/app.md` e o doc da área (`editor.md`, `app/biblioteca.md`…), com a linha no índice do hub.
 - Padrão errado corrigido → a seção "Armadilhas" do doc da área (ou `docs/context/app/armadilhas*.md`, quando o hub tiver subpasta).
 
 ## Alvo

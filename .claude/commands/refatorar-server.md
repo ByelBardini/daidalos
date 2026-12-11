@@ -1,6 +1,6 @@
 ---
-description: Refatora um alvo do server (Axum + SQLx + S3) pela skill refatorar, somando a lente da stack do server — a borda só extrai o tipo da API e o AuthUser e delega, regra no domain (sem I/O) ou no core, repositório só consulta, lib de terceiro atrás de porta, todo dado filtrado pelo dono da sessão. Diagnóstico → plano em fases de 5 arquivos → aprovação → execução.
-argument-hint: [pasta ou arquivo dentro de server/ — ex.: server/src/modules/maps]
+description: Refatora um alvo do server (Axum + SQLx) pela skill refatorar, somando a lente da stack do server — a borda só extrai o tipo da API e o AuthUser e delega, regra no domain (sem I/O) ou no core, repositório só consulta, lib de terceiro atrás de porta, todo dado filtrado pelo dono da sessão. Diagnóstico → plano em fases de 5 arquivos → aprovação → execução.
+argument-hint: [pasta ou arquivo dentro de server/ — ex.: server/src/modules/sessions]
 allowed-tools: Skill, Read, Grep, Glob, Edit, Write, AskUserQuestion, Bash(cargo:*), Bash(docker:*), Bash(cp:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(ls:*), Bash(find:*)
 ---
 
