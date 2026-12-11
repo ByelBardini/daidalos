@@ -24,7 +24,7 @@ use crate::services::LibraryFailure;
 /// use daidalos_app::services::LibraryFailure;
 /// use daidalos_app::state::LoadState;
 ///
-/// assert_ne!(LoadState::Ready, LoadState::Failed(LibraryFailure::Offline));
+/// assert_ne!(LoadState::Ready, LoadState::Failed(LibraryFailure::Storage));
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoadState {
@@ -85,7 +85,7 @@ pub enum LibraryAction {
 ///
 /// let notice = LibraryNotice::ActionFailed {
 ///     action: LibraryAction::DuplicateMap,
-///     failure: LibraryFailure::Offline,
+///     failure: LibraryFailure::Storage,
 /// };
 /// assert_ne!(notice, LibraryNotice::VersionConflict);
 /// ```
@@ -359,8 +359,8 @@ impl LibraryView {
     /// use daidalos_app::state::{LibraryView, LoadState};
     ///
     /// let view = LibraryView::default();
-    /// let (failed, _) = view.on_fetched(&view.fetch_request(), Err(LibraryFailure::Offline));
-    /// assert_eq!(failed.load, LoadState::Failed(LibraryFailure::Offline));
+    /// let (failed, _) = view.on_fetched(&view.fetch_request(), Err(LibraryFailure::Storage));
+    /// assert_eq!(failed.load, LoadState::Failed(LibraryFailure::Storage));
     /// ```
     #[must_use]
     pub fn on_fetched(
@@ -390,7 +390,7 @@ impl LibraryView {
     /// use daidalos_app::services::LibraryFailure;
     /// use daidalos_app::state::{LibraryAction, LibraryView};
     ///
-    /// let failed = Err(LibraryFailure::Offline);
+    /// let failed = Err(LibraryFailure::Storage);
     /// let (view, effects) = LibraryView::default().on_action_done(LibraryAction::DuplicateMap, failed);
     /// assert!(view.notice.is_some() && effects.is_empty());
     /// ```

@@ -1,5 +1,4 @@
-//! O aviso do salvamento no topo do viewport (falha, sem conexão, grande
-//! demais, conflito, sumiço), o texto da recusa de vértice do rodapé e o
+//! O aviso do salvamento no topo do viewport (falha, conflito, sumiço), o texto da recusa de vértice do rodapé e o
 //! diálogo "Sair sem salvar?".
 
 use daidalos_core::document::OpeningKind;
@@ -11,7 +10,7 @@ use crate::components::{
 };
 use crate::editor::vertex_editing::VertexRefusal;
 use crate::i18n::{MessageArg, Translator, use_translator};
-use crate::state::{FailReason, SaveStatus, StopReason};
+use crate::state::{SaveStatus, StopReason};
 
 fn kind_arg(kind: OpeningKind) -> (&'static str, MessageArg) {
     let name = match kind {
@@ -56,7 +55,7 @@ pub(super) fn vertex_refusal_text(translator: &Translator, refusal: VertexRefusa
 pub(super) enum NoticeAction {
     /// "Tentar agora": salva sem esperar a próxima tentativa.
     Retry,
-    /// "Recarregar o mapa": lê de novo a versão do server.
+    /// "Recarregar o mapa": lê de novo a versão gravada.
     Reload,
     /// "Voltar à biblioteca": o mapa sumiu.
     Back,
@@ -79,10 +78,9 @@ fn notice_content(
 ) -> Option<(String, Option<NoticeAction>)> {
     match status {
         SaveStatus::Saved | SaveStatus::Pending | SaveStatus::Saving => None,
-        SaveStatus::Failed { retry, reason } => Some(failure_content(
-            translator,
-            retry.map(|plan| plan.after.as_secs()),
-            reason,
+        SaveStatus::Failed { retry } => Some((
+            failure_text(translator, retry.after.as_secs()),
+            Some(NoticeAction::Retry),
         )),
         SaveStatus::Stopped(StopReason::Conflict) => Some((
             translator.tr("editor-save-conflict"),
@@ -94,24 +92,10 @@ fn notice_content(
     }
 }
 
-fn failure_content(
-    translator: &Translator,
-    retry_secs: Option<u64>,
-    reason: FailReason,
-) -> (String, Option<NoticeAction>) {
-    match reason {
-        FailReason::Offline => (
-            translator.tr("editor-save-offline"),
-            Some(NoticeAction::Retry),
-        ),
-        FailReason::TooLarge => (translator.tr("editor-save-too-large"), None),
-        FailReason::Server => {
-            let seconds = retry_secs.map_or(0, |secs| u32::try_from(secs).unwrap_or(u32::MAX));
-            let args = [("seconds", MessageArg::from(seconds))];
-            let text = translator.tr_with("editor-save-server", &args);
-            (text, Some(NoticeAction::Retry))
-        }
-    }
+fn failure_text(translator: &Translator, retry_secs: u64) -> String {
+    let seconds = u32::try_from(retry_secs).unwrap_or(u32::MAX);
+    let args = [("seconds", MessageArg::from(seconds))];
+    translator.tr_with("editor-save-storage", &args)
 }
 
 /// O aviso em linha no topo do viewport (`div.editor-notice`): a mensagem de
@@ -139,7 +123,7 @@ pub(super) fn SaveNotice(status: SaveStatus, on_action: EventHandler<NoticeActio
     }
 }
 
-/// "Sair sem salvar?": as mudanças em `map_name` não chegaram ao server.
+/// "Sair sem salvar?": as mudanças em `map_name` não foram gravadas.
 /// "Ficar no mapa" (e Esc) chamam `on_stay`; "Sair sem salvar", `on_leave`.
 #[component]
 pub(super) fn LeaveDialog(

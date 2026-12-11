@@ -7,7 +7,6 @@
 library-crumb-library = Biblioteca
 library-crumb-trash = Lixeira
 library-crumb-search = Busca “{ $text }”
-library-sign-out = Sair da conta { $username }
 
 ## Painel de pastas, tags e lixeira
 
@@ -119,15 +118,14 @@ library-full-date =
 library-loading = Abrindo a biblioteca…
 library-empty-title = Nenhum mapa ainda
 library-empty-text = Crie o primeiro mapa ou uma pasta para a campanha.
-library-load-offline = Sem conexão com o servidor. Confira sua internet e tente de novo.
-library-load-unexpected = Algo deu errado do nosso lado. Tente de novo em instantes.
+library-load-failed = Não deu para abrir sua biblioteca neste computador.
 library-retry = Tentar de novo
 library-search-empty = Nenhum mapa com “{ $text }” no nome ou nas tags.
 library-tag-empty = Nenhum mapa com esta tag.
 
 ## Avisos de ação (LibraryNotice)
 
-library-notice-version-conflict = Este mapa mudou em outro computador. A biblioteca foi atualizada: confira o nome e renomeie de novo.
+library-notice-version-conflict = Este mapa mudou em outra janela do Daidalos. A biblioteca foi atualizada: confira o nome e renomeie de novo.
 library-notice-restored-to-root = “{ $name }” voltou para Biblioteca: a pasta “{ $origin }” está na lixeira.
 library-notice-restored-to-root-plain = “{ $name }” voltou para Biblioteca.
 library-notice-failed =
@@ -146,12 +144,12 @@ library-notice-failed =
         [purge] apagar de vez
        *[empty-trash] esvaziar a lixeira
     }. { $failure ->
-        [offline] Sem conexão com o servidor. Confira sua internet e tente de novo.
+        [storage] Não deu para ler ou gravar neste computador. Tente de novo.
         [not-found] O item não está mais aqui: foi apagado ou movido para a lixeira.
         [tag-exists] Já existe uma tag com esse nome.
         [folder-into-itself] Uma pasta não vai para dentro dela mesma.
         [folder-too-deep] As pastas vão até 16 níveis; escolha um destino mais acima.
-       *[unexpected] Algo deu errado do nosso lado. Tente de novo em instantes.
+       *[unexpected] Algo deu errado. Tente de novo.
     }
 
 ## Ações de um item (routes/library/item_menu.rs)

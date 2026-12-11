@@ -1,5 +1,5 @@
 //! "Mover para…": a árvore de destinos do `move_targets` (fase 11), com onde o
-//! item está e o que o server recusaria desabilitados. O botão diz o destino.
+//! item está e o que a biblioteca recusaria desabilitados. O botão diz o destino.
 
 use daidalos_api::library::FolderId;
 use dioxus::prelude::*;

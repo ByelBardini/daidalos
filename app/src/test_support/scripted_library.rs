@@ -15,7 +15,7 @@ use daidalos_api::tags::{CreateTagRequest, RenameTagRequest, TagListResponse, Ta
 use daidalos_api::trash::{RestoreResponse, TrashKind, TrashListResponse};
 
 use super::lock;
-use crate::services::{LibraryFailure, LibraryFuture, LibraryRepository, SessionToken};
+use crate::services::{LibraryFailure, LibraryFuture, LibraryRepository};
 
 /// Uma chamada recebida pelo [`ScriptedLibraryRepository`], com o que ela levou.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,29 +109,20 @@ impl ScriptedLibraryRepository {
 }
 
 impl LibraryRepository for ScriptedLibraryRepository {
-    fn list_maps<'a>(
-        &'a self,
-        _: &'a SessionToken,
-        query: &'a MapListQuery,
-    ) -> LibraryFuture<'a, MapListResponse> {
+    fn list_maps<'a>(&'a self, query: &'a MapListQuery) -> LibraryFuture<'a, MapListResponse> {
         self.answer(LibraryCall::ListMaps(query.clone()), &self.list_maps)
     }
 
-    fn create_map<'a>(
-        &'a self,
-        _: &'a SessionToken,
-        request: &'a CreateMapRequest,
-    ) -> LibraryFuture<'a, MapSummary> {
+    fn create_map<'a>(&'a self, request: &'a CreateMapRequest) -> LibraryFuture<'a, MapSummary> {
         self.answer(LibraryCall::CreateMap(request.clone()), &self.create_map)
     }
 
-    fn get_map<'a>(&'a self, _: &'a SessionToken, id: &'a MapId) -> LibraryFuture<'a, MapResponse> {
+    fn get_map<'a>(&'a self, id: &'a MapId) -> LibraryFuture<'a, MapResponse> {
         self.answer(LibraryCall::GetMap(id.clone()), &self.get_map)
     }
 
     fn rename_map<'a>(
         &'a self,
-        _: &'a SessionToken,
         id: &'a MapId,
         request: &'a RenameMapRequest,
     ) -> LibraryFuture<'a, MapSummary> {
@@ -141,7 +132,6 @@ impl LibraryRepository for ScriptedLibraryRepository {
 
     fn save_map_document<'a>(
         &'a self,
-        _: &'a SessionToken,
         id: &'a MapId,
         request: &'a SaveMapDocumentRequest,
     ) -> LibraryFuture<'a, MapSummary> {
@@ -151,7 +141,6 @@ impl LibraryRepository for ScriptedLibraryRepository {
 
     fn move_map<'a>(
         &'a self,
-        _: &'a SessionToken,
         id: &'a MapId,
         request: &'a MoveMapRequest,
     ) -> LibraryFuture<'a, MapSummary> {
@@ -159,25 +148,20 @@ impl LibraryRepository for ScriptedLibraryRepository {
         self.answer(call, &self.move_map)
     }
 
-    fn duplicate_map<'a>(
-        &'a self,
-        _: &'a SessionToken,
-        id: &'a MapId,
-    ) -> LibraryFuture<'a, MapSummary> {
+    fn duplicate_map<'a>(&'a self, id: &'a MapId) -> LibraryFuture<'a, MapSummary> {
         self.answer(LibraryCall::DuplicateMap(id.clone()), &self.duplicate_map)
     }
 
-    fn trash_map<'a>(&'a self, _: &'a SessionToken, id: &'a MapId) -> LibraryFuture<'a, ()> {
+    fn trash_map<'a>(&'a self, id: &'a MapId) -> LibraryFuture<'a, ()> {
         self.answer(LibraryCall::TrashMap(id.clone()), &self.trash_map)
     }
 
-    fn list_folders<'a>(&'a self, _: &'a SessionToken) -> LibraryFuture<'a, FolderListResponse> {
+    fn list_folders(&self) -> LibraryFuture<'_, FolderListResponse> {
         self.answer(LibraryCall::ListFolders, &self.list_folders)
     }
 
     fn create_folder<'a>(
         &'a self,
-        _: &'a SessionToken,
         request: &'a CreateFolderRequest,
     ) -> LibraryFuture<'a, FolderSummary> {
         self.answer(
@@ -188,7 +172,6 @@ impl LibraryRepository for ScriptedLibraryRepository {
 
     fn update_folder<'a>(
         &'a self,
-        _: &'a SessionToken,
         id: &'a FolderId,
         request: &'a UpdateFolderRequest,
     ) -> LibraryFuture<'a, FolderSummary> {
@@ -196,25 +179,20 @@ impl LibraryRepository for ScriptedLibraryRepository {
         self.answer(call, &self.update_folder)
     }
 
-    fn trash_folder<'a>(&'a self, _: &'a SessionToken, id: &'a FolderId) -> LibraryFuture<'a, ()> {
+    fn trash_folder<'a>(&'a self, id: &'a FolderId) -> LibraryFuture<'a, ()> {
         self.answer(LibraryCall::TrashFolder(id.clone()), &self.trash_folder)
     }
 
-    fn list_tags<'a>(&'a self, _: &'a SessionToken) -> LibraryFuture<'a, TagListResponse> {
+    fn list_tags(&self) -> LibraryFuture<'_, TagListResponse> {
         self.answer(LibraryCall::ListTags, &self.list_tags)
     }
 
-    fn create_tag<'a>(
-        &'a self,
-        _: &'a SessionToken,
-        request: &'a CreateTagRequest,
-    ) -> LibraryFuture<'a, TagSummary> {
+    fn create_tag<'a>(&'a self, request: &'a CreateTagRequest) -> LibraryFuture<'a, TagSummary> {
         self.answer(LibraryCall::CreateTag(request.clone()), &self.create_tag)
     }
 
     fn rename_tag<'a>(
         &'a self,
-        _: &'a SessionToken,
         id: &'a TagId,
         request: &'a RenameTagRequest,
     ) -> LibraryFuture<'a, TagSummary> {
@@ -222,13 +200,12 @@ impl LibraryRepository for ScriptedLibraryRepository {
         self.answer(call, &self.rename_tag)
     }
 
-    fn delete_tag<'a>(&'a self, _: &'a SessionToken, id: &'a TagId) -> LibraryFuture<'a, ()> {
+    fn delete_tag<'a>(&'a self, id: &'a TagId) -> LibraryFuture<'a, ()> {
         self.answer(LibraryCall::DeleteTag(id.clone()), &self.delete_tag)
     }
 
     fn set_map_tags<'a>(
         &'a self,
-        _: &'a SessionToken,
         id: &'a MapId,
         request: &'a SetMapTagsRequest,
     ) -> LibraryFuture<'a, MapSummary> {
@@ -236,29 +213,19 @@ impl LibraryRepository for ScriptedLibraryRepository {
         self.answer(call, &self.set_map_tags)
     }
 
-    fn list_trash<'a>(&'a self, _: &'a SessionToken) -> LibraryFuture<'a, TrashListResponse> {
+    fn list_trash(&self) -> LibraryFuture<'_, TrashListResponse> {
         self.answer(LibraryCall::ListTrash, &self.list_trash)
     }
 
-    fn restore<'a>(
-        &'a self,
-        _: &'a SessionToken,
-        kind: TrashKind,
-        id: &'a str,
-    ) -> LibraryFuture<'a, RestoreResponse> {
+    fn restore<'a>(&'a self, kind: TrashKind, id: &'a str) -> LibraryFuture<'a, RestoreResponse> {
         self.answer(LibraryCall::Restore(kind, id.to_owned()), &self.restore)
     }
 
-    fn purge<'a>(
-        &'a self,
-        _: &'a SessionToken,
-        kind: TrashKind,
-        id: &'a str,
-    ) -> LibraryFuture<'a, ()> {
+    fn purge<'a>(&'a self, kind: TrashKind, id: &'a str) -> LibraryFuture<'a, ()> {
         self.answer(LibraryCall::Purge(kind, id.to_owned()), &self.purge)
     }
 
-    fn empty_trash<'a>(&'a self, _: &'a SessionToken) -> LibraryFuture<'a, ()> {
+    fn empty_trash(&self) -> LibraryFuture<'_, ()> {
         self.answer(LibraryCall::EmptyTrash, &self.empty_trash)
     }
 }

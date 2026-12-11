@@ -1,6 +1,6 @@
 //! O autosave na tela do editor: o mapa aberto e o estado do salvamento
 //! nascem juntos (e renascem no "Recarregar o mapa"), o driver roda numa
-//! tarefa da moldura e a saída pelo caminho ou pelo Sair passa pela guarda
+//! tarefa da moldura e a saída pelo caminho passa pela guarda
 //! que salva antes ou pergunta "Sair sem salvar?".
 
 use std::cell::Cell;
@@ -12,12 +12,10 @@ use daidalos_core::document::MapDocument;
 use dioxus::prelude::*;
 
 use super::save_notice::{LeaveDialog, NoticeAction};
-use crate::editor::frame::{TitleBarAccount, TitleCrumb};
+use crate::editor::frame::TitleCrumb;
 use crate::editor::map_editing::MapEditing;
 use crate::services::LibraryRepository;
-use crate::state::{
-    MapAutosave, MapSaveDriver, MapSavePorts, MapSaveTarget, SaveStatus, SessionDriver,
-};
+use crate::state::{MapAutosave, MapSaveDriver, MapSaveTarget, SaveStatus};
 
 /// O que a rota passa ao editor para salvar o mapa aberto: o id, o
 /// `doc_version` lido e o que os botões do aviso fazem.
@@ -36,7 +34,7 @@ use crate::state::{
 /// ```
 #[derive(Clone, PartialEq)]
 pub struct MapSaveLink {
-    /// O mapa no server.
+    /// O mapa gravado.
     pub map: MapId,
     /// O `doc_version` do documento lido.
     pub doc_version: u64,
@@ -46,7 +44,7 @@ pub struct MapSaveLink {
     pub on_back: EventHandler<()>,
 }
 
-/// O salvamento visto pela moldura: o estado, o driver (sem o server no
+/// O salvamento visto pela moldura: o estado, o driver (sem o repositório no
 /// contexto, nenhum) e os botões do aviso.
 #[derive(Clone, PartialEq)]
 pub(super) struct MapSaving {
@@ -114,7 +112,7 @@ pub(super) fn use_map_saving(
     })
 }
 
-/// O driver, quando o server e a sessão estão no contexto (a rota); a
+/// O driver, quando o repositório está no contexto (a rota); a
 /// cena de carga e os testes da moldura não têm.
 fn use_save_driver(
     editing: Signal<Option<MapEditing>>,
@@ -123,7 +121,6 @@ fn use_save_driver(
 ) -> Option<MapSaveDriver> {
     let map = map.cloned();
     let repository = try_use_context::<Arc<dyn LibraryRepository>>();
-    let session = try_use_context::<SessionDriver>();
     let first = map.clone().unwrap_or_else(|| MapId::new(""));
     let mut map_signal = use_signal(move || first);
     use_effect(use_reactive!(|map| {
@@ -132,16 +129,12 @@ fn use_save_driver(
         }
     }));
     let driver = use_hook(move || {
-        let ports = MapSavePorts {
-            repository: repository?,
-            session: session?,
-        };
         let target = MapSaveTarget {
             map: map_signal,
             editing,
             autosave,
         };
-        Some(MapSaveDriver::new(ports, target))
+        Some(MapSaveDriver::new(repository?, target))
     });
     use_driver_tasks(editing, driver.clone());
     driver
@@ -206,17 +199,6 @@ impl LeaveGuard {
                 label: crumb.label,
             })
             .collect()
-    }
-
-    /// O Sair da conta passa pela guarda.
-    pub(super) fn guard_account(
-        &self,
-        account: Option<TitleBarAccount>,
-    ) -> Option<TitleBarAccount> {
-        account.map(|account| TitleBarAccount {
-            on_sign_out: self.wrap(account.on_sign_out),
-            username: account.username,
-        })
     }
 
     fn wrap(&self, leave: EventHandler<()>) -> EventHandler<()> {

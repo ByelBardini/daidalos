@@ -8,7 +8,6 @@ mod form_message;
 mod icon;
 mod icon_button;
 mod panel_section;
-mod password_field;
 mod primary_button;
 mod search_field;
 mod secondary_button;
@@ -22,7 +21,6 @@ pub use form_message::{FormMessage, FormMessageProps, FormMessageTone};
 pub use icon::{Icon, IconName, IconProps};
 pub use icon_button::{IconButton, IconButtonProps, IconButtonSize};
 pub use panel_section::{PanelSection, PanelSectionProps};
-pub use password_field::{PasswordField, PasswordFieldProps};
 pub use primary_button::{PrimaryButton, PrimaryButtonKind, PrimaryButtonProps};
 pub use search_field::{SearchField, SearchFieldProps};
 pub use secondary_button::{
@@ -127,24 +125,17 @@ mod tests {
     }
 
     #[test]
-    fn theme_has_the_auth_screen_classes() {
+    fn theme_has_the_form_and_window_classes() {
         let classes = css_after_root_tokens();
         let expected = [
-            ".auth-screen",
-            ".auth-art__map",
-            ".map-wall",
-            ".auth-column__body",
-            ".login-form",
             ".form-field__error",
             ".text-input[aria-invalid='true']",
-            ".password-input",
             ".form-message--error",
             ".checkbox-field__input:focus-visible + .checkbox-box",
             ".checkbox-box[data-checked='true']",
             ".primary-button--inline",
-            ".boot-status__detail",
-            ".title-bar__account",
-            ".title-bar__user",
+            ".boot-window",
+            ".boot-status",
             ".window-bar",
             ".window-drag",
             ".window-controls",

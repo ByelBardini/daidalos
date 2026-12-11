@@ -10,7 +10,6 @@ editor-breadcrumb-library = Biblioteca
 editor-untitled-map = Mapa sem nome
 editor-undo = Desfazer (Ctrl+Z)
 editor-redo = Refazer (Ctrl+Y)
-editor-sign-out = Sair da conta { $username }
 editor-crumb-opening = Abrindo…
 editor-crumb-not-found = Mapa não encontrado
 editor-crumb-unavailable = Mapa indisponível
@@ -21,16 +20,14 @@ editor-save-saved = Salvo
 editor-save-saving = Salvando…
 editor-save-failed = Não salvo
 editor-save-stopped = Salvamento parado
-editor-save-server = Não foi possível salvar: o servidor não respondeu. Tentamos de novo em { $seconds } s; não feche o app até salvar.
-editor-save-offline = Sem conexão com o servidor. As mudanças seguem só neste app aberto até a conexão voltar; não feche o app.
-editor-save-too-large = O mapa passou do limite de 8 MB do servidor. Desfaça as últimas mudanças para salvar de novo.
-editor-save-conflict = Este mapa mudou em outro computador. O salvamento parou para não apagar o que foi feito lá; recarregue para continuar (as mudanças daqui se perdem).
+editor-save-storage = Erro ao salvar: não deu para gravar neste computador. Tentamos de novo em { $seconds } s; não feche o app até salvar.
+editor-save-conflict = Este mapa mudou em outra janela do Daidalos. O salvamento parou para não apagar o que foi feito lá; recarregue para continuar (as mudanças daqui se perdem).
 editor-save-gone = Este mapa não está mais aqui. Ele foi apagado ou movido para a lixeira em outro lugar.
 editor-save-retry = Tentar agora
 editor-save-reload = Recarregar o mapa
 editor-save-stopped-hint = Edição parada: recarregue o mapa para continuar.
 editor-leave-title = Sair sem salvar?
-editor-leave-text = As últimas mudanças em “{ $name }” não chegaram ao servidor. Se sair agora, elas se perdem.
+editor-leave-text = As últimas mudanças em “{ $name }” não foram salvas. Se sair agora, elas se perdem.
 editor-leave-stay = Ficar no mapa
 editor-leave-confirm = Sair sem salvar
 
@@ -40,8 +37,7 @@ editor-map-opening = Abrindo o mapa…
 editor-map-not-found-title = Este mapa não está mais aqui
 editor-map-not-found-text = Ele foi apagado ou movido para a lixeira.
 editor-back-to-library = Voltar à biblioteca
-editor-map-offline = Sem conexão com o servidor. Confira sua internet e tente de novo.
-editor-map-unexpected = Algo deu errado do nosso lado. Tente de novo em instantes.
+editor-map-failed = Não deu para abrir este mapa neste computador.
 editor-map-retry = Tentar de novo
 
 ## Barra de ferramentas: nome, dica do rodapé e o rótulo acessível com o atalho

@@ -1,5 +1,5 @@
 //! A biblioteca roteada de verdade: a chegada lê a raiz, o mapa criado abre o
-//! editor e o "Sair" vai pela sessão.
+//! editor e a falha fica na biblioteca.
 
 use std::sync::Arc;
 
@@ -12,7 +12,7 @@ use daidalos_core::library::MapName;
 use crate::routes::Route;
 use crate::routes::library::fixtures::dom_events::{mount, rerender, submit};
 use crate::routes::library::fixtures::{map, ravenloft_view};
-use crate::routes::routed_test_app::{RoutedApp, signed_in_as};
+use crate::routes::routed_test_app::RoutedApp;
 use crate::services::LibraryFailure;
 use crate::state::{LibraryPlace, LibraryView};
 use crate::test_support::{LibraryCall, ScriptedLibraryRepository};
@@ -47,12 +47,12 @@ fn root_maps() -> LibraryView {
 }
 
 #[tokio::test]
-async fn arriving_signed_in_reads_the_root_and_shows_its_maps() {
+async fn arriving_reads_the_root_and_shows_its_maps() {
     let fake = Arc::new(answering_one_read(
         ScriptedLibraryRepository::default(),
         &root_maps(),
     ));
-    let mut app = RoutedApp::at(Route::Library {}, signed_in_as("mestre"), Arc::clone(&fake));
+    let mut app = RoutedApp::at(Route::Library {}, Arc::clone(&fake));
     let first = app.mount();
     assert!(first.contains("Abrindo a biblioteca…"), "{first}");
     let html = app.settle().await;
@@ -82,7 +82,7 @@ async fn arriving_reopens_the_place_the_view_already_holds() {
         ScriptedLibraryRepository::default(),
         &ravenloft_view(),
     ));
-    let mut app = RoutedApp::at(Route::Library {}, signed_in_as("mestre"), Arc::clone(&fake));
+    let mut app = RoutedApp::at(Route::Library {}, Arc::clone(&fake));
     app.hold_view(ravenloft_view());
     app.mount();
     app.settle().await;
@@ -111,7 +111,7 @@ async fn create_map_from_the_empty_library(
     };
     let fake =
         answering_one_read(ScriptedLibraryRepository::default(), &empty).with_create_map(created);
-    let mut app = RoutedApp::at(Route::Library {}, signed_in_as("mestre"), Arc::new(fake));
+    let mut app = RoutedApp::at(Route::Library {}, Arc::new(fake));
     mount(&mut app.dom);
     let _ = tokio::time::timeout(
         std::time::Duration::from_millis(20),
@@ -137,7 +137,7 @@ async fn a_created_map_opens_its_editor() {
 
 #[tokio::test]
 async fn a_map_that_fails_to_be_created_stays_in_the_library() {
-    let mut app = create_map_from_the_empty_library(Err(LibraryFailure::Offline)).await;
+    let mut app = create_map_from_the_empty_library(Err(LibraryFailure::Storage)).await;
     let html = app.settle().await;
     assert_eq!(app.route(), "/");
     assert!(!html.contains("Criar e abrir"), "the dialog closes: {html}");

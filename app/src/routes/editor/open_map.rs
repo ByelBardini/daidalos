@@ -1,9 +1,8 @@
-//! A rota `/maps/:id`: lê o mapa no server e abre a moldura do editor com o
-//! caminho, o fundo e o grid do documento. Enquanto lê, "Abrindo o mapa…";
-//! 404 (apagado, na lixeira ou de outro dono) mostra o "não encontrado"; um
-//! 401 encerra a sessão. A moldura edita o documento recebido e o salva
-//! sozinha (autosave com o `doc_version` lido); "Recarregar o mapa" lê de
-//! novo depois de um conflito.
+//! A rota `/maps/:id`: lê o mapa na biblioteca e abre a moldura do editor com
+//! o caminho, o fundo e o grid do documento. Enquanto lê, "Abrindo o mapa…";
+//! mapa apagado ou na lixeira mostra o "não encontrado". A moldura edita o
+//! documento recebido e o salva sozinha (autosave com o `doc_version` lido);
+//! "Recarregar o mapa" lê de novo depois de um conflito.
 
 use std::sync::Arc;
 
@@ -18,41 +17,27 @@ use crate::editor::frame::TitleCrumb;
 use crate::i18n::{Translator, use_translator};
 use crate::routes::Route;
 use crate::services::{LibraryFailure, LibraryRepository};
-use crate::state::{
-    CrumbLabel, LibraryDriver, LibraryPlace, LibraryView, SessionDriver, folder_path,
-};
+use crate::state::{CrumbLabel, LibraryDriver, LibraryPlace, LibraryView, folder_path};
 
 /// Onde a leitura do mapa está.
 #[derive(Debug, Clone, PartialEq)]
 enum MapOpening {
-    /// O `GET /maps/:id` ainda não respondeu.
+    /// A leitura ainda não terminou.
     Opening,
     /// O mapa chegou.
     Open(Box<MapResponse>),
-    /// 404: o mapa não existe para este dono.
+    /// O mapa não existe ou está na lixeira.
     NotFound,
-    /// Sem rede, resposta fora do contrato ou sessão encerrada.
-    Failed(LibraryFailure),
+    /// O banco não deixou ler.
+    Failed,
 }
 
-/// Lê o mapa com o token da sessão; um 401 encerra a sessão (a guarda leva
-/// ao login).
-async fn read_map(
-    repository: Arc<dyn LibraryRepository>,
-    session: SessionDriver,
-    id: MapId,
-) -> MapOpening {
-    let Some(token) = session.current_token() else {
-        return MapOpening::Failed(LibraryFailure::Unauthenticated);
-    };
-    match repository.get_map(&token, &id).await {
+/// Lê o mapa do repositório.
+async fn read_map(repository: Arc<dyn LibraryRepository>, id: MapId) -> MapOpening {
+    match repository.get_map(&id).await {
         Ok(map) => MapOpening::Open(Box::new(map)),
         Err(LibraryFailure::NotFound) => MapOpening::NotFound,
-        Err(LibraryFailure::Unauthenticated) => {
-            session.expire();
-            MapOpening::Failed(LibraryFailure::Unauthenticated)
-        }
-        Err(failure) => MapOpening::Failed(failure),
+        Err(_) => MapOpening::Failed,
     }
 }
 
@@ -64,19 +49,17 @@ async fn read_map(
 /// use daidalos_app::routes::{EditorRoute, Route};
 /// use dioxus::prelude::*;
 ///
-/// // `Route::Editor` mostra este componente; ele lê a sessão e a biblioteca do contexto.
+/// // `Route::Editor` mostra este componente; ele lê a biblioteca do contexto.
 /// assert_eq!(Route::Editor { id: "m1".to_owned() }.to_string(), "/maps/m1");
 /// # let _ = EditorRoute;
 /// ```
 #[component]
 pub fn EditorRoute(id: String) -> Element {
     let repository = use_context::<Arc<dyn LibraryRepository>>();
-    let session = use_context::<SessionDriver>();
     let view = use_context::<Signal<LibraryView>>();
     let back_to = use_back_to_library();
     let mut opening = use_resource(use_reactive!(|id| read_map(
         repository.clone(),
-        session.clone(),
         MapId::new(id)
     )));
     let state = opening.read().clone().unwrap_or(MapOpening::Opening);
@@ -101,9 +84,9 @@ pub fn EditorRoute(id: String) -> Element {
         }
         MapOpening::Opening => (None, Some(rsx! { MapOpeningStatus {} }), None),
         MapOpening::NotFound => (None, Some(rsx! { MapNotFound { back_to } }), None),
-        MapOpening::Failed(failure) => (
+        MapOpening::Failed => (
             None,
-            Some(rsx! { MapReadFailed { failure, on_retry: move |()| opening.restart() } }),
+            Some(rsx! { MapReadFailed { on_retry: move |()| opening.restart() } }),
             None,
         ),
     };
@@ -178,7 +161,7 @@ fn MapOpeningStatus() -> Element {
     }
 }
 
-/// O 404: o mapa sumiu (ou é de outro dono, que responde igual).
+/// O mapa sumiu.
 #[component]
 fn MapNotFound(back_to: Callback<LibraryPlace>) -> Element {
     let translator = use_translator();
@@ -196,15 +179,11 @@ fn MapNotFound(back_to: Callback<LibraryPlace>) -> Element {
 
 /// A leitura falhou: o aviso em linha e "Tentar de novo".
 #[component]
-fn MapReadFailed(failure: LibraryFailure, on_retry: EventHandler<()>) -> Element {
+fn MapReadFailed(on_retry: EventHandler<()>) -> Element {
     let translator = use_translator();
-    let key = match failure {
-        LibraryFailure::Offline => "editor-map-offline",
-        _ => "editor-map-unexpected",
-    };
     rsx! {
         div { class: "library-state",
-            FormMessage { tone: FormMessageTone::Error, text: translator.tr(key) }
+            FormMessage { tone: FormMessageTone::Error, text: translator.tr("editor-map-failed") }
             SecondaryButton {
                 label: translator.tr("editor-map-retry"),
                 onclick: move |_| on_retry.call(()),

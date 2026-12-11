@@ -1,6 +1,6 @@
 //! O autosave do mapa, puro: quando salvar, que revisão e com que
-//! `doc_version`, e o que cada resposta do server faz. O relógio vem por
-//! parâmetro; quem chama a rede é o [`MapSaveDriver`](super::MapSaveDriver).
+//! `doc_version`, e o que cada resposta do repositório faz. O relógio vem por
+//! parâmetro; quem grava é o [`MapSaveDriver`](super::MapSaveDriver).
 
 use std::time::Duration;
 
@@ -19,25 +19,6 @@ const RETRY_DELAYS: [Duration; 3] = [
     Duration::from_secs(30),
 ];
 
-/// Por que o último salvamento não chegou ao server.
-///
-/// # Examples
-///
-/// ```
-/// use daidalos_app::state::FailReason;
-///
-/// assert_ne!(FailReason::Offline, FailReason::Server);
-/// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FailReason {
-    /// O server não respondeu (rede, DNS, tempo esgotado).
-    Offline,
-    /// O server respondeu fora do contrato.
-    Server,
-    /// O documento passou do teto do server (413).
-    TooLarge,
-}
-
 /// Por que o autosave parou de vez.
 ///
 /// # Examples
@@ -49,9 +30,9 @@ pub enum FailReason {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StopReason {
-    /// O mapa mudou em outro lugar (409): salvar apagaria o que foi feito lá.
+    /// O mapa mudou em outro lugar: salvar apagaria o que foi feito lá.
     Conflict,
-    /// O mapa sumiu (404): apagado ou na lixeira.
+    /// O mapa sumiu: apagado ou na lixeira.
     Gone,
 }
 
@@ -87,7 +68,7 @@ pub struct RetryPlan {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaveStatus {
-    /// Tudo o que foi editado está no server.
+    /// Tudo o que foi editado está gravado.
     Saved,
     /// Há mudança esperando o prazo.
     Pending,
@@ -95,17 +76,15 @@ pub enum SaveStatus {
     Saving,
     /// O último salvamento falhou; `retry` é a próxima tentativa sozinha.
     Failed {
-        /// A próxima tentativa; `None` quando só uma mudança destrava.
-        retry: Option<RetryPlan>,
-        /// Por que falhou.
-        reason: FailReason,
+        /// A próxima tentativa.
+        retry: RetryPlan,
     },
     /// O autosave parou; a edição trava.
     Stopped(StopReason),
 }
 
 /// Um salvamento a fazer: a revisão do [`MapEditing`](crate::editor::map_editing::MapEditing)
-/// e o `doc_version` que o server espera.
+/// e o `doc_version` que o repositório espera.
 ///
 /// # Examples
 ///
@@ -123,26 +102,9 @@ pub struct SaveJob {
     pub doc_version: u64,
 }
 
-/// O que o driver faz depois de uma falha.
-///
-/// # Examples
-///
-/// ```
-/// use daidalos_app::state::AfterFailure;
-///
-/// assert_ne!(AfterFailure::Continue, AfterFailure::SessionExpired);
-/// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AfterFailure {
-    /// Segue o autosave (com nova tentativa ou parado).
-    Continue,
-    /// O token foi recusado (401): a sessão termina.
-    SessionExpired,
-}
-
 /// O autosave de um mapa aberto: 2 s depois da última mudança salva a revisão
-/// mais nova; sem rede ou com erro do server tenta de novo em 5, 15 e 30 s
-/// (teto 30, zera quando salva); conflito e sumiço param de vez.
+/// mais nova; quando gravar falha tenta de novo em 5, 15 e 30 s (teto 30, zera
+/// quando salva); conflito e sumiço param de vez.
 ///
 /// # Examples
 ///
@@ -167,13 +129,12 @@ pub struct MapAutosave {
     latest_revision: u64,
     due_at: Option<Instant>,
     in_flight: Option<SaveJob>,
-    failure: Option<FailReason>,
     failures: usize,
     stopped: Option<StopReason>,
 }
 
 impl MapAutosave {
-    /// O mapa como o server o tem: `doc_version` dele e a `revision` do
+    /// O mapa como está gravado: `doc_version` dele e a `revision` do
     /// documento aberto, já salva.
     ///
     /// # Examples
@@ -187,7 +148,6 @@ impl MapAutosave {
             latest_revision: revision,
             due_at: None,
             in_flight: None,
-            failure: None,
             failures: 0,
             stopped: None,
         }
@@ -206,12 +166,11 @@ impl MapAutosave {
         if self.in_flight.is_some() {
             return SaveStatus::Saving;
         }
-        if let Some(reason) = self.failure {
-            let retry = self.due_at.map(|at| RetryPlan {
-                at,
-                after: self.retry_delay(),
-            });
-            return SaveStatus::Failed { retry, reason };
+        if let Some(at) = self.due_at.filter(|_| self.is_retrying()) {
+            let after = self.retry_delay();
+            return SaveStatus::Failed {
+                retry: RetryPlan { at, after },
+            };
         }
         if self.has_unsaved() {
             SaveStatus::Pending
@@ -220,7 +179,7 @@ impl MapAutosave {
         }
     }
 
-    /// O `doc_version` que o server tem.
+    /// O `doc_version` gravado.
     ///
     /// # Examples
     ///
@@ -254,8 +213,7 @@ impl MapAutosave {
     }
 
     /// O documento mudou para `revision` em `now`: o prazo vai a `now + 2 s`.
-    /// Com uma nova tentativa marcada (sem rede, erro do server), ela fica
-    /// como está; o "grande demais" volta a esperar o prazo; parado, nada muda.
+    /// Com uma nova tentativa marcada, ela fica como está; parado, nada muda.
     ///
     /// # Examples
     ///
@@ -268,7 +226,6 @@ impl MapAutosave {
         if self.is_retrying() {
             return;
         }
-        self.failure = None;
         self.due_at = Some(now + SAVE_DELAY);
     }
 
@@ -292,7 +249,7 @@ impl MapAutosave {
         Some(job)
     }
 
-    /// O server guardou `job` e respondeu `doc_version`: zera as falhas; uma
+    /// `job` foi gravado e a versão passou a `doc_version`: zera as falhas; uma
     /// revisão mais nova que a do `job` continua esperando (o prazo dela, ou
     /// `now` se não tiver).
     ///
@@ -303,7 +260,6 @@ impl MapAutosave {
         self.in_flight = None;
         self.doc_version = doc_version;
         self.saved_revision = self.saved_revision.max(job.revision);
-        self.failure = None;
         self.failures = 0;
         if self.has_unsaved() && self.due_at.is_none() {
             self.due_at = Some(now);
@@ -316,7 +272,7 @@ impl MapAutosave {
     ///
     /// ```
     /// use daidalos_app::services::LibraryFailure;
-    /// use daidalos_app::state::{AfterFailure, MapAutosave, SaveStatus, StopReason};
+    /// use daidalos_app::state::{MapAutosave, SaveStatus, StopReason};
     /// use tokio::time::Instant;
     ///
     /// let now = Instant::now();
@@ -324,23 +280,18 @@ impl MapAutosave {
     /// autosave.edited(1, now);
     /// autosave.retry_now(now);
     /// let job = autosave.due(now).expect("due now");
-    /// let after = autosave.failed(job, &LibraryFailure::VersionConflict, now);
-    /// assert_eq!(after, AfterFailure::Continue);
+    /// autosave.failed(job, &LibraryFailure::VersionConflict, now);
     /// assert_eq!(autosave.status(), SaveStatus::Stopped(StopReason::Conflict));
     /// ```
-    pub fn failed(&mut self, job: SaveJob, failure: &LibraryFailure, now: Instant) -> AfterFailure {
+    pub fn failed(&mut self, job: SaveJob, failure: &LibraryFailure, now: Instant) {
         if self.in_flight == Some(job) {
             self.in_flight = None;
         }
         match failure {
-            LibraryFailure::Unauthenticated => return AfterFailure::SessionExpired,
             LibraryFailure::VersionConflict => self.stopped = Some(StopReason::Conflict),
             LibraryFailure::NotFound => self.stopped = Some(StopReason::Gone),
-            LibraryFailure::DocumentTooLarge => self.fail_without_retry(),
-            LibraryFailure::Offline => self.fail_with_retry(FailReason::Offline, now),
-            _ => self.fail_with_retry(FailReason::Server, now),
+            _ => self.fail_with_retry(now),
         }
-        AfterFailure::Continue
     }
 
     /// "Tentar agora": o prazo vira `now` (com mudança a salvar e sem parar).
@@ -354,7 +305,7 @@ impl MapAutosave {
         }
     }
 
-    /// Tudo o que foi editado está no server (parado sem mudança nova também
+    /// Tudo o que foi editado está gravado (parado sem mudança nova também
     /// conta): sair não perde nada.
     ///
     /// # Examples
@@ -378,7 +329,7 @@ impl MapAutosave {
     }
 
     const fn is_retrying(&self) -> bool {
-        matches!(self.failure, Some(FailReason::Offline | FailReason::Server))
+        self.failures > 0
     }
 
     fn retry_delay(&self) -> Duration {
@@ -386,15 +337,9 @@ impl MapAutosave {
         RETRY_DELAYS[index]
     }
 
-    fn fail_with_retry(&mut self, reason: FailReason, now: Instant) {
-        self.failure = Some(reason);
+    fn fail_with_retry(&mut self, now: Instant) {
         self.failures = self.failures.saturating_add(1);
         self.due_at = Some(now + self.retry_delay());
-    }
-
-    const fn fail_without_retry(&mut self) {
-        self.failure = Some(FailReason::TooLarge);
-        self.due_at = None;
     }
 }
 

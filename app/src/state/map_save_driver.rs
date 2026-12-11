@@ -1,7 +1,6 @@
 //! Executa o [`MapAutosave`] contra o `LibraryRepository`: vigia a revisão do
-//! mapa em edição, dorme até o prazo, manda o documento daquela revisão com o
-//! token da sessão e publica cada estado no `Signal<MapAutosave>` que a
-//! moldura lê.
+//! mapa em edição, dorme até o prazo, grava o documento daquela revisão e
+//! publica cada estado no `Signal<MapAutosave>` que a moldura lê.
 
 use std::pin::pin;
 use std::sync::Arc;
@@ -12,24 +11,14 @@ use dioxus::prelude::{ReadableExt, Signal, WritableExt};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
-use super::map_autosave::{AfterFailure, MapAutosave, SaveJob, SaveStatus};
-use super::session_driver::SessionDriver;
+use super::map_autosave::{MapAutosave, SaveJob, SaveStatus};
 use crate::editor::map_editing::MapEditing;
 use crate::services::{LibraryFailure, LibraryRepository};
-
-/// As portas do salvamento: o server e a sessão que dá o token.
-#[derive(Clone)]
-pub struct MapSavePorts {
-    /// As rotas da biblioteca (`PUT /maps/{id}/document`).
-    pub repository: Arc<dyn LibraryRepository>,
-    /// A sessão: o token e o `expire()` no 401.
-    pub session: SessionDriver,
-}
 
 /// O que o driver salva: o mapa, o documento em edição e o estado do autosave.
 #[derive(Clone, Copy)]
 pub struct MapSaveTarget {
-    /// O mapa no server.
+    /// O mapa gravado.
     pub map: Signal<MapId>,
     /// O documento em edição (`None` antes de abrir).
     pub editing: Signal<Option<MapEditing>>,
@@ -53,7 +42,7 @@ pub struct MapSaveTarget {
 /// ```
 #[derive(Clone)]
 pub struct MapSaveDriver {
-    ports: MapSavePorts,
+    repository: Arc<dyn LibraryRepository>,
     target: MapSaveTarget,
     wake: Arc<Notify>,
     settled: Arc<Notify>,
@@ -66,15 +55,15 @@ impl PartialEq for MapSaveDriver {
 }
 
 impl MapSaveDriver {
-    /// Liga o driver às portas e ao mapa.
+    /// Liga o driver ao repositório e ao mapa.
     ///
     /// # Examples
     ///
     /// Ver [`MapSaveDriver`].
     #[must_use]
-    pub fn new(ports: MapSavePorts, target: MapSaveTarget) -> Self {
+    pub fn new(repository: Arc<dyn LibraryRepository>, target: MapSaveTarget) -> Self {
         Self {
-            ports,
+            repository,
             target,
             wake: Arc::new(Notify::new()),
             settled: Arc::new(Notify::new()),
@@ -121,7 +110,7 @@ impl MapSaveDriver {
     }
 
     /// Salva já o que falta e espera a resposta, para sair: `true` quando
-    /// tudo está no server; `false` quando falhou ou parou com mudança.
+    /// tudo está gravado; `false` quando falhou ou parou com mudança.
     ///
     /// # Examples
     ///
@@ -197,10 +186,7 @@ impl MapSaveDriver {
     fn apply_failure(&self, job: SaveJob, failure: LibraryFailure, now: Instant) {
         tracing::warn!(%failure, revision = job.revision, "map autosave failed");
         let mut autosave = self.target.autosave;
-        let after = autosave.write().failed(job, &failure, now);
-        if after == AfterFailure::SessionExpired {
-            self.ports.session.expire();
-        }
+        autosave.write().failed(job, &failure, now);
     }
 
     /// O documento é lido antes do primeiro `await`: é o da revisão do `job`.
@@ -212,17 +198,9 @@ impl MapSaveDriver {
             .as_ref()
             .map(|state| state.document().clone())
             .ok_or(LibraryFailure::Unexpected)?;
-        let token = self
-            .ports
-            .session
-            .current_token()
-            .ok_or(LibraryFailure::Unauthenticated)?;
         let map = self.target.map.peek().clone();
         let request = SaveMapDocumentRequest::new(job.doc_version, document);
-        self.ports
-            .repository
-            .save_map_document(&token, &map, &request)
-            .await
+        self.repository.save_map_document(&map, &request).await
     }
 }
 

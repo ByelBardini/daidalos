@@ -1,16 +1,15 @@
-//! Binário do app desktop do Daidalos: monta a janela, as portas da sessão e
-//! abre a primeira tela pela guarda da sessão.
+//! Binário do app desktop do Daidalos: monta a janela e as portas e abre a
+//! biblioteca local.
 
 use std::sync::Arc;
 
 use daidalos_app::i18n::Translator;
 use daidalos_app::launch_options::{LaunchOptions, SceneMode};
-use daidalos_app::routes::{EditorScreen, Route, SessionPorts, use_session_root};
+use daidalos_app::routes::{EditorScreen, LibraryBoot, LibraryPorts, Route};
 use daidalos_app::services::{
-    CredentialStore, HttpAuthApi, IdSource, InMemoryObjectStore, InMemoryTextureStore,
-    KeyringCredentialStore, LocalObjectStore, LocalTextureStore, NativeFilePicker, ObjectStore,
-    RemoteLibraryRepository, ServerUrl, SystemWallClock, TextureFilePicker, TextureStore,
-    UuidV7IdSource, use_desktop_window_chrome,
+    IdSource, InMemoryObjectStore, InMemoryTextureStore, LocalLibraryOpener, LocalObjectStore,
+    LocalTextureStore, NativeFilePicker, ObjectStore, SystemWallClock, TextureFilePicker,
+    TextureStore, UuidV7IdSource, use_desktop_window_chrome,
 };
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder, icon_from_memory};
 use dioxus::prelude::*;
@@ -32,10 +31,10 @@ fn main() {
         .with_context_provider(|| Box::new(texture_store()))
         .with_context_provider(|| Box::new(texture_picker()))
         .with_context_provider(|| Box::new(object_store()));
-    // A cena de carga não fala com o server: abre o editor sem a guarda.
+    // A cena de carga não usa a biblioteca: abre o editor direto.
     match scene {
         SceneMode::Stress => launcher.launch(StressApp),
-        SceneMode::Normal => launcher.with_context(session_ports()).launch(App),
+        SceneMode::Normal => launcher.with_context(library_ports()).launch(App),
     }
 }
 
@@ -74,38 +73,14 @@ fn texture_picker() -> Arc<dyn TextureFilePicker> {
     Arc::new(NativeFilePicker)
 }
 
-/// O cliente do server (auth e biblioteca), o cofre, o token guardado e o
-/// relógio, antes da janela. Sem eles o
-/// app não tem como abrir sessão: sai citando o erro (o endereço do server vai
-/// só para o terminal, nunca para a interface).
-#[expect(
-    clippy::print_stderr,
-    reason = "saída de CLI antes da janela; o logger do Dioxus ainda não existe"
-)]
-fn session_ports() -> SessionPorts {
-    match build_session_ports() {
-        Ok(ports) => ports,
-        Err(error) => {
-            eprintln!("daidalos-app: {error}");
-            std::process::exit(1);
-        }
+/// A biblioteca local (que abre já com a tela de pé) e o relógio.
+fn library_ports() -> LibraryPorts {
+    let clock = Arc::new(SystemWallClock);
+    let opener = LocalLibraryOpener::in_data_dir(id_source(), clock.clone());
+    LibraryPorts {
+        opener: Arc::new(opener),
+        clock,
     }
-}
-
-fn build_session_ports() -> Result<SessionPorts, Box<dyn std::error::Error>> {
-    let server_url = ServerUrl::from_build()?;
-    let api = HttpAuthApi::new(server_url.clone())?;
-    let library = RemoteLibraryRepository::new(server_url)?;
-    let store = KeyringCredentialStore::open()?;
-    // Cofre ilegível abre o login; o `launch()` do driver lê de novo e registra o erro.
-    let stored = store.load().unwrap_or_default();
-    Ok(SessionPorts {
-        api: Arc::new(api),
-        store: Arc::new(store),
-        stored,
-        library: Arc::new(library),
-        clock: Arc::new(SystemWallClock),
-    })
 }
 
 /// `--stress-scene` abre a cena de carga (spec §9); argumento desconhecido
@@ -155,18 +130,17 @@ fn pt_br_translator() -> Translator {
     Translator::pt_br().expect("the embedded pt-BR .ftl files load (checked by i18n::tests)")
 }
 
-/// O app de verdade: a sessão no contexto e as rotas sob a guarda.
+/// O app de verdade: as rotas depois que a biblioteca abre.
 #[component]
 fn App() -> Element {
     let _ = use_desktop_window_chrome();
-    use_session_root(use_context::<SessionPorts>());
     rsx! {
         ThemeHead {}
-        Router::<Route> {}
+        LibraryBoot { Router::<Route> {} }
     }
 }
 
-/// A cena de carga (`--stress-scene`): o editor direto, sem sessão.
+/// A cena de carga (`--stress-scene`): o editor direto, sem biblioteca.
 #[component]
 fn StressApp() -> Element {
     let _ = use_desktop_window_chrome();

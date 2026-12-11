@@ -101,7 +101,7 @@ pub(super) fn name_error_text(
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RenameRequest {
-    /// O mapa e o `doc_version` do resumo: versão velha vira 409 no server.
+    /// O mapa e o `doc_version` do resumo: versão velha vira conflito ao salvar.
     Map {
         /// O mapa renomeado.
         id: MapId,

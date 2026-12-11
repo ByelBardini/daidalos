@@ -95,12 +95,3 @@ fn theme_has_the_library_screen_classes() {
         .collect();
     assert!(missing.is_empty(), "theme.css misses {missing:?}");
 }
-
-#[test]
-fn nothing_on_screen_shows_the_server_address() {
-    let html = render_screen(ravenloft_view());
-    assert!(
-        !html.contains("127.0.0.1") && !html.contains("http"),
-        "{html}"
-    );
-}

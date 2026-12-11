@@ -48,6 +48,6 @@ pub use shape_style::{
 pub use side_panels::{SidePanels, SidePanelsProps};
 pub use status_bar::{StatusBar, StatusBarProps};
 pub use style_bar::{StyleBar, StyleBarProps};
-pub use title_bar::{TitleBar, TitleBarAccount, TitleBarHistory, TitleCrumb};
+pub use title_bar::{TitleBar, TitleBarHistory, TitleCrumb};
 pub use tool_bar::{ToolBar, ToolBarProps};
 pub use wall_style::{WALL_PRESETS, WallStyle, WallStyleBar, WallStyleBarProps, WallStyleEdit};

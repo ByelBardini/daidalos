@@ -42,12 +42,12 @@ fn render(status: SaveStatus) -> String {
     dioxus_ssr::render(&dom)
 }
 
-fn failed(reason: FailReason, after_secs: Option<u64>) -> SaveStatus {
-    let retry = after_secs.map(|secs| RetryPlan {
+fn failed(after_secs: u64) -> SaveStatus {
+    let retry = RetryPlan {
         at: Instant::now(),
-        after: Duration::from_secs(secs),
-    });
-    SaveStatus::Failed { retry, reason }
+        after: Duration::from_secs(after_secs),
+    };
+    SaveStatus::Failed { retry }
 }
 
 /// Clica no único botão do aviso.
@@ -77,12 +77,12 @@ fn saved_pending_and_saving_show_no_notice() {
 }
 
 #[test]
-fn a_server_failure_says_when_it_tries_again_and_offers_to_try_now() {
-    let html = render(failed(FailReason::Server, Some(30)));
+fn a_save_the_disk_refuses_says_when_it_tries_again_and_offers_to_try_now() {
+    let html = render(failed(30));
     assert!(html.contains("class=\"editor-notice\""), "{html}");
     assert!(
         html.contains(
-            "Não foi possível salvar: o servidor não respondeu. Tentamos de novo em 30 s; não feche o app até salvar."
+            "Erro ao salvar: não deu para gravar neste computador. Tentamos de novo em 30 s; não feche o app até salvar."
         ),
         "{html}"
     );
@@ -92,30 +92,10 @@ fn a_server_failure_says_when_it_tries_again_and_offers_to_try_now() {
 }
 
 #[test]
-fn offline_says_the_changes_live_only_in_this_app() {
-    let html = render(failed(FailReason::Offline, Some(5)));
-    assert!(
-        html.contains("Sem conexão com o servidor. As mudanças seguem só neste app aberto até a conexão voltar; não feche o app."),
-        "{html}"
-    );
-    assert!(html.contains(">Tentar agora<"), "{html}");
-}
-
-#[test]
-fn too_large_asks_to_undo_and_has_no_button() {
-    let html = render(failed(FailReason::TooLarge, None));
-    assert!(
-        html.contains("O mapa passou do limite de 8 MB do servidor. Desfaça as últimas mudanças para salvar de novo."),
-        "{html}"
-    );
-    assert!(!html.contains("<button"), "{html}");
-}
-
-#[test]
 fn a_conflict_explains_and_offers_to_reload() {
     let html = render(SaveStatus::Stopped(StopReason::Conflict));
     assert!(
-        html.contains("Este mapa mudou em outro computador. O salvamento parou para não apagar o que foi feito lá; recarregue para continuar (as mudanças daqui se perdem)."),
+        html.contains("Este mapa mudou em outra janela do Daidalos. O salvamento parou para não apagar o que foi feito lá; recarregue para continuar (as mudanças daqui se perdem)."),
         "{html}"
     );
     assert!(html.contains(">Recarregar o mapa<"), "{html}");
@@ -135,10 +115,7 @@ fn a_gone_map_offers_the_way_back() {
 
 #[test]
 fn each_button_sends_its_action() {
-    assert_eq!(
-        click_the_button(failed(FailReason::Offline, Some(5))),
-        vec![NoticeAction::Retry]
-    );
+    assert_eq!(click_the_button(failed(5)), vec![NoticeAction::Retry]);
     assert_eq!(
         click_the_button(SaveStatus::Stopped(StopReason::Conflict)),
         vec![NoticeAction::Reload]
@@ -163,7 +140,7 @@ fn the_leave_dialog_names_the_map_and_puts_stay_first() {
     assert!(html.contains("role=\"alertdialog\""), "{html}");
     assert!(html.contains(">Sair sem salvar?</h2>"), "{html}");
     assert!(
-        html.contains("As últimas mudanças em “Cripta do Rei Afogado” não chegaram ao servidor. Se sair agora, elas se perdem."),
+        html.contains("As últimas mudanças em “Cripta do Rei Afogado” não foram salvas. Se sair agora, elas se perdem."),
         "{html}"
     );
     let stay = html.find(">Ficar no mapa<").expect("stay");

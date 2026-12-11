@@ -4,10 +4,6 @@ use super::*;
 
 const REFUSED: Result<(), LibraryFailure> = Err(LibraryFailure::NotFound);
 
-fn token() -> SessionToken {
-    SessionToken::new("t")
-}
-
 fn root_query() -> MapListQuery {
     MapListQuery {
         scope: daidalos_api::maps::MapScope::Folder(None),
@@ -79,26 +75,20 @@ fn requests() -> Requests {
 }
 
 async fn call_maps(repository: &ScriptedLibraryRepository, requests: &Requests) -> usize {
-    let (token, map) = (token(), MapId::new("m1"));
+    let map = MapId::new("m1");
     let answers = [
-        repository.list_maps(&token, &root_query()).await.err(),
+        repository.list_maps(&root_query()).await.err(),
+        repository.create_map(&requests.create_map).await.err(),
+        repository.get_map(&map).await.err(),
         repository
-            .create_map(&token, &requests.create_map)
+            .rename_map(&map, &requests.rename_map)
             .await
             .err(),
-        repository.get_map(&token, &map).await.err(),
+        repository.move_map(&map, &requests.move_map).await.err(),
+        repository.duplicate_map(&map).await.err(),
+        repository.trash_map(&map).await.err(),
         repository
-            .rename_map(&token, &map, &requests.rename_map)
-            .await
-            .err(),
-        repository
-            .move_map(&token, &map, &requests.move_map)
-            .await
-            .err(),
-        repository.duplicate_map(&token, &map).await.err(),
-        repository.trash_map(&token, &map).await.err(),
-        repository
-            .set_map_tags(&token, &map, &requests.set_tags)
+            .set_map_tags(&map, &requests.set_tags)
             .await
             .err(),
     ];
@@ -109,42 +99,35 @@ async fn call_folders_and_tags(
     repository: &ScriptedLibraryRepository,
     requests: &Requests,
 ) -> usize {
-    let (token, folder, tag) = (token(), FolderId::new("f1"), TagId::new("t1"));
+    let (folder, tag) = (FolderId::new("f1"), TagId::new("t1"));
     let answers = [
-        repository.list_folders(&token).await.err(),
+        repository.list_folders().await.err(),
         repository
-            .create_folder(&token, &requests.create_folder)
+            .create_folder(&requests.create_folder)
             .await
             .err(),
         repository
-            .update_folder(&token, &folder, &requests.update_folder)
+            .update_folder(&folder, &requests.update_folder)
             .await
             .err(),
-        repository.trash_folder(&token, &folder).await.err(),
-        repository.list_tags(&token).await.err(),
+        repository.trash_folder(&folder).await.err(),
+        repository.list_tags().await.err(),
+        repository.create_tag(&requests.create_tag).await.err(),
         repository
-            .create_tag(&token, &requests.create_tag)
+            .rename_tag(&tag, &requests.rename_tag)
             .await
             .err(),
-        repository
-            .rename_tag(&token, &tag, &requests.rename_tag)
-            .await
-            .err(),
-        repository.delete_tag(&token, &tag).await.err(),
+        repository.delete_tag(&tag).await.err(),
     ];
     count_refused(&answers)
 }
 
 async fn call_trash(repository: &ScriptedLibraryRepository) -> usize {
-    let token = token();
     let answers = [
-        repository.list_trash(&token).await.err(),
-        repository.restore(&token, TrashKind::Map, "m1").await.err(),
-        repository
-            .purge(&token, TrashKind::Folder, "f1")
-            .await
-            .err(),
-        repository.empty_trash(&token).await.err(),
+        repository.list_trash().await.err(),
+        repository.restore(TrashKind::Map, "m1").await.err(),
+        repository.purge(TrashKind::Folder, "f1").await.err(),
+        repository.empty_trash().await.err(),
     ];
     count_refused(&answers)
 }
@@ -174,12 +157,12 @@ async fn each_method_answers_from_its_own_queue_and_is_recorded_in_order() {
 async fn queue_answers_in_order_then_unexpected() {
     let repository = ScriptedLibraryRepository::default()
         .with_trash_map(Ok(()))
-        .with_trash_map(Err(LibraryFailure::Offline));
-    let (token, map) = (token(), MapId::new("m1"));
-    assert_eq!(repository.trash_map(&token, &map).await, Ok(()));
-    let second = repository.trash_map(&token, &map).await;
-    assert_eq!(second, Err(LibraryFailure::Offline));
-    let third = repository.trash_map(&token, &map).await;
+        .with_trash_map(Err(LibraryFailure::Storage));
+    let map = MapId::new("m1");
+    assert_eq!(repository.trash_map(&map).await, Ok(()));
+    let second = repository.trash_map(&map).await;
+    assert_eq!(second, Err(LibraryFailure::Storage));
+    let third = repository.trash_map(&map).await;
     assert_eq!(third, Err(LibraryFailure::Unexpected));
     assert_eq!(repository.calls(), vec![LibraryCall::TrashMap(map); 3]);
 }

@@ -17,12 +17,9 @@ fn saving_revision_one(start: Instant) -> (MapAutosave, SaveJob) {
 }
 
 /// A tentativa marcada de um `Failed`; outro estado, `None`.
-fn scheduled_retry(status: SaveStatus) -> Option<(RetryPlan, FailReason)> {
+fn scheduled_retry(status: SaveStatus) -> Option<RetryPlan> {
     match status {
-        SaveStatus::Failed {
-            retry: Some(plan),
-            reason,
-        } => Some((plan, reason)),
+        SaveStatus::Failed { retry } => Some(retry),
         _ => None,
     }
 }
@@ -96,14 +93,13 @@ fn an_edit_during_the_save_waits_its_own_deadline_with_the_new_version() {
 }
 
 #[test]
-fn offline_retries_after_five_fifteen_then_thirty_seconds_and_stays_at_thirty() {
+fn a_failed_save_retries_after_five_fifteen_then_thirty_seconds_and_stays_at_thirty() {
     let start = Instant::now();
     let (mut autosave, mut job) = saving_revision_one(start);
     let mut now = start + SAVE_DELAY;
     for expected in [5.0, 15.0, 30.0, 30.0] {
-        autosave.failed(job, &LibraryFailure::Offline, now);
-        let (plan, reason) = scheduled_retry(autosave.status()).expect("a retry");
-        assert_eq!(reason, FailReason::Offline);
+        autosave.failed(job, &LibraryFailure::Storage, now);
+        let plan = scheduled_retry(autosave.status()).expect("a retry");
         assert_eq!(
             (plan.at - now, plan.after),
             (secs(expected), secs(expected))
@@ -125,30 +121,24 @@ fn a_save_after_failures_resets_the_backoff() {
     autosave.saved(retry, 6, start + secs(15.0));
     autosave.edited(2, start + secs(20.0));
     let job = autosave.due(start + secs(22.0)).unwrap();
-    autosave.failed(job, &LibraryFailure::Offline, start + secs(22.0));
-    let (plan, _) = scheduled_retry(autosave.status()).expect("a retry");
+    autosave.failed(job, &LibraryFailure::Storage, start + secs(22.0));
+    let plan = scheduled_retry(autosave.status()).expect("a retry");
     assert_eq!(plan.after, secs(5.0));
 }
 
 #[test]
-fn an_unexpected_answer_is_a_server_failure_with_a_retry() {
+fn a_request_the_library_refuses_also_gets_a_retry() {
     let start = Instant::now();
     let (mut autosave, job) = saving_revision_one(start);
     autosave.failed(job, &LibraryFailure::Unexpected, start);
-    assert!(matches!(
-        autosave.status(),
-        SaveStatus::Failed {
-            retry: Some(_),
-            reason: FailReason::Server
-        }
-    ));
+    assert!(scheduled_retry(autosave.status()).is_some());
 }
 
 #[test]
 fn an_edit_while_a_retry_is_scheduled_keeps_the_retry_time() {
     let start = Instant::now();
     let (mut autosave, job) = saving_revision_one(start);
-    autosave.failed(job, &LibraryFailure::Offline, start);
+    autosave.failed(job, &LibraryFailure::Storage, start);
     autosave.edited(2, start + secs(4.0));
     assert_eq!(
         autosave.due(start + secs(5.0)).map(|job| job.revision),
@@ -160,7 +150,7 @@ fn an_edit_while_a_retry_is_scheduled_keeps_the_retry_time() {
 fn retry_now_makes_the_save_due_at_once() {
     let start = Instant::now();
     let (mut autosave, job) = saving_revision_one(start);
-    autosave.failed(job, &LibraryFailure::Offline, start);
+    autosave.failed(job, &LibraryFailure::Storage, start);
     autosave.retry_now(start + secs(1.0));
     assert_eq!(
         autosave.due(start + secs(1.0)).map(|job| job.revision),
@@ -172,8 +162,7 @@ fn retry_now_makes_the_save_due_at_once() {
 fn a_conflict_stops_and_later_edits_change_nothing() {
     let start = Instant::now();
     let (mut autosave, job) = saving_revision_one(start);
-    let after = autosave.failed(job, &LibraryFailure::VersionConflict, start);
-    assert_eq!(after, AfterFailure::Continue);
+    autosave.failed(job, &LibraryFailure::VersionConflict, start);
     autosave.edited(2, start + secs(1.0));
     autosave.retry_now(start + secs(1.0));
     assert_eq!(autosave.status(), SaveStatus::Stopped(StopReason::Conflict));
@@ -194,35 +183,5 @@ fn a_stop_with_unsaved_changes_is_not_clean() {
     let start = Instant::now();
     let (mut autosave, job) = saving_revision_one(start);
     autosave.failed(job, &LibraryFailure::VersionConflict, start);
-    assert!(!autosave.is_clean());
-}
-
-#[test]
-fn too_large_has_no_retry_until_the_next_edit() {
-    let start = Instant::now();
-    let (mut autosave, job) = saving_revision_one(start);
-    autosave.failed(job, &LibraryFailure::DocumentTooLarge, start);
-    assert_eq!(
-        autosave.status(),
-        SaveStatus::Failed {
-            retry: None,
-            reason: FailReason::TooLarge
-        }
-    );
-    assert_eq!(autosave.due(start + secs(600.0)), None);
-    autosave.edited(2, start + secs(10.0));
-    assert_eq!(autosave.status(), SaveStatus::Pending);
-    assert_eq!(
-        autosave.due(start + secs(12.0)).map(|job| job.revision),
-        Some(2)
-    );
-}
-
-#[test]
-fn a_refused_token_asks_to_end_the_session() {
-    let start = Instant::now();
-    let (mut autosave, job) = saving_revision_one(start);
-    let after = autosave.failed(job, &LibraryFailure::Unauthenticated, start);
-    assert_eq!(after, AfterFailure::SessionExpired);
     assert!(!autosave.is_clean());
 }

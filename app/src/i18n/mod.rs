@@ -27,10 +27,6 @@ const PT_BR_SOURCES: &[FtlSource] = &[
         text: include_str!("pt-BR/editor.ftl"),
     },
     FtlSource {
-        path: "app/src/i18n/pt-BR/auth.ftl",
-        text: include_str!("pt-BR/auth.ftl"),
-    },
-    FtlSource {
         path: "app/src/i18n/pt-BR/window.ftl",
         text: include_str!("pt-BR/window.ftl"),
     },
@@ -371,7 +367,7 @@ mod tests {
 
     #[test]
     fn auth_screens_texts_are_loaded() {
-        assert_eq!(translator().tr("auth-submit-busy"), "Entrando…");
+        assert_eq!(translator().tr("library-creating"), "Criando…");
     }
 
     #[test]

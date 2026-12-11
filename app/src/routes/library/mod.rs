@@ -85,8 +85,6 @@ pub struct LibraryEvents {
     pub purge: EventHandler<TrashItem>,
     /// "Esvaziar lixeira" confirmado.
     pub empty_trash: EventHandler<()>,
-    /// O "Sair" da conta.
-    pub sign_out: EventHandler<()>,
     /// "Tentar de novo" depois de uma leitura que falhou.
     pub retry: EventHandler<()>,
 }
@@ -121,11 +119,10 @@ pub struct LibraryEvents {
 ///         restore: EventHandler::new(|_| {}),
 ///         purge: EventHandler::new(|_| {}),
 ///         empty_trash: ignore,
-///         sign_out: ignore,
 ///         retry: ignore,
 ///     };
 ///     let view = LibraryView::default();
-///     rsx! { LibraryScreen { view, now: UnixMillis::new(0), username: "mestre", on } }
+///     rsx! { LibraryScreen { view, now: UnixMillis::new(0), on } }
 /// }
 /// # let mut dom = VirtualDom::new(library);
 /// # dom.provide_root_context(Translator::pt_br().expect("pt-BR loads"));
@@ -136,7 +133,6 @@ pub struct LibraryEvents {
 pub fn LibraryScreen(
     view: LibraryView,
     now: UnixMillis,
-    #[props(into)] username: String,
     on: LibraryEvents,
     #[props(default)] offset: UtcOffset,
 ) -> Element {
@@ -146,12 +142,7 @@ pub fn LibraryScreen(
     let creates = area_creates(&view);
     rsx! {
         div { class: "library-frame",
-            LibraryBar {
-                crumbs: breadcrumb(&view),
-                username,
-                on_open: on.open_place,
-                on_sign_out: on.sign_out,
-            }
+            LibraryBar { crumbs: breadcrumb(&view), on_open: on.open_place }
             SidePanel { view: view.clone(), actions }
             main {
                 class: "library-main",
@@ -174,9 +165,9 @@ fn LibraryArea(view: LibraryView, now: LocalNow, actions: LibraryActions) -> Ele
     let title = area_title(&translator, &view);
     match view.load {
         LoadState::Loading => rsx! { LibraryLoading { title } },
-        LoadState::Failed(failure) => rsx! {
+        LoadState::Failed(_) => rsx! {
             LibraryHead { title, meta: String::new() }
-            LoadFailed { failure, on_retry: actions.on.retry }
+            LoadFailed { on_retry: actions.on.retry }
         },
         LoadState::Ready => rsx! { ReadyArea { view, now, actions } },
     }
@@ -209,7 +200,7 @@ fn ReadyArea(view: LibraryView, now: LocalNow, actions: LibraryActions) -> Eleme
     if first_use {
         return rsx! {
             LibraryHead { title, meta }
-            if let Some(notice) = notice {
+                if let Some(notice) = notice {
                 NoticeMessage { notice }
             }
             EmptyLibrary {

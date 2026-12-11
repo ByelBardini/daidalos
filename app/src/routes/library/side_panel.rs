@@ -89,7 +89,7 @@ fn children_by_parent(
 }
 
 /// As linhas visíveis da árvore em pré-ordem: a raiz e, dentro de cada pasta
-/// aberta, as filhas na ordem do server.
+/// aberta, as filhas na ordem da biblioteca.
 fn tree_rows(view: &LibraryView, expansion: &TreeExpansion) -> Vec<TreeRow> {
     let children = children_by_parent(&view.folders.folders);
     let path = open_path(view);

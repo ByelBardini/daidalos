@@ -1,7 +1,6 @@
 use std::future::Future;
 use std::time::Duration;
 
-use daidalos_api::auth::{SessionUser, UserRole};
 use daidalos_api::library::UnixMillis;
 use daidalos_api::maps::MapPreview;
 use daidalos_core::commands::EditCommand;
@@ -11,16 +10,11 @@ use dioxus::core::{RuntimeGuard, ScopeId, VNode, VirtualDom};
 use dioxus::prelude::Element;
 
 use super::*;
-use crate::services::{CredentialStore, SessionToken};
-use crate::state::{FailReason, SessionPhase, SignedOutNotice};
-use crate::test_support::{
-    InMemoryCredentialStore, LibraryCall, ScriptedAuthApi, ScriptedLibraryRepository,
-};
+use crate::test_support::{LibraryCall, ScriptedLibraryRepository};
 
 struct DriverFixture {
     driver: MapSaveDriver,
     repository: Arc<ScriptedLibraryRepository>,
-    phase: Signal<SessionPhase>,
     editing: Signal<Option<MapEditing>>,
     autosave: Signal<MapAutosave>,
     _runtime: RuntimeGuard,
@@ -31,27 +25,11 @@ fn empty_app() -> Element {
     VNode::empty()
 }
 
-fn token() -> SessionToken {
-    SessionToken::new("guardado")
-}
-
-fn signed_in() -> SessionPhase {
-    SessionPhase::SignedIn {
-        user: SessionUser {
-            id: String::from("1"),
-            username: String::from("mestre"),
-            role: UserRole::Admin,
-        },
-        token: token(),
-        remember: true,
-    }
-}
-
 fn crypt() -> MapDocument {
     MapDocument::new(DocumentName::new("Cripta").unwrap())
 }
 
-/// O resumo que o server devolve depois de salvar, com `doc_version`.
+/// O resumo que o repositório devolve depois de salvar, com `doc_version`.
 fn saved_as(doc_version: u64) -> MapSummary {
     let name = MapName::new("Cripta").unwrap();
     MapSummary {
@@ -72,29 +50,20 @@ impl DriverFixture {
         // O `Signal` só nasce e só é escrito dentro de um runtime do Dioxus.
         let dom = VirtualDom::new(empty_app);
         let runtime = RuntimeGuard::new(dom.runtime());
-        let phase = dom.in_scope(ScopeId::ROOT, || Signal::new(signed_in()));
         let editing = dom.in_scope(ScopeId::ROOT, || {
             Signal::new(Some(MapEditing::new(crypt())))
         });
         let autosave = dom.in_scope(ScopeId::ROOT, || Signal::new(MapAutosave::new(3, 0)));
         let map = dom.in_scope(ScopeId::ROOT, || Signal::new(MapId::new("m1")));
-        let store = Arc::new(InMemoryCredentialStore::default());
-        store.save(&token()).unwrap();
-        let session = SessionDriver::new(Arc::new(ScriptedAuthApi::default()), store, phase);
         let repository = Arc::new(repository);
-        let ports = MapSavePorts {
-            repository: repository.clone(),
-            session,
-        };
         let target = MapSaveTarget {
             map,
             editing,
             autosave,
         };
         Self {
-            driver: MapSaveDriver::new(ports, target),
+            driver: MapSaveDriver::new(repository.clone(), target),
             repository,
-            phase,
             editing,
             autosave,
             _runtime: runtime,
@@ -177,7 +146,7 @@ async fn nothing_is_sent_before_two_seconds_without_edits() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_next_save_sends_the_doc_version_the_server_answered() {
+async fn the_next_save_sends_the_doc_version_the_library_answered() {
     let repository = ScriptedLibraryRepository::default()
         .with_save_map_document(Ok(saved_as(4)))
         .with_save_map_document(Ok(saved_as(5)));
@@ -195,22 +164,16 @@ async fn the_next_save_sends_the_doc_version_the_server_answered() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn offline_tries_again_by_itself_five_seconds_later() {
+async fn a_save_the_disk_refuses_is_tried_again_five_seconds_later() {
     let repository = ScriptedLibraryRepository::default()
-        .with_save_map_document(Err(LibraryFailure::Offline))
+        .with_save_map_document(Err(LibraryFailure::Storage))
         .with_save_map_document(Ok(saved_as(4)));
     let fixture = DriverFixture::new(repository);
     fixture
         .run_while(async {
             fixture.edit();
             wait(3).await;
-            assert!(matches!(
-                fixture.status(),
-                SaveStatus::Failed {
-                    reason: FailReason::Offline,
-                    ..
-                }
-            ));
+            assert!(matches!(fixture.status(), SaveStatus::Failed { .. }));
             wait(5).await;
         })
         .await;
@@ -237,25 +200,6 @@ async fn retry_now_saves_without_waiting_the_backoff() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_refused_token_ends_the_session() {
-    let repository = ScriptedLibraryRepository::default()
-        .with_save_map_document(Err(LibraryFailure::Unauthenticated));
-    let fixture = DriverFixture::new(repository);
-    fixture
-        .run_while(async {
-            fixture.edit();
-            wait(3).await;
-        })
-        .await;
-    assert_eq!(
-        *fixture.phase.peek(),
-        SessionPhase::SignedOut {
-            notice: Some(SignedOutNotice::SessionEnded)
-        }
-    );
-}
-
-#[tokio::test(start_paused = true)]
 async fn flush_saves_a_pending_change_at_once_and_says_it_is_saved() {
     let fixture = DriverFixture::new(
         ScriptedLibraryRepository::default().with_save_map_document(Ok(saved_as(4))),
@@ -270,7 +214,7 @@ async fn flush_saves_a_pending_change_at_once_and_says_it_is_saved() {
 #[tokio::test(start_paused = true)]
 async fn flush_says_no_when_the_save_fails() {
     let repository =
-        ScriptedLibraryRepository::default().with_save_map_document(Err(LibraryFailure::Offline));
+        ScriptedLibraryRepository::default().with_save_map_document(Err(LibraryFailure::Storage));
     let fixture = DriverFixture::new(repository);
     fixture.edit();
     assert!(!fixture.driver.flush().await);

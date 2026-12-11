@@ -12,9 +12,9 @@ use super::{LibraryEvents, LibraryScreen, NewItemName, NewItemRequest, RenameReq
 use crate::i18n::relative_time::LocalNow;
 use crate::routes::Route;
 use crate::services::{LibraryFailure, WallClock};
-use crate::state::{LibraryDriver, LibraryView, SessionDriver, SessionPhase};
+use crate::state::{LibraryDriver, LibraryView};
 
-/// A biblioteca sob a guarda da sessão. Na chegada relê o lugar aberto (na
+/// A biblioteca. Na chegada relê o lugar aberto (na
 /// primeira vez, a raiz); o "agora" da data relativa é relido a cada vista
 /// nova, sem relógio correndo na tela.
 ///
@@ -24,7 +24,7 @@ use crate::state::{LibraryDriver, LibraryView, SessionDriver, SessionPhase};
 /// use daidalos_app::routes::{LibraryRoute, Route};
 /// use dioxus::prelude::*;
 ///
-/// // `Route::Library` mostra este componente; ele lê a sessão do contexto.
+/// // `Route::Library` mostra este componente; ele lê a biblioteca do contexto.
 /// assert_eq!(Route::Library {}.to_string(), "/");
 /// # let _: fn() -> Element = LibraryRoute;
 /// ```
@@ -32,8 +32,6 @@ use crate::state::{LibraryDriver, LibraryView, SessionDriver, SessionPhase};
 pub fn LibraryRoute() -> Element {
     let view = use_context::<Signal<LibraryView>>();
     let driver = use_context::<LibraryDriver>();
-    let session = use_context::<SessionDriver>();
-    let phase = use_context::<Signal<SessionPhase>>();
     let clock = use_context::<Arc<dyn WallClock>>();
     use_hook(|| open_on_arrival(driver.clone(), view));
     let now = use_memo(move || {
@@ -44,10 +42,10 @@ pub fn LibraryRoute() -> Element {
             offset: clock.offset(),
         }
     });
-    let on = use_hook(|| library_events(&driver, &session));
+    let on = use_hook(|| library_events(&driver));
     let LocalNow { at, offset } = now();
     rsx! {
-        LibraryScreen { view: view(), now: at, offset, username: username_of(&phase.read()), on }
+        LibraryScreen { view: view(), now: at, offset, on }
     }
 }
 
@@ -58,13 +56,6 @@ fn open_on_arrival(driver: LibraryDriver, view: Signal<LibraryView>) {
         let place = view.peek().place.clone();
         driver.open(place).await;
     });
-}
-
-fn username_of(phase: &SessionPhase) -> String {
-    match phase {
-        SessionPhase::SignedIn { user, .. } => user.username.clone(),
-        _ => String::new(),
-    }
 }
 
 /// Um evento que roda `act` com o driver numa tarefa do Dioxus.
@@ -107,9 +98,8 @@ fn open_editor(id: &MapId) {
     });
 }
 
-/// Cada evento da tela ligado ao driver (ou à sessão, no "Sair").
-fn library_events(driver: &LibraryDriver, session: &SessionDriver) -> LibraryEvents {
-    let session = session.clone();
+/// Cada evento da tela ligado ao driver.
+fn library_events(driver: &LibraryDriver) -> LibraryEvents {
     LibraryEvents {
         open_place: driver_event(
             driver,
@@ -123,48 +113,39 @@ fn library_events(driver: &LibraryDriver, session: &SessionDriver) -> LibraryEve
             |driver, sort| async move { driver.set_sort(sort).await },
         ),
         open_map: EventHandler::new(|id: MapId| open_editor(&id)),
-        create: driver_event(driver, create_item),
+        create: driver_event(driver, move |driver, request| {
+            create_item(driver, request)
+        }),
         rename: action_event(driver, rename_item),
         move_item: action_event(driver, |driver, request: super::MoveRequest| async move {
-            driver.move_item(&request.item, request.to).await
-        }),
+                driver.move_item(&request.item, request.to).await
+            },
+        ),
         duplicate_map: action_event(driver, |driver, id: MapId| async move {
             driver.duplicate(&id).await
         }),
         trash_item: action_event(driver, |driver, item| async move {
             driver.trash_item(&item).await
         }),
-        set_tags: action_event(
-            driver,
-            |driver, request: super::SetTagsRequest| async move {
+        set_tags: action_event(driver, |driver, request: super::SetTagsRequest| async move {
                 driver.set_tags(&request.map, &request.names).await
             },
         ),
-        rename_tag: action_event(
-            driver,
-            |driver, request: super::RenameTagRequest| async move {
+        rename_tag: action_event(driver, |driver, request: super::RenameTagRequest| async move {
                 driver.rename_tag(&request.id, request.name).await
             },
         ),
-        delete_tag: action_event(
-            driver,
-            |driver, id| async move { driver.delete_tag(&id).await },
-        ),
-        restore: action_event(
-            driver,
-            |driver, item| async move { driver.restore(&item).await },
-        ),
-        purge: action_event(
-            driver,
-            |driver, item| async move { driver.purge(&item).await },
-        ),
-        empty_trash: action_event(
-            driver,
-            |driver, ()| async move { driver.empty_trash().await },
-        ),
-        sign_out: EventHandler::new(move |()| {
-            let session = session.clone();
-            spawn(async move { session.sign_out().await });
+        delete_tag: action_event(driver, |driver, id| async move {
+            driver.delete_tag(&id).await
+        }),
+        restore: action_event(driver, |driver, item| async move {
+            driver.restore(&item).await
+        }),
+        purge: action_event(driver, |driver, item| async move {
+            driver.purge(&item).await
+        }),
+        empty_trash: action_event(driver, |driver, ()| async move {
+            driver.empty_trash().await
         }),
         retry: driver_event(driver, |driver, ()| async move { driver.retry().await }),
     }

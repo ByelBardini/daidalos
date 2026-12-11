@@ -147,7 +147,6 @@ impl EventLog {
             restore: self.record("restore"),
             purge: self.record("purge"),
             empty_trash: self.record("empty_trash"),
-            sign_out: self.record("sign_out"),
             retry: self.record("retry"),
         }
     }
@@ -156,7 +155,7 @@ impl EventLog {
 #[component]
 fn ScreenUnderTest(view: LibraryView, log: EventLog) -> Element {
     let on = log.events();
-    rsx! { LibraryScreen { view, now: UnixMillis::new(NOW), username: "mestre", on } }
+    rsx! { LibraryScreen { view, now: UnixMillis::new(NOW), on } }
 }
 
 /// A tela num `VirtualDom` ainda não montado, anotando os eventos em `log`.

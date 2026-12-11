@@ -7,10 +7,7 @@ use std::process::ExitCode;
 
 /// Cada tarefa do xtask: o nome digitado e o que ela faz.
 const TASKS: &[(&str, &str)] = &[
-    (
-        "dev",
-        "sobe Postgres e Garage (compose), a API (log em target/dev/server.log) e o app (dx serve)",
-    ),
+    ("dev", "roda o app em desenvolvimento (dx serve)"),
     (
         "mockup",
         "<pasta das telas> [saída]: renderiza os *.mockup.rs com os componentes reais num index.html",

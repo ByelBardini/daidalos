@@ -68,7 +68,7 @@ fn empty_action(
     })
 }
 
-/// As linhas, o mais recente primeiro (a ordem do server), ou a lixeira vazia.
+/// As linhas, o mais recente primeiro (a ordem da biblioteca), ou a lixeira vazia.
 #[component]
 fn TrashRows(
     items: Vec<TrashItem>,
