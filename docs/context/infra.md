@@ -69,6 +69,7 @@ A pública vai em `UPDATE_PUBLIC_KEY` (`app/src/services/updates/packager.rs`). 
 
 ## Armadilhas
 
+- **Faixa do `sed` na mesma linha:** em `sed -n '/inicio/,/;/p'` o fim só é procurado a partir da linha seguinte. Com `UPDATE_PUBLIC_KEY` numa linha só, a conferência da assinatura juntava a constante de baixo à chave (`base64: invalid input`). Use `'/inicio/{:a;/;/!{N;ba};p;q}'`.
 - **Imagem do Garage é `FROM scratch`:** sem shell nem `curl`. Healthcheck e comandos de admin chamam o binário direto (`["CMD", "/garage", …]`); um `CMD-SHELL` falha sempre.
 - **Bind em `0.0.0.0`, não `[::]`:** o exemplo da documentação usa `[::]`, que falha em container sem IPv6.
 - **MinIO:** o Docker Hub e o quay.io recusam o pull de `minio/minio` e `minio/mc` desde que a MinIO parou de publicar imagens da edição comunitária (conferido em 2026-12-01); por isso o Garage.
