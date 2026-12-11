@@ -7,6 +7,7 @@ use daidalos_api::trash::{TrashContents, TrashItem, TrashKind};
 use dioxus::prelude::*;
 
 use super::LibraryHead;
+use super::LibraryUpdateNotice;
 use super::library_states::NoticeMessage;
 use super::map_thumbnail::MapThumbnail;
 use super::trash_confirm_dialog::ConfirmDialog;
@@ -42,6 +43,7 @@ pub(super) fn TrashView(
             meta: translator.tr("library-trash-meta"),
             actions: empty_action(&translator, !items.is_empty(), pending),
         }
+        LibraryUpdateNotice {}
         if let Some(notice) = notice {
             NoticeMessage { notice }
         }

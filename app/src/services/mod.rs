@@ -1,7 +1,7 @@
 //! I/O do app atrás de traits: a biblioteca (e a abertura dela no SQLite
 //! local), o relógio de parede, o sorteio dos ids do documento, as texturas
 //! (pacote, cache por hash e diálogo de arquivo), os objetos (set embutido e
-//! cache dos importados) e a
+//! cache dos importados), a atualização do app (checar, baixar, instalar) e a
 //! janela sem moldura (o único lugar que usa `dioxus::desktop`).
 
 mod id_source;
@@ -9,6 +9,7 @@ mod library_repository;
 mod local_library;
 mod objects;
 mod textures;
+mod updates;
 mod wall_clock;
 mod window_chrome;
 
@@ -26,6 +27,10 @@ pub use textures::{
     FilePickError, InMemoryTextureStore, LocalTextureStore, NativeFilePicker, PackTexture,
     PickedTexture, ScriptedFilePicker, TextureFilePicker, TexturePack, TextureStore,
     TextureStoreError,
+};
+pub use updates::{
+    DownloadChunk, PackagerUpdateSource, ScriptedUpdateSource, UPDATE_ENDPOINT, UPDATE_PUBLIC_KEY,
+    UpdateFailure, UpdateFuture, UpdateSource, UpdateVersion, app_update_source,
 };
 pub use wall_clock::{SystemWallClock, WallClock};
 pub use window_chrome::{

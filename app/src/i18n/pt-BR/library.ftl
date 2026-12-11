@@ -4,9 +4,22 @@
 
 ## Barra de título
 
+library-version = versão { $version }
 library-crumb-library = Biblioteca
 library-crumb-trash = Lixeira
 library-crumb-search = Busca “{ $text }”
+
+## Aviso de atualização (routes/library/update_notice.rs; telas aprovadas em
+## docs/plans/2026-12-10-app-local-instalador). "Tentar de novo" é o library-retry.
+
+library-update-available = A versão { $version } está disponível.
+library-update-available-detail = O app fecha, instala e abre de novo. Seus mapas ficam como estão.
+library-update-later = Depois
+library-update-now = Atualizar agora
+library-update-downloading = Baixando a versão { $version }…
+library-update-progress-label = Download da atualização
+library-update-percent = { $percent }%
+library-update-failed = Não deu para baixar a atualização. Confira sua internet e tente de novo.
 
 ## Painel de pastas, tags e lixeira
 

@@ -88,6 +88,12 @@ fn theme_has_the_library_screen_classes() {
         ".map-tile__tags",
         ".library-state__title",
         ".skeleton-tile__line--short",
+        ".title-bar__version",
+        ".update-notice--error",
+        ".update-notice__text",
+        ".update-notice__detail",
+        ".update-notice progress",
+        ".update-notice__percent",
     ];
     let missing: Vec<&str> = expected
         .into_iter()

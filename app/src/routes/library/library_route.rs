@@ -8,6 +8,7 @@ use std::sync::Arc;
 use daidalos_api::library::MapId;
 use dioxus::prelude::*;
 
+use super::update_host::{tracked, use_install_when_ready};
 use super::{LibraryEvents, LibraryScreen, NewItemName, NewItemRequest, RenameRequest};
 use crate::i18n::relative_time::LocalNow;
 use crate::routes::Route;
@@ -34,6 +35,8 @@ pub fn LibraryRoute() -> Element {
     let driver = use_context::<LibraryDriver>();
     let clock = use_context::<Arc<dyn WallClock>>();
     use_hook(|| open_on_arrival(driver.clone(), view));
+    let writing = use_signal(|| 0_u32);
+    use_install_when_ready(writing);
     let now = use_memo(move || {
         // Ler a vista inscreve o memo: cada leitura nova relê o relógio.
         let _ = view.read();
@@ -42,7 +45,7 @@ pub fn LibraryRoute() -> Element {
             offset: clock.offset(),
         }
     });
-    let on = use_hook(|| library_events(&driver));
+    let on = use_hook(|| library_events(&driver, writing));
     let LocalNow { at, offset } = now();
     rsx! {
         LibraryScreen { view: view(), now: at, offset, on }
@@ -74,9 +77,11 @@ where
 }
 
 /// Um evento de ação: a falha já vira o aviso no topo da área (o driver a
-/// publica), então o resultado não volta para a tela.
+/// publica), então o resultado não volta para a tela. Enquanto roda, conta em
+/// `writing` (a atualização espera).
 fn action_event<T, Fut>(
     driver: &LibraryDriver,
+    writing: Signal<u32>,
     act: impl Fn(LibraryDriver, T) -> Fut + 'static,
 ) -> EventHandler<T>
 where
@@ -84,7 +89,7 @@ where
     Fut: Future<Output = Result<(), LibraryFailure>> + 'static,
 {
     driver_event(driver, move |driver, value| {
-        let action = act(driver, value);
+        let action = tracked(writing, act(driver, value));
         async move {
             let _ = action.await;
         }
@@ -99,7 +104,7 @@ fn open_editor(id: &MapId) {
 }
 
 /// Cada evento da tela ligado ao driver.
-fn library_events(driver: &LibraryDriver) -> LibraryEvents {
+fn library_events(driver: &LibraryDriver, writing: Signal<u32>) -> LibraryEvents {
     LibraryEvents {
         open_place: driver_event(
             driver,
@@ -114,37 +119,46 @@ fn library_events(driver: &LibraryDriver) -> LibraryEvents {
         ),
         open_map: EventHandler::new(|id: MapId| open_editor(&id)),
         create: driver_event(driver, move |driver, request| {
-            create_item(driver, request)
+            tracked(writing, create_item(driver, request))
         }),
-        rename: action_event(driver, rename_item),
-        move_item: action_event(driver, |driver, request: super::MoveRequest| async move {
+        rename: action_event(driver, writing, rename_item),
+        move_item: action_event(
+            driver,
+            writing,
+            |driver, request: super::MoveRequest| async move {
                 driver.move_item(&request.item, request.to).await
             },
         ),
-        duplicate_map: action_event(driver, |driver, id: MapId| async move {
+        duplicate_map: action_event(driver, writing, |driver, id: MapId| async move {
             driver.duplicate(&id).await
         }),
-        trash_item: action_event(driver, |driver, item| async move {
+        trash_item: action_event(driver, writing, |driver, item| async move {
             driver.trash_item(&item).await
         }),
-        set_tags: action_event(driver, |driver, request: super::SetTagsRequest| async move {
+        set_tags: action_event(
+            driver,
+            writing,
+            |driver, request: super::SetTagsRequest| async move {
                 driver.set_tags(&request.map, &request.names).await
             },
         ),
-        rename_tag: action_event(driver, |driver, request: super::RenameTagRequest| async move {
+        rename_tag: action_event(
+            driver,
+            writing,
+            |driver, request: super::RenameTagRequest| async move {
                 driver.rename_tag(&request.id, request.name).await
             },
         ),
-        delete_tag: action_event(driver, |driver, id| async move {
+        delete_tag: action_event(driver, writing, |driver, id| async move {
             driver.delete_tag(&id).await
         }),
-        restore: action_event(driver, |driver, item| async move {
+        restore: action_event(driver, writing, |driver, item| async move {
             driver.restore(&item).await
         }),
-        purge: action_event(driver, |driver, item| async move {
+        purge: action_event(driver, writing, |driver, item| async move {
             driver.purge(&item).await
         }),
-        empty_trash: action_event(driver, |driver, ()| async move {
+        empty_trash: action_event(driver, writing, |driver, ()| async move {
             driver.empty_trash().await
         }),
         retry: driver_event(driver, |driver, ()| async move { driver.retry().await }),

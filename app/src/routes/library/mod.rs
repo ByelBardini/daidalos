@@ -2,7 +2,8 @@
 //! área do lugar aberto (cabeçalho, busca e ordem, subpastas e grade, ou a
 //! lixeira). Guiada
 //! só pela [`LibraryView`]: os eventos sobem para quem monta a tela. O menu,
-//! o renomear no lugar, os diálogos e o arraste são estado local da tela.
+//! o renomear no lugar, os diálogos e o arraste são estado local da tela. O
+//! aviso de atualização vem do contexto do [`UpdateHost`].
 
 mod area_menu;
 mod drag_drop;
@@ -20,6 +21,8 @@ mod side_panel;
 mod tags_dialog;
 mod trash_confirm_dialog;
 mod trash_view;
+mod update_host;
+mod update_notice;
 
 use daidalos_api::library::{MapId, TagId, UnixMillis};
 use daidalos_api::maps::MapSort;
@@ -41,6 +44,8 @@ pub use self::rename_field::RenameRequest;
 use self::side_panel::SidePanel;
 pub use self::tags_dialog::SetTagsRequest;
 use self::trash_view::TrashView;
+pub use self::update_host::{UpdateActions, UpdateHost};
+use self::update_notice::LibraryUpdateNotice;
 use crate::components::{
     IconName, PrimaryButton, PrimaryButtonKind, SearchField, SecondaryButton, TextButton,
 };
@@ -200,7 +205,8 @@ fn ReadyArea(view: LibraryView, now: LocalNow, actions: LibraryActions) -> Eleme
     if first_use {
         return rsx! {
             LibraryHead { title, meta }
-                if let Some(notice) = notice {
+            LibraryUpdateNotice {}
+            if let Some(notice) = notice {
                 NoticeMessage { notice }
             }
             EmptyLibrary {
@@ -211,6 +217,7 @@ fn ReadyArea(view: LibraryView, now: LocalNow, actions: LibraryActions) -> Eleme
     }
     rsx! {
         LibraryHead { title, meta, actions: head_actions(&translator, &view.place, &actions) }
+        LibraryUpdateNotice {}
         if let Some(notice) = notice {
             NoticeMessage { notice }
         }

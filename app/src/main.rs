@@ -5,11 +5,12 @@ use std::sync::Arc;
 
 use daidalos_app::i18n::Translator;
 use daidalos_app::launch_options::{LaunchOptions, SceneMode};
+use daidalos_app::routes::library::UpdateHost;
 use daidalos_app::routes::{EditorScreen, LibraryBoot, LibraryPorts, Route};
 use daidalos_app::services::{
     IdSource, InMemoryObjectStore, InMemoryTextureStore, LocalLibraryOpener, LocalObjectStore,
     LocalTextureStore, NativeFilePicker, ObjectStore, SystemWallClock, TextureFilePicker,
-    TextureStore, UuidV7IdSource, use_desktop_window_chrome,
+    TextureStore, UuidV7IdSource, app_update_source, use_desktop_window_chrome,
 };
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder, icon_from_memory};
 use dioxus::prelude::*;
@@ -34,7 +35,10 @@ fn main() {
     // A cena de carga não usa a biblioteca: abre o editor direto.
     match scene {
         SceneMode::Stress => launcher.launch(StressApp),
-        SceneMode::Normal => launcher.with_context(library_ports()).launch(App),
+        SceneMode::Normal => launcher
+            .with_context(library_ports())
+            .with_context_provider(|| Box::new(app_update_source()))
+            .launch(App),
     }
 }
 
@@ -130,13 +134,16 @@ fn pt_br_translator() -> Translator {
     Translator::pt_br().expect("the embedded pt-BR .ftl files load (checked by i18n::tests)")
 }
 
-/// O app de verdade: as rotas depois que a biblioteca abre.
+/// O app de verdade: as rotas depois que a biblioteca abre, com a atualização
+/// acima delas.
 #[component]
 fn App() -> Element {
     let _ = use_desktop_window_chrome();
     rsx! {
         ThemeHead {}
-        LibraryBoot { Router::<Route> {} }
+        UpdateHost {
+            LibraryBoot { Router::<Route> {} }
+        }
     }
 }
 

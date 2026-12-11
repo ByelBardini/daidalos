@@ -2516,3 +2516,61 @@ kbd {
   gap: 6px;
   align-items: center;
 }
+
+/* Versão do app na barra da biblioteca, antes dos controles
+   (routes/library/library_bar.rs) */
+.title-bar__version {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-placeholder);
+  white-space: nowrap;
+}
+
+/* Aviso de atualização, entre o cabeçalho da área e a busca
+   (routes/library/update_notice.rs) */
+.update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-left: 2px solid var(--color-primary);
+  border-radius: var(--radius);
+  background: var(--color-card);
+}
+
+.update-notice--error {
+  border-left-color: var(--color-destructive);
+}
+
+.update-notice__text {
+  flex: 1;
+  min-width: 240px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-foreground);
+}
+
+.update-notice__detail {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+}
+
+.update-notice progress {
+  width: 220px;
+  height: 6px;
+  accent-color: var(--color-primary);
+}
+
+.update-notice__percent {
+  width: 40px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted-foreground);
+}

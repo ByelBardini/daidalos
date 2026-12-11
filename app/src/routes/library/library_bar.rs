@@ -31,6 +31,10 @@ pub(super) fn LibraryBar(crumbs: Vec<Crumb>, on_open: EventHandler<LibraryPlace>
     let translator = use_translator();
     let window_labels = use_window_control_labels();
     let last = crumbs.len().saturating_sub(1);
+    let version = translator.tr_with(
+        "library-version",
+        &[("version", MessageArg::from(env!("CARGO_PKG_VERSION")))],
+    );
     rsx! {
         header { class: "title-bar",
             img { class: "title-bar__brand", src: BRAND_ICON, alt: translator.tr("app-name") }
@@ -44,6 +48,7 @@ pub(super) fn LibraryBar(crumbs: Vec<Crumb>, on_open: EventHandler<LibraryPlace>
                 }
             }
             WindowDragRegion {}
+            span { class: "title-bar__version", {version} }
             WindowControls { labels: window_labels }
         }
     }
@@ -95,6 +100,18 @@ mod tests {
             !html.contains("Desfazer") && !html.contains("Refazer"),
             "{html}"
         );
+    }
+
+    #[test]
+    fn the_bar_shows_the_app_version_after_the_path() {
+        let html = render_screen(ravenloft_view());
+        // Sem janela no teste, os controles não são desenhados: a versão é o
+        // último filho da barra.
+        let end_of_bar = format!(
+            "</p><span class=\"title-bar__version\">versão {}</span></header>",
+            env!("CARGO_PKG_VERSION")
+        );
+        assert!(html.contains(&end_of_bar), "{html}");
     }
 
     #[test]
