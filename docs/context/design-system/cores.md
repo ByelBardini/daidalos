@@ -53,7 +53,7 @@ Bloco-fonte do `:root` de `app/assets/theme.css`:
 | Papel | Token | Regra |
 | ----- | ----- | ----- |
 | Moldura do editor (barra de título, ferramentas, painéis) | `panel` | recua: o mapa é o que acende |
-| Fundo de tela (biblioteca, login, configurações) | `background` | |
+| Fundo de tela (biblioteca, configurações) | `background` | |
 | Campo, diálogo, menu, popover | `card` | elevação por tom, sem sombra |
 | Hover, ferramenta sob o cursor | `muted` | |
 | Ação principal da tela (Exportar, Entrar, Criar mapa) | `primary` + `primary-foreground` | uma por tela |

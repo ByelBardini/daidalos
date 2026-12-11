@@ -14,13 +14,30 @@ Ferramentas do repositório, escritas em Rust e rodadas pelo Cargo: `cargo xtask
 | ------ | --------- | ------ |
 | `dev` | `cargo xtask dev`: o ambiente de desenvolvimento num comando (detalhe abaixo) | Pronta |
 | `mockup` | `cargo xtask mockup <pasta das telas> [saída]`: renderiza cada `*.mockup.rs` com os componentes reais do `daidalos-app` num `index.html` autocontido (detalhe abaixo) | Pronta; usada pela skill `planejar` (`.claude/skills/planejar/telas.md`) |
+| `installer-art` | Grava a marca do instalador NSIS em `app/installer/art/` (detalhe abaixo) | Pronta |
+| `release-version` | A próxima versão pelos commits desde a última tag; saída vazia quando não há o que publicar (detalhe abaixo) | Pronta |
+| `release-notes` | As notas em Markdown dos commits desde a última tag | Pronta |
+| `latest-json` | `cargo xtask latest-json <versão> <instalador> <sig>`: grava o `latest.json` do updater ao lado do instalador e imprime o caminho | Pronta |
+| `stamp-version` | `cargo xtask stamp-version <versão>`: troca a versão de `[workspace.package]` no `Cargo.toml` da raiz | Pronta |
 
 ## dev
 
-- Ordem: cria o `.env` a partir do `.env.example` se não existe (avisa para trocar `DAIDALOS_ADMIN_PASSWORD`) → `docker compose -f infra/compose/compose.yaml up -d --wait` (Postgres na 5433, Garage) → `cargo build -p daidalos-server` → liga `target/debug/daidalos-server` com stdout e stderr em `target/dev/server.log` → `dx serve -p daidalos-app` interativo no terminal.
-- Ao fim do `dx` (ou Ctrl+C) a API é derrubada; os containers ficam de pé (`docker compose -f infra/compose/compose.yaml down` para parar). API que caiu antes do app vira erro citando o log.
-- A API roda pelo executável, não por `cargo run`: matar o `cargo` no Windows deixaria o server órfão segurando a 8790. Com `CARGO_TARGET_DIR` fora de `target/` o caminho do executável não bate.
+- Roda `dx serve -p daidalos-app` interativo no terminal, a partir da raiz do workspace, e nada mais: o app guarda os dados no computador, então não há banco, storage nem API para subir. Argumento extra é recusado; `dx` que falha vira erro citando o comando.
 - Módulo `xtask/src/dev/mod.rs`; a raiz vem do `mockup::workspace_root`.
+
+## release
+
+- Módulo `xtask/src/release/`, usado pelo workflow de release. As tags são `vX.Y.Z`; tag fora do formato é ignorada, e só valem as alcançáveis do `HEAD`. A leitura do git passa pela porta `ReleaseHistory` (`history.rs`, fake `FakeHistory`) e precisa do histórico inteiro (`fetch-depth: 0` no CI, **nos dois jobs**: as notas do `latest.json` saem do git).
+- **Versão:** só `feat`, `fix`, `perf` ou breaking (`tipo!:` ou rodapé `BREAKING CHANGE:`) pedem release; merges são ignorados. Sem tag → `0.1.0`. `feat` ou breaking sobe o minor (em 1.x em diante, breaking sobe o major); `fix`/`perf` o patch. Sem nada a publicar: stdout vazio e código `0`.
+- **Notas:** seções "Novidades", "Correções" e "Desempenho", só com `feat`, `fix` e `perf` (um breaking de outro tipo publica versão sem linha nas notas).
+- **`latest.json`:** `version`, `notes`, `pub_date` (RFC 3339, UTC) e `platforms."windows-x86_64"` com `url` (asset da tag `v<versão>` no repositório do `Cargo.toml`), `signature` (conteúdo do `.sig`, sem espaços nas pontas) e `format: "nsis"`. Recusa, citando o caminho, instalador ausente, `.sig` ausente ou vazio, e nome de instalador com caractere fora de `[A-Za-z0-9._-]` (o GitHub renomearia o asset e a URL quebraria).
+- **`stamp-version`** só edita o arquivo (sem commit) e mantém o fim de linha.
+- `<versão>` é `X.Y.Z`, sem o `v`.
+
+## installer-art
+
+- `cargo xtask installer-art` (sem argumento): compõe `app/assets/brand/png/` (a asa de `daidalos-icon-512.png` em cima, o nome recortado de `daidalos-lockup.png` em ouro embaixo, como na tela aprovada) sobre `--color-panel` e grava `hero-{100,125,150,200}.bmp` em `app/installer/art/`: BMP de 24 bits, 288×144 vezes a escala. Os BMPs são versionados; rode de novo só se a marca ou as cores mudarem.
+- Módulo `xtask/src/installer_art/`; é o único lugar que liga a feature `bmp` do `image`. Os testes dele também conferem o contrato do NSIS (hooks e `staged_files` no template, `/P` e `/R`, o único `RMDir` dos dados atrás da caixa, BOM nos arquivos com acento).
 
 ## mockup
 

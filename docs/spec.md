@@ -2,8 +2,8 @@
 
 > Editor de grids e mapas de batalha para RPG, com camadas, paredes, objetos e texturas, exportando imagens para usar em mesas virtuais (como o Lorkarium).
 
-- **Status:** rascunho v0.2 (ideia inicial mapeada, sem pontos em aberto)
-- **Data:** 2026-11-30
+- **Status:** rascunho v0.3 (app local e distribuído; o servidor fica para a biblioteca compartilhada)
+- **Data:** 2026-11-30, revista em 2026-12-10
 - **Licença:** MIT, open source
 
 ---
@@ -12,21 +12,23 @@
 
 O Daidalos é um **app desktop** para montar mapas em grid. O mestre pinta o chão, desenha paredes, posiciona objetos de uma biblioteca e organiza tudo em camadas. No fim, exporta uma imagem (PNG/JPG/WebP) pronta para os jogadores.
 
-Os mapas e os assets ficam num **servidor próprio** (hospedado numa VPS), com login. Assim a biblioteca de mapas e de objetos é a mesma em qualquer máquina.
+O app é **100% local**: sem conta e sem servidor, os mapas, as pastas, as tags, a lixeira e as imagens enviadas ficam no computador de quem usa. É distribuído como um instalador de Windows pelos releases do GitHub e se atualiza por dentro. Um **servidor** continua no repositório, só com contas e login, como base de uma futura biblioteca compartilhada.
 
 ### Objetivos
 - Editor agradável e rápido de usar, com interface bonita
 - Mapa sem limite de tamanho: cresce para qualquer lado (vertical, horizontal ou quadrado)
 - Biblioteca de mapas já feitos para reabrir e editar
 - Biblioteca de objetos e texturas (pacote inicial + uploads próprios)
+- Fácil de passar para um amigo: instalar, abrir e usar, sem configurar nada
 - Exportação em alta qualidade, com resolução por célula configurável
 - Projeto de aprendizado: **tudo em Rust**
 
 ### Fora do escopo (por enquanto)
 - Grid hexagonal
 - Jogar no Daidalos (tokens, fichas, fog of war ao vivo): isso é papel do Lorkarium
-- Modo offline com sincronização
+- Sincronização dos mapas entre computadores
 - Cadastro aberto ao público
+- Instalador para Linux e macOS; certificado de assinatura de código
 - Edição colaborativa em tempo real
 - Escala do mundo (metros/pés por célula) e régua de medição: célula é só célula
 
@@ -38,13 +40,13 @@ Os mapas e os assets ficam num **servidor próprio** (hospedado numa VPS), com l
 |---|---|
 | Linguagem | Rust em tudo (cliente e servidor) |
 | Cliente | App desktop com **Dioxus** (desktop/webview), estilo em CSS |
-| Servidor | Rust com **Axum** |
-| Banco | **PostgreSQL**, acesso via **SQLx** |
-| Arquivos | Storage compatível com **S3** (MinIO local, qualquer S3 em produção) |
-| Hospedagem | **Docker** em VPS (docker-compose: servidor + Postgres + MinIO) |
-| Usuários | Só o dono por enquanto, mas modelo multiusuário pronto |
-| Login | Usuário e senha (Argon2id) + token de sessão |
-| Conectividade | App exige servidor; sem modo offline |
+| Dados do app | **SQLite** local (`%APPDATA%\daidalos`), acesso via **SQLx**; texturas e objetos importados em pastas ao lado |
+| Login no app | Não há: o app não fala com servidor |
+| Servidor | Rust com **Axum** + **PostgreSQL**, só contas e login; base da futura biblioteca compartilhada |
+| Login no servidor | Usuário e senha (Argon2id) + token de sessão |
+| Distribuição | Instalador **NSIS** próprio, por usuário, sem admin; release automática no GitHub |
+| Atualização | O app checa ao abrir e oferece "Atualizar agora" ou "Depois"; instalador assinado (minisign) |
+| Versão | `0.x`; a `1.0.0` só quando o dono do projeto pedir |
 | Grid | Somente quadrado |
 | Tamanho do mapa | Canvas infinito |
 | Paredes | Livres (polilinhas/polígonos), com snap opcional no grid |
@@ -58,32 +60,35 @@ Os mapas e os assets ficam num **servidor próprio** (hospedado numa VPS), com l
 | Idioma | Português, com i18n preparado |
 | Tema | Só escuro |
 | Arquivo local | Pacote portátil `.daidalos` (zip com mapa + assets), com importar/exportar |
-| MVP | Editor primeiro; servidor e login na fase 2 |
 
 ---
 
 ## 3. Arquitetura
 
 ```
-┌─────────────────────────────┐        HTTPS/JSON         ┌──────────────────────────┐
-│  daidalos-app (Dioxus)      │ ────────────────────────► │  daidalos-server (Axum)  │
-│  editor, biblioteca, export │ ◄──────────────────────── │  auth, mapas, assets     │
-│  cache local de assets      │                           └─────┬──────────────┬─────┘
-└──────────────┬──────────────┘                                 │              │
-               │ usa                                      PostgreSQL      S3 / MinIO
-        ┌──────▼───────┐                                 (metadados,     (imagens dos
-        │ daidalos-core│◄───── usado também pelo servidor  documentos)     assets, thumbs)
-        └──────────────┘
+┌─────────────────────────────┐   latest.json + instalador   ┌──────────────────┐
+│  daidalos-app (Dioxus)      │ ◄─────────────────────────── │  GitHub Releases │
+│  editor, biblioteca, export │                              └──────────────────┘
+└───────┬──────────────┬──────┘
+        │ usa          │ lê e grava
+┌───────▼───────┐  %APPDATA%\daidalos: library.db (SQLite), textures/, objects/
+│ daidalos-core │
+└───────▲───────┘  ┌──────────────────────────┐
+        │ usa      │  daidalos-server (Axum)  │ ───► PostgreSQL (contas e sessões)
+        └───────── │  contas e login          │
+                   └──────────────────────────┘
 ```
+
+O app e o servidor não se falam hoje.
 
 ### Workspace Cargo
 
 | Crate | Responsabilidade |
 |---|---|
 | `daidalos-core` | Modelo de dados do mapa, geometria, serialização (serde), comandos de undo/redo, **renderizador de exportação** (tiny-skia). Sem UI e sem rede. |
-| `daidalos-api` | Tipos compartilhados da API (requests/responses), versão do esquema |
-| `daidalos-app` | App Dioxus: editor, biblioteca, telas de login e configurações |
-| `daidalos-server` | Axum + SQLx + cliente S3, migrações, CLI de administração |
+| `daidalos-api` | Tipos com validação: os da biblioteca (contrato interno do app e base da compartilhada) e os do login |
+| `daidalos-app` | App Dioxus: editor, biblioteca, banco local e atualização |
+| `daidalos-server` | Axum + SQLx, migrações, CLI de administração |
 
 ### Renderização: dois caminhos, um modelo
 - **Editor (tela):** o viewport é desenhado como **SVG gerado pelo Dioxus** (padrões de textura, polígonos, `transform`, máscaras), sem JavaScript. Só o que está visível no viewport é renderizado.
@@ -93,11 +98,7 @@ Os mapas e os assets ficam num **servidor próprio** (hospedado numa VPS), com l
 - **Spike obrigatório na fase 1:** validar o desempenho do SVG no Dioxus com mapas grandes (meta na seção 9). Se não aguentar, alternativas: canvas via `web-sys`/`eval`, ou renderizar tiles com tiny-skia e mostrar como imagens.
 
 ### Camada de persistência no cliente
-O app acessa dados por um trait `Repository` (mapas, pastas, tags, assets):
-- **Fase 1:** `LocalRepository`, com arquivos numa pasta de dados do app
-- **Fase 2:** `RemoteRepository`, falando com o servidor
-
-Trocar de um para o outro não muda o editor.
+As telas acessam a biblioteca por um trait (`LibraryRepository`: mapas, pastas, tags, lixeira), hoje implementado sobre o SQLite local. Texturas e objetos importados têm portas próprias, em pastas. Uma biblioteca compartilhada futura entra por essas portas, sem mudar o editor.
 
 ---
 
@@ -205,19 +206,19 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 `V` selecionar · `B` pincel · `G` preenchimento · `W` parede · `D` porta/janela · `O` objeto · `E` borracha · `Ctrl+Z` / `Ctrl+Y` · `Ctrl+C` / `Ctrl+V` / `Ctrl+D` · `Ctrl+G` agrupar · `Del` apagar · `#` mostrar/ocultar grid
 
 ### Salvamento
-- **Autosave** com debounce (~2 s depois da última alteração) e ao fechar
-- Indicador de estado: "salvo", "salvando…", "erro ao salvar"
-- Rascunho local de segurança para não perder trabalho se o app fechar inesperadamente (não é modo offline)
-- Controle de versão otimista (`doc_version`): se o mapa mudou em outro lugar, avisa em vez de sobrescrever
+- **Autosave** no banco local com debounce (~2 s depois da última alteração) e ao sair do mapa
+- Indicador de estado: "salvo", "salvando…", "erro ao salvar" (tenta de novo sozinho)
+- Controle de versão otimista (`doc_version`): se o mapa mudou em outro lugar (outra janela), avisa em vez de sobrescrever
 
 ---
 
 ## 6. Bibliotecas
 
 ### Biblioteca de mapas
-- Lista em grade com **miniaturas** (geradas pelo app ao salvar e enviadas ao servidor)
+- Lista em grade com **miniaturas** (hoje só o fundo e o grid do mapa; o conteúdo vem com o renderizador do core)
 - **Pastas** (aninhadas) e **tags**, com busca por nome e tag
 - Ações: abrir, renomear, mover, **duplicar como modelo**, apagar (vai para a lixeira)
+- **Lixeira** de 30 dias, expurgada quando o app abre
 
 ### Biblioteca de assets
 - Tipos: **textura de chão**, **textura de parede**, **objeto**
@@ -245,50 +246,47 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 
 ---
 
-## 8. Servidor, usuários e dados (fase 2)
+## 8. Dados, distribuição e servidor
 
-### Autenticação
+### Dados no computador
+Tudo o que o usuário cria fica em `%APPDATA%\daidalos`:
+
+| Item | Conteúdo |
+|---|---|
+| `library.db` | SQLite: pastas, mapas (documento em JSON, `schema_version`, `doc_version`), tags e lixeira |
+| `library.db.bak` | Cópia feita antes da última migração do banco |
+| `textures/` | Texturas enviadas, nomeadas pelo hash do conteúdo |
+| `objects/` | Objetos importados (pelo hash) e o índice deles |
+
+- Backup é copiar a pasta inteira com o app fechado
+- O banco é migrado ao abrir. Um banco criado por um app mais novo é recusado sem ser alterado
+- Migrações de esquema do documento ficam no `daidalos-core`: mapa antigo continua abrindo
+
+### Instalação
+- Instalador NSIS com a cara do app, só Windows, por usuário, sem pedir admin e sem escolher pasta
+- Baixa o WebView2 só se faltar
+- Sem certificado de código: o SmartScreen avisa na primeira instalação
+- Desinstalar **mantém os dados**; a caixa "Apagar também meus mapas, texturas e objetos" vem desmarcada
+
+### Releases
+- Cada push na `main` roda o workflow de release. Só publica quando há commit `feat`, `fix`, `perf` ou breaking desde a última tag
+- Em 0.x, `feat` ou breaking sobe o minor; `fix` e `perf`, o patch. A primeira versão é a `0.1.0`
+- A release só fica pública com os três arquivos: o instalador, a assinatura e o `latest.json`
+
+### Atualização
+- O app checa o `latest.json` da release mais nova ao abrir. Sem internet, silêncio
+- Aviso na biblioteca com "Atualizar agora" e "Depois"; ninguém é interrompido no meio de um mapa
+- A assinatura do instalador é conferida antes de ele rodar; o app fecha, instala e abre de novo
+
+### Servidor (base da biblioteca compartilhada)
+O app não depende dele. Hoje tem só contas:
 - Usuário e senha com hash **Argon2id**
 - Login devolve um **token de sessão opaco**. O servidor guarda só o hash do token, com expiração
-- No app, o token fica no **cofre de credenciais do sistema** (crate `keyring`)
 - Papéis: `admin` e `user`. Contas criadas pelo admin via CLI (`daidalos-server user create`). Cadastro aberto fica para o futuro
 - Rate limit no login: 5 tentativas por minuto por IP + usuário; o 429 vai **sem** `Retry-After` e sem tempo no corpo (a interface nunca diz quando a espera acaba)
-
-### Banco (PostgreSQL)
-
-| Tabela | Campos principais |
-|---|---|
-| `users` | id, username, password_hash, role, created_at |
-| `sessions` | id, user_id, token_hash, expires_at, created_at |
-| `folders` | id, owner_id, parent_id, name |
-| `maps` | id, owner_id, folder_id, name, document (**JSONB**), schema_version, doc_version, thumbnail_key, created_at, updated_at, deleted_at |
-| `tags` / `map_tags` | tags do usuário e relação com mapas |
-| `assets` | id, owner_id (nulo = pacote inicial), kind, name, s3_key, mime, width, height, content_hash, category, created_at |
-| `asset_tags` | relação de tags com assets |
-
-- Migrações com `sqlx migrate`
-- O documento do mapa fica inteiro em JSONB e é validado pelo `schema_version`. Migrações de esquema do documento ficam no `daidalos-core`
-
-### Storage (S3)
-- Chaves: `assets/{owner}/{hash}.{ext}`, `thumbs/maps/{map_id}.webp`
-- Uploads e downloads passam pelo servidor ou usam URLs pré-assinadas
-
-### API (REST/JSON, esboço)
-```
-POST   /auth/login            POST /auth/logout          GET /me
-GET    /maps?folder=&tag=&q=  POST /maps                 GET /maps/:id
-PUT    /maps/:id              (com doc_version)          DELETE /maps/:id
-POST   /maps/:id/duplicate    PUT /maps/:id/thumbnail
-GET    /folders               POST /folders              PATCH/DELETE /folders/:id
-GET    /assets?kind=&tag=&q=  POST /assets (upload)      GET /assets/:id/file
-GET    /tags                  POST /tags
-```
-
-### Implantação
-- `docker-compose.yml` com `server`, `postgres` e `minio`
-- Configuração por variáveis de ambiente
-- HTTPS via proxy reverso (Caddy ou Traefik)
-- Backup: `pg_dump` + sincronização do bucket
+- Banco: `users` e `sessions`, com `sqlx migrate`
+- API: `POST /auth/login`, `POST /auth/logout`, `GET /me`, `GET /health`
+- Implantação: `infra/compose/compose.yaml` (servidor e Postgres), configuração por variáveis de ambiente, HTTPS via proxy reverso
 
 ---
 
@@ -298,7 +296,7 @@ GET    /tags                  POST /tags
 - **Plataformas:** Windows primeiro; Linux e macOS sem esforço extra, já que o Dioxus suporta os três
 - **i18n:** textos via **Fluent** (`fluent`), PT-BR padrão e inglês depois
 - **Qualidade:** `cargo fmt`, `clippy` sem avisos e testes no CI (GitHub Actions)
-- **Testes:** unidade no core (geometria, comandos, serialização), golden tests da exportação e integração da API com Postgres em container
+- **Testes:** unidade no core (geometria, comandos, serialização), golden tests da exportação, banco local do app em SQLite e integração do servidor com Postgres em container
 - **Interface:** tema **escuro único**, com cores em variáveis CSS (deixa um tema claro possível no futuro sem refazer nada)
 - **Acessibilidade básica:** navegação por teclado nos painéis e contraste adequado
 
@@ -310,7 +308,7 @@ GET    /tags                  POST /tags
 - Workspace Cargo com os quatro crates, CI, README
 - Spike do viewport SVG no Dioxus (desempenho)
 
-### Fase 1: MVP do editor (local)
+### Fase 1: Editor e biblioteca local
 - Canvas infinito, pan e zoom, grid configurável
 - Camadas livres (criar, ordenar, ocultar, travar, opacidade)
 - Chão: pintar célula, pincel e preenchimento
@@ -318,31 +316,29 @@ GET    /tags                  POST /tags
 - Objetos: posicionar, mover, girar, escalar, espelhar, tingir, agrupar, duplicar
 - Portas e janelas presas às paredes
 - Anotações do mestre
-- Undo/redo e autosave (em `LocalRepository`)
-- Pacote `.daidalos`: importar e exportar mapas com seus assets
+- Undo/redo e autosave
+- Biblioteca de mapas local (SQLite) com pastas, tags, lixeira e duplicar como modelo
 - Pacote inicial de assets + upload local
-- Exportação PNG/JPG/WebP com pixels por célula e escolha de camadas/grid
 
-### Fase 2: Servidor e bibliotecas
-> Login e sessões foram adiantados para antes do MVP do editor — plano `2026-12-01-login-e-sessao`.
-
-- Servidor Axum + Postgres + MinIO via Docker
-- Login, sessões, CLI de admin
-- `RemoteRepository`: mapas e assets no servidor
-- Biblioteca de mapas com pastas, tags, miniaturas e duplicar como modelo
-- Biblioteca de assets com categorias, tags e conjuntos de dispersão
+### Fase 2: Distribuição
+- Instalador próprio, release automática no GitHub e atualização por dentro do app
 
 ### Fase 3: Ambientação
 - Pincel de dispersão
 - Camada de iluminação com sombras projetadas pelas paredes (portas bloqueiam luz, janelas deixam passar)
 
+### Próximos planos
+- Exportação PNG/JPG/WebP com pixels por célula e escolha de camadas/grid
+- Pacote `.daidalos`: backup e troca de mapas entre amigos
+
 ### Futuro
+- Biblioteca compartilhada no servidor (mapas e assets, com o login que já existe)
 - Geração de assets com IA
 - Histórico de versões do mapa
 - Grid hexagonal
-- Cadastro aberto e compartilhamento de mapas/assets
+- Cadastro aberto
 - Integração direta com o Lorkarium
-- Modo offline
+- Linux e macOS com instalador; certificado de assinatura de código
 
 ---
 
@@ -362,7 +358,8 @@ mapa.daidalos
 
 - Assets do pacote inicial não vão no arquivo: são referenciados por ID e já existem em qualquer instalação
 - Na importação, assets com o mesmo hash não são duplicados
-- Usos: backup, compartilhar mapas e levar os mapas da fase 1 para o servidor na fase 2
+- Usos: backup de um mapa e compartilhar mapas
+- Ainda não implementado; o backup da biblioteca inteira é a cópia da pasta de dados (§8)
 
 ---
 

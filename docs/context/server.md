@@ -1,21 +1,19 @@
 # server
 
-`daidalos-server`: a API HTTP (Axum) sobre Postgres e S3. Hoje existe o encanamento — configuração, pool, migrações, boot, router com log por requisição —, o módulo `health`, o auth (`POST /auth/login`, `POST /auth/logout`, `GET /me`, o extrator `AuthUser`) e, da biblioteca, `/folders`, `/maps`, `/tags` e `/trash`. Camadas de um módulo de área: tabela "Camadas do server" do `AGENTS.md`; fatia nova pela skill `/desenvolver-server`.
+`daidalos-server`: a API HTTP (Axum) sobre Postgres, só com contas e login — configuração, pool, migrações, boot, router com log por requisição, o módulo `health` e o auth (`POST /auth/login`, `POST /auth/logout`, `GET /me`, o extrator `AuthUser`). É a base de uma futura biblioteca compartilhada: pastas, mapas, tags e lixeira saíram do server e moram no banco local do app ([`app/banco-local.md`](app/banco-local.md)). Camadas de um módulo de área: tabela "Camadas do server" do `AGENTS.md`; fatia nova pela skill `/desenvolver-server`.
 
 ## Índice
 
 | Arquivo | O que cobre |
 | ------- | ----------- |
-| [`server/esquema.md`](server/esquema.md) | Tabelas do Postgres (`users`, `sessions`; da biblioteca `folders`, `maps`, `tags`, `map_tags`), restrições e o porquê de cada uma |
+| [`server/esquema.md`](server/esquema.md) | Tabelas do Postgres (`users`, `sessions`), restrições, o porquê de cada uma e a migração que apagou a biblioteca |
 | [`server/auth.md`](server/auth.md) | Contas: regra do nome e da senha, `UserRepository`, `UsersService`; sessões: prazo, renovação, `SessionRepository`, `SessionsService`; as três rotas do auth, o extrator `AuthUser` (rota autenticada nova começa aqui), o limite de tentativas e o hash falso |
-| [`server/biblioteca.md`](server/biblioteca.md) | Biblioteca: regras comuns (dono, 404, `LibraryErrorBody`); `/folders` (listar com contagens, criar, renomear/mover com a árvore do core, `DELETE` que leva a subárvore e os mapas à lixeira com o mesmo `trash_root_id`); `/tags` (listar com contagem de mapas vivos, criar/renomear únicas sem caixa com 409 pelo índice, apagar sem apagar mapa, `PUT /maps/{id}/tags`); `/trash` (lista do apagado direto com contagem e prazo, restaurar com o órfão na raiz, apagar de vez e esvaziar na ordem das FKs); repositórios, serviços e o apoio dos testes (`two_owners`, `create_folder`, `create_tag`) |
-| [`server/maps.md`](server/maps.md) | `/maps` (lista por pasta, tag ou busca nas três ordens, criar, abrir, renomear e salvar o documento (`PUT /maps/{id}/document`, teto de 8 MiB → 413) com `doc_version` e a regra 404 × 409, mover, duplicar, lixeira); documento no schema 8 e o que o PUT recusa, peças e testes (`create_map`) |
 
 ## Crate
 
-- `server/src/lib.rs` expõe `app`, `auth`, `cli`, `config`, `database`, `modules`, `ports` e `infrastructure`; em `modules`, só o que a integração usa por fora ou o `AppState` carrega é `pub` (`users`, `sessions`, `folders`, `maps`, `tags`, `trash`), o resto (`health`) é `pub(crate)` e cada `router()` é `pub(crate)`; `test_support` só existe em `#[cfg(test)]`. `server/src/main.rs` é o binário (`anyhow` só ali).
+- `server/src/lib.rs` expõe `app`, `auth`, `cli`, `config`, `database`, `modules`, `ports` e `infrastructure`; em `modules`, só o que o binário e a integração usam por fora é `pub` (`users`, `sessions`), o resto (`health`) é `pub(crate)` e cada `router()` é `pub(crate)`; `test_support` só existe em `#[cfg(test)]`. `server/src/main.rs` é o binário (`anyhow` só ali).
 - `missing_docs` vale: item público precisa de `///` com um `# Examples` que compila.
-- Dependências: `axum`, `sqlx` (runtime tokio, rustls, postgres, uuid, time, migrate, macros), `tokio`, `thiserror`, `tracing`, `tracing-subscriber` (json, env-filter), `uuid` (v7), `time`, `argon2`, `sha2`, `rand`, `rpassword` (só em `cli/password_prompt.rs`), `dotenvy` (só em `config/dotenv_file.rs`), `serde_json` (o documento jsonb lido e escrito como texto, `modules/maps/repository/rows.rs`), `daidalos-api`; em `[dev-dependencies]` `tower` (`oneshot`) e `http-body-util` para os testes do router.
+- Dependências: `axum`, `sqlx` (runtime tokio, rustls, postgres, uuid, time, migrate, macros), `tokio`, `thiserror`, `tracing`, `tracing-subscriber` (json, env-filter), `uuid` (v7), `time`, `argon2`, `sha2`, `rand`, `rpassword` (só em `cli/password_prompt.rs`), `dotenvy` (só em `config/dotenv_file.rs`), `daidalos-api`; em `[dev-dependencies]` `serde_json`, `tower` (`oneshot`) e `http-body-util` para os testes do router. A aresta `daidalos-core` fica declarada sem uso (`[package.metadata.cargo-machete] ignored`).
 
 ## Portas (`server/src/ports/`) e adaptadores (`server/src/infrastructure/`)
 
@@ -52,17 +50,16 @@ O `main.rs` lê `CliCommand::parse(args)` antes de tudo:
 3. `database::connect` → `database::migrate`.
 4. Com `initial_admin`, `app::seed_initial_admin(&pool, &ports, admin)`: cria a conta admin se ninguém tem esse nome (em qualquer caixa), senão não mexe nela; loga `initial admin` com `username` e `result` (`created` ou `already exists, left untouched`). Nome ou senha fora da regra derrubam o boot citando o nome.
 5. `AppState::new(pool, ports)` (gera o hash falso do login; falha sai pelo `anyhow`).
-6. **Tarefa em segundo plano:** `modules::trash::spawn_trash_purge(state.trash.clone(), ports.clock, TRASH_PURGE_INTERVAL)` (1 h, constante no `main.rs`, sem env var) — o expurgo da lixeira roda já no boot e depois a cada hora (ver [`server/biblioteca.md`](server/biblioteca.md#expurgo-automático)). O `JoinHandle` é abortado quando o `axum::serve` termina.
-7. `listen`: `TcpListener::bind(config.bind_addr)`.
-8. `axum::serve(listener, build_router(state).into_make_service_with_connect_info::<SocketAddr>())` — o `ConnectInfo` dá o IP ao limite de tentativas do login — com desligamento gracioso em Ctrl+C e SIGTERM (Unix); sem conseguir ouvir o sinal, espera para sempre em vez de desligar.
+6. `listen`: `TcpListener::bind(config.bind_addr)`.
+7. `axum::serve(listener, build_router(state).into_make_service_with_connect_info::<SocketAddr>())` — o `ConnectInfo` dá o IP ao limite de tentativas do login — com desligamento gracioso em Ctrl+C e SIGTERM (Unix); sem conseguir ouvir o sinal, espera para sempre em vez de desligar.
 
 ## Router (`server/src/app/mod.rs`)
 
-- `AppState { pool: PgPool, sessions: Arc<SessionsService>, login_limiter: Arc<LoginRateLimiter>, folders: Arc<FoldersService>, maps: Arc<MapsService>, tags: Arc<TagsService>, trash: Arc<TrashService> }` (`Clone`, sem `Debug`), entregue por `State` a todo handler. Monta-se por `AppState::new(pool, AppPorts) -> Result<_, PasswordHashError>`, que cria os `Pg*Repository` sobre o pool o `SessionsService` com hash falso novo e, por `LibraryServices::new`, o `FoldersService`, o `MapsService`, o `TagsService` e o `TrashService` (este só sobre o `PgTrashRepository`; os outros com as portas `ids` e `clock`; o `TagsService` recebe o `Arc<MapsService>` para o resumo do `PUT /maps/{id}/tags`).
+- `AppState { pool: PgPool, sessions: Arc<SessionsService>, login_limiter: Arc<LoginRateLimiter> }` (`Clone`, sem `Debug`), entregue por `State` a todo handler. Monta-se por `AppState::new(pool, AppPorts) -> Result<_, PasswordHashError>`, que cria os `Pg*Repository` sobre o pool e o `SessionsService` com hash falso novo.
 - `AppPorts { clock, hasher, tokens, ids }` (`Arc<dyn …>`, campos `pub`): `AppPorts::production()` são os adaptadores reais; o teste troca um campo (`AppPorts { clock: fake, ..AppPorts::production() }`).
 - O router servido sem `into_make_service_with_connect_info` responde 500 no login (falta o `ConnectInfo`); no `oneshot` dos testes, `.layer(MockConnectInfo(addr))`.
 - `build_router(AppState) -> Router`: um `.merge(modules::<m>::router())` por módulo, mais o middleware `axum::middleware::from_fn(log_request)` — um `tracing::info!` por requisição com `method`, `path`, `status` e `latency` (sem `tower-http`).
-- `build_router` faz `merge` de `modules::health::router()`, `modules::sessions::router()`, `modules::folders::router()`, `modules::maps::router()`, `modules::tags::router()` e `modules::trash::router()`.
+- `build_router` faz `merge` de `modules::health::router()` e `modules::sessions::router()`.
 - Módulo novo: pasta em `server/src/modules/<m>/`, `pub(crate) mod <m>;` em `modules/mod.rs` e o `merge` aqui.
 
 ## `/health` (`server/src/modules/health/`)
@@ -98,9 +95,9 @@ O único lugar do server que lê `std::env` (`struct ProcessEnv`) e o `.env` (`d
 ## Testes
 
 - Config e pool em unit (`#[cfg(test)]` do próprio arquivo); o erro de conexão usa um host `.invalid` (falha rápida, sem rede).
-- Auth em integração, `server/tests/auth.rs` (ver [`server/auth.md`](server/auth.md)); fakes das portas **públicas** para a integração em `server/tests/support/mod.rs` (`mod support;` no teste que usa; hoje `FakeClock`), já que os de `src/test_support.rs` são `#[cfg(test)]`.
+- Auth em integração, `server/tests/auth.rs` (ver [`server/auth.md`](server/auth.md)); fakes das portas **públicas** para a integração em `server/tests/support/mod.rs` (`mod support;` no teste que usa; `FakeClock`, `signed_in` — o router com uma conta logada —, `json_request` e `send`), já que os de `src/test_support.rs` são `#[cfg(test)]`.
 - Router em integração, `server/tests/health.rs` (monta `AppState::new(pool, AppPorts::production())`): `build_router` real por `tower::ServiceExt::oneshot`, `#[sqlx::test]`; o banco fora do ar é simulado com `pool.close().await` depois de montar o router (o ping devolve `PoolClosed` na hora) e, sem Postgres nenhum, por um pool `connect_lazy` para um host `.invalid` (`#[tokio::test]`).
-- Esquema em integração, `server/tests/schema.rs`, com `#[sqlx::test(migrations = "./migrations")]`: banco novo por teste a partir do `DATABASE_URL` de um Postgres descartável (receita no `/testar`), nunca o do compose. Cada violação confere o `ErrorKind` e o nome da restrição.
+- Esquema em integração, `server/tests/schema.rs`, com `#[sqlx::test(migrations = "./migrations")]`: banco novo por teste a partir do `DATABASE_URL` de um Postgres descartável (receita no `/testar`), nunca o do compose. Prova que depois das migrações só existem `users` e `sessions`, que `GET /maps` com sessão válida é `404` e cada restrição pelo `ErrorKind` e pelo nome.
 
 ## Armadilhas
 

@@ -33,6 +33,7 @@ Construção (viewBox `0 0 120 120`, a fonte é `app/assets/brand/daidalos-icon.
 
 - `DAIDALOS` em **Cinzel 600**, caixa alta, `letter-spacing: 0.32em`, cor `--color-foreground`: a mesma regra do `LORKARIUM`.
 - Ícone à esquerda, da altura de ~2× a altura das maiúsculas, espaço entre ícone e nome de ~0,45× o ícone.
+- **Exceção: o instalador** (`app/installer/art/`) segue a tela aprovada dele: asa em cima e o nome em **ouro** embaixo, sobre `--color-panel`. Vale só ali.
 - Quando as duas marcas aparecem juntas: lado a lado ou empilhadas, mesmo tamanho de ícone e de nome. Nenhuma é maior que a outra.
 - A assinatura em PNG existe para README e divulgação; dentro do app ela é montada com a fonte (texto real, acessível como `role="img"` com `aria-label="DAIDALOS"`).
 

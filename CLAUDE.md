@@ -42,12 +42,14 @@
 ## Dependencies & Structure
 
 - Inject via constructor/parameter (`struct MapsService<R: MapRepository>` or `Arc<dyn MapRepository>`). Never a global (`static`, `lazy_static`, `OnceLock` holding a client) outside the app's composition root.
-- Wrap third-party libs behind a thin project-owned trait or module: `tiny-skia` only in `crates/core/src/render/`, image encoders (`image`, `webp`) only in `crates/core/src/export/`, SQLx only in `server/src/database/` and the `repository.rs` files, `aws-sdk-s3` only in `server/src/infrastructure/storage/`, `argon2` only in `server/src/infrastructure/password/`, the HTTP client only in `app/src/services/`, `keyring` only in `app/src/services/credentials/`, Fluent only in `app/src/i18n/`.
+- Wrap third-party libs behind a thin project-owned trait or module: `tiny-skia` only in `crates/core/src/render/`, image encoders (`image`, `webp`) only in `crates/core/src/export/`, SQLx only in `server/src/database/`, the `repository.rs` files and `app/src/services/local_library/`, `aws-sdk-s3` only in `server/src/infrastructure/storage/`, `argon2` only in `server/src/infrastructure/password/`, `cargo-packager-updater` only in `app/src/services/updates/`, Fluent only in `app/src/i18n/`.
 - The crate graph is the architecture: `daidalos-core` ← `daidalos-api` ← (`daidalos-app`, `daidalos-server`). Never add an edge the other way, and app and server never depend on each other.
 - `crates/core` is pure: no async runtime, no file system, no network, no clock, no global RNG. Time, ids and random seeds (the scatter brush) come in as parameters. `crates/api` depends only on `serde` and `daidalos-core`.
 - Validate every input at the edge: API types use `#[serde(deny_unknown_fields)]` and a validating constructor or `TryFrom`; the server rejects before calling the service. Building a new server slice: skill `/desenvolver-server`.
 
 ## Server Rules
+
+The server today has only accounts and login (the desktop app is local and does not call it); these rules bind it, including the future shared library.
 
 - The requester's identity comes from the authenticated session (the `AuthUser` extractor), never from the payload.
 - Every query of user data filters by the session's owner (`owner_id`). Another user's map answers `404`, never `403` (it does not leak existence).

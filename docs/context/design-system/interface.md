@@ -58,8 +58,8 @@ Fala como um colega de mesa que entende de mapa: frases curtas, verbo do ofício
 | Situação | Texto |
 | -------- | ----- |
 | Salvo | Salvo |
-| Erro ao salvar | Não foi possível salvar: o servidor não respondeu. Seu rascunho está guardado neste computador. |
-| Conflito de versão | Este mapa mudou em outro computador. Abrir a versão de lá ou salvar a sua como cópia? |
+| Erro ao salvar | Erro ao salvar: não deu para gravar neste computador. Tentamos de novo em 5 s; não feche o app até salvar. |
+| Conflito de versão | Este mapa mudou em outra janela do Daidalos. O salvamento parou para não apagar o que foi feito lá; recarregue para continuar (as mudanças daqui se perdem). |
 | Exportação grande | A imagem terá 18.200 px de lado. Reduza os pixels por célula ou exporte só a área marcada. |
 | Lista vazia | Nenhum mapa ainda. Crie o primeiro ou importe um arquivo .daidalos. |
 | Apagar | Mover "Cripta — térreo" para a lixeira? (botão: "Mover para a lixeira", nunca "OK") |
