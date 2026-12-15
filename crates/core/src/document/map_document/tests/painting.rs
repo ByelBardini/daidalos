@@ -27,12 +27,12 @@ fn painted_floor() -> MapDocument {
 }
 
 #[test]
-fn schema_7_document_opens_as_schema_8_with_the_same_shape_and_no_erasures() {
+fn schema_7_document_opens_as_schema_9_with_the_same_shape_and_no_erasures() {
     let json = REFERENCE_JSON
-        .replace(r#""schema_version":8"#, r#""schema_version":7"#)
+        .replace(r#""schema_version":9"#, r#""schema_version":7"#)
         .replace(r#""shapes":[]"#, &format!(r#""shapes":[{SCHEMA_7_SHAPE}]"#));
     let migrated = read(&json).unwrap();
-    assert_eq!(migrated.schema_version().get(), 8);
+    assert_eq!(migrated.schema_version().get(), 9);
     let item = &migrated.layers()[0].shapes()[0];
     assert_eq!(item.geometry(), room().geometry());
     assert_eq!(item.erasures(), []);

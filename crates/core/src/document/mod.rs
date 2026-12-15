@@ -1,9 +1,10 @@
 //! O documento do mapa (`MapDocument`), a migração do esquema e os valores
-//! gravados nele: nome, cor, aparência do grid, camadas e formas.
+//! gravados nele: nome, cor, aparência do grid, camadas, formas e área de exportação.
 
 mod area_fill;
 mod brush;
 mod color;
+mod export_area;
 mod floor_geometry;
 mod grid;
 mod ids;
@@ -22,6 +23,7 @@ mod wall_edit;
 pub use area_fill::{AreaFill, ShapeStroke, StrokeWidth, StrokeWidthError};
 pub use brush::{BrushError, BrushPath, BrushWidth, SoftEdge, Softness};
 pub use color::{Color, ColorError};
+pub use export_area::{ExportArea, ExportAreaError};
 pub use floor_geometry::{CellSet, CellSetError, FloorGeometry};
 pub use grid::{
     GridError, GridLineStyle, GridSettings, GridThickness, MAP_BACKGROUND_DEFAULT, Opacity,

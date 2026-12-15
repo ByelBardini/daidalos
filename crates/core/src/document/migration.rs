@@ -2,6 +2,7 @@ use serde::Deserialize;
 use thiserror::Error;
 
 use super::color::Color;
+use super::export_area::ExportArea;
 use super::grid::GridSettings;
 use super::layer::Layer;
 use super::lighting::LightingSettings;
@@ -16,8 +17,8 @@ use super::map_document::{DocumentName, SchemaVersion};
 /// use daidalos_core::document::MigrationError;
 ///
 /// assert_eq!(
-///     MigrationError::FromTheFuture { found: 9 }.to_string(),
-///     "map document schema_version must be <= 8, got 9",
+///     MigrationError::FromTheFuture { found: 10 }.to_string(),
+///     "map document schema_version must be <= 9, got 10",
 /// );
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -49,8 +50,8 @@ pub enum MigrationError {
 /// O documento como está gravado, em qualquer versão conhecida: o schema 1
 /// não tem `layers`, do 2 em diante têm; o 2 sempre traz o `fill` das formas, o 3
 /// grava `null` na forma sem preenchimento, o 4 grava a pintura (`Paint`), o 5
-/// acrescenta o tipo de camada de Paredes, o 6 o de Objetos, o 7 a iluminação e o 8
-/// o traço, as células e os recortes no Chão.
+/// acrescenta o tipo de camada de Paredes, o 6 o de Objetos, o 7 a iluminação, o 8
+/// o traço, as células e os recortes no Chão e o 9 a área de exportação.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawMapDocument {
@@ -60,6 +61,8 @@ pub(super) struct RawMapDocument {
     pub(super) background: Color,
     #[serde(default)]
     pub(super) lighting: LightingSettings,
+    #[serde(default)]
+    pub(super) export_area: Option<ExportArea>,
     #[serde(default)]
     pub(super) layers: Option<Vec<Layer>>,
 }
@@ -72,6 +75,7 @@ pub(super) struct UpgradedDocument {
     pub(super) grid: GridSettings,
     pub(super) background: Color,
     pub(super) lighting: LightingSettings,
+    pub(super) export_area: Option<ExportArea>,
     pub(super) layers: Vec<Layer>,
 }
 
@@ -88,7 +92,8 @@ pub(super) struct UpgradedDocument {
 /// objetos, todos com padrão na leitura (`serde(default)`): o mapa antigo abre
 /// desligado, sem camada nova e com os objetos apagados. 7 → 8: entram as
 /// geometrias `brush` e `cells` e a lista `erasures` dos itens do Chão (ausente
-/// quando vazia): o documento 7 já é um 8 válido.
+/// quando vazia): o documento 7 já é um 8 válido. 8 → 9: entra `export_area`, com
+/// padrão na leitura: o mapa antigo abre sem área.
 pub(super) fn upgrade(raw: RawMapDocument) -> Result<UpgradedDocument, MigrationError> {
     let layers = upgraded_layers(raw.schema_version, raw.layers)?;
     Ok(UpgradedDocument {
@@ -96,6 +101,7 @@ pub(super) fn upgrade(raw: RawMapDocument) -> Result<UpgradedDocument, Migration
         grid: raw.grid,
         background: raw.background,
         lighting: raw.lighting,
+        export_area: raw.export_area,
         layers,
     })
 }
@@ -127,6 +133,7 @@ mod tests {
             grid: GridSettings::default(),
             background: Color::rgb(0, 0, 0),
             lighting: LightingSettings::default(),
+            export_area: None,
             layers,
         }
     }
@@ -189,11 +196,11 @@ mod tests {
 
     #[test]
     fn future_version_refuses_citing_it() {
-        let refused = upgrade(raw_at(9, Some(Vec::new()))).unwrap_err();
-        assert_eq!(refused, MigrationError::FromTheFuture { found: 9 });
+        let refused = upgrade(raw_at(10, Some(Vec::new()))).unwrap_err();
+        assert_eq!(refused, MigrationError::FromTheFuture { found: 10 });
         assert_eq!(
             refused.to_string(),
-            "map document schema_version must be <= 8, got 9"
+            "map document schema_version must be <= 9, got 10"
         );
     }
 
@@ -203,7 +210,7 @@ mod tests {
         assert_eq!(refused, MigrationError::Unknown { found: 0 });
         assert_eq!(
             refused.to_string(),
-            "map document schema_version must be 1..=8, got 0"
+            "map document schema_version must be 1..=9, got 0"
         );
     }
 }

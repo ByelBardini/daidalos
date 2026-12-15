@@ -5,6 +5,7 @@ use thiserror::Error;
 
 use super::area_fill::AreaFill;
 use super::color::Color;
+use super::export_area::ExportArea;
 use super::grid::{GridSettings, MAP_BACKGROUND_DEFAULT};
 use super::ids::{AreaId, LayerId, LightId, ObjectId, OpeningId, ShapeId, WallId};
 use super::layer::Layer;
@@ -24,7 +25,7 @@ use unique_ids::check_unique_ids;
 /// ```
 /// use daidalos_core::document::SchemaVersion;
 ///
-/// assert_eq!(SchemaVersion::CURRENT.get(), 8);
+/// assert_eq!(SchemaVersion::CURRENT.get(), 9);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(into = "u32")]
@@ -33,7 +34,7 @@ pub struct SchemaVersion(u32);
 impl SchemaVersion {
     /// A versão que este código escreve. Mudou a forma do documento: sobe
     /// este número e acrescenta o passo em `upgrade`.
-    pub const CURRENT: Self = Self(8);
+    pub const CURRENT: Self = Self(9);
 
     /// O número da versão.
     ///
@@ -211,9 +212,9 @@ pub enum MapDocumentError {
     },
 }
 
-/// O documento do mapa (schema 8): nome, grid, fundo, iluminação e camadas de baixo para
-/// cima. Lê por um único caminho que conhece a versão do esquema e escreve
-/// sempre a atual. Fora do crate é só leitura: a edição passa pelos comandos.
+/// O documento do mapa (schema 9): nome, grid, fundo, iluminação, área de exportação e
+/// camadas de baixo para cima. Lê por um único caminho que conhece a versão do
+/// esquema e escreve sempre a atual. Fora do crate é só leitura: a edição passa pelos comandos.
 ///
 /// # Examples
 ///
@@ -234,6 +235,7 @@ pub struct MapDocument {
     grid: GridSettings,
     background: Color,
     lighting: LightingSettings,
+    pub(super) export_area: Option<ExportArea>,
     layers: Vec<Layer>,
 }
 
@@ -262,6 +264,7 @@ impl MapDocument {
             grid: GridSettings::default(),
             background: MAP_BACKGROUND_DEFAULT,
             lighting: LightingSettings::default(),
+            export_area: None,
             layers: vec![
                 Layer::first_floor(),
                 Layer::first_walls(),
@@ -456,6 +459,7 @@ impl TryFrom<RawMapDocument> for MapDocument {
             grid: current.grid,
             background: current.background,
             lighting: current.lighting,
+            export_area: current.export_area,
             layers: current.layers,
         })
     }
