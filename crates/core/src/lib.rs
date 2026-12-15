@@ -7,7 +7,9 @@
 
 pub mod commands;
 pub mod document;
+pub mod export;
 pub mod geometry;
 pub mod library;
 pub mod lighting;
+pub mod render;
 pub mod texture;

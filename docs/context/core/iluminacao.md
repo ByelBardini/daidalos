@@ -78,7 +78,7 @@ Armadilha: não dê folga nas pontas do segmento ao lançar o raio; maior que o 
 
 ## Cena de luz (`src/lighting/scene.rs`, testes em `scene/tests.rs`)
 
-`light_scene(&MapDocument) -> Option<LightScene>` é a **única regra do que se ilumina**, para o editor e a futura exportação; `None` com a iluminação desligada. Quem desenha não relê o documento para decidir luz.
+`light_scene(&MapDocument) -> Option<LightScene>` é a **única regra do que se ilumina**, para o editor e para o arquivo ([`render.md`](render.md)); `None` com a iluminação desligada. Quem desenha não relê o documento para decidir luz.
 
 | Tipo (em `daidalos_core::lighting`) | Campos |
 | ----------------------------------- | ------ |
