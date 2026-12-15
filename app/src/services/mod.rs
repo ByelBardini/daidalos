@@ -1,9 +1,11 @@
 //! I/O do app atrás de traits: a biblioteca (e a abertura dela no SQLite
 //! local), o relógio de parede, o sorteio dos ids do documento, as texturas
 //! (pacote, cache por hash e diálogo de arquivo), os objetos (set embutido e
-//! cache dos importados), a atualização do app (checar, baixar, instalar) e a
-//! janela sem moldura (o único lugar que usa `dioxus::desktop`).
+//! cache dos importados), a exportação (onde salvar, gravar, as imagens do
+//! desenho e mostrar na pasta), a atualização do app (checar, baixar,
+//! instalar) e a janela sem moldura (o único lugar que usa `dioxus::desktop`).
 
+mod export;
 mod id_source;
 mod library_repository;
 mod local_library;
@@ -13,6 +15,11 @@ mod updates;
 mod wall_clock;
 mod window_chrome;
 
+pub use export::{
+    ExplorerFileRevealer, ExportFile, ExportSink, FileRevealer, InMemoryExportSink,
+    LocalExportSink, NativeSavePicker, PackRenderAssets, RecordingFileRevealer, RevealError,
+    SavePicker, ScriptedSavePicker, SinkError, suggested_file_stem,
+};
 pub use id_source::{IdSource, UuidV7IdSource};
 pub use library_repository::{LibraryFailure, LibraryFuture, LibraryOpener, LibraryRepository};
 pub use local_library::{
