@@ -1,7 +1,8 @@
 //! O `main` do viewport da tela do editor e os ouvintes dele (mouse, roda,
 //! menu de contexto, resize), que alimentam o traço (`drawing`) e o gesto da
 //! ferramenta Selecionar (com as teclas da seleção), a ferramenta Objeto, a
-//! Dispersão e a pintura (Pincel, Célula e Borracha).
+//! Dispersão e a pintura (Pincel, Célula e Borracha). No modo de marcar a área
+//! de exportação, o botão esquerdo é só dele.
 
 use std::rc::Rc;
 
@@ -22,6 +23,7 @@ use crate::i18n::use_translator;
 
 mod area_gesture;
 mod drawing;
+mod export_area_gesture;
 mod light_gesture;
 mod light_selection;
 mod object_gesture;
@@ -35,6 +37,7 @@ mod wall_gesture;
 pub(super) use area_gesture::AreaToolState;
 use drawing::active_walls;
 pub(super) use drawing::{DrawingState, Drawn, use_drawn_commit};
+pub(super) use export_area_gesture::AreaMarking;
 pub(super) use light_gesture::LightToolState;
 pub(super) use light_selection::apply_lighting_action;
 pub(super) use object_gesture::{ObjectToolState, apply_object_action, apply_object_light};
@@ -225,10 +228,18 @@ pub(super) fn ViewportPane(
     let opens = tool == EditorTool::OpeningTool;
     let draws = on_drawn.filter(|_| tool.is_shape() || tool == EditorTool::Wall || opens);
     let pan_state = (view.pan)();
-    let pan_cursor = hand_tool || pan_state.is_dragging() || pan_state.is_space_held();
-    let class = match selecting.cursor_class().filter(|_| selects && !pan_cursor) {
-        Some(extra) => format!("{} {extra}", view.viewport_class(hand_tool)),
-        None => view.viewport_class(hand_tool).to_owned(),
+    // O contexto vem do `use_export_link` da moldura.
+    let marking = use_hook(try_consume_context::<AreaMarking>);
+    let marked = marking.and_then(AreaMarking::draft);
+    let hand_pans = hand_tool && marked.is_none();
+    let pan_cursor = hand_pans || pan_state.is_dragging() || pan_state.is_space_held();
+    let extra = match marked {
+        Some(draft) => Some(AreaMarking::cursor_class(draft)),
+        None => selecting.cursor_class().filter(|_| selects),
+    };
+    let class = match extra.filter(|_| !pan_cursor) {
+        Some(extra) => format!("{} {extra}", view.viewport_class(hand_pans)),
+        None => view.viewport_class(hand_pans).to_owned(),
     };
     let (document, selection) = selecting.shown(editing, document);
     let sized = SizedTools {
@@ -254,6 +265,11 @@ pub(super) fn ViewportPane(
     } else {
         drawing.view(&translator)
     };
+    // No modo, só o retângulo em marcação: sem prévia, seleção nem barra delas.
+    let (style_bar, draft, selection, pending) = match (marking, marked) {
+        (Some(marking), Some(marked)) => (Some(marking.bar(marked.area())), None, None, None),
+        _ => (style_bar, draft, selection, painting.pending(paints)),
+    };
     rsx! {
         main {
             class,
@@ -267,13 +283,17 @@ pub(super) fn ViewportPane(
                 let (Some(button), Some(at)) = (event.trigger_button(), pointer_at(&**event)) else {
                     return;
                 };
-                if pan.write().press_button(button, at, hand_tool) {
+                if pan.write().press_button(button, at, hand_pans) {
                     // O botão do meio abriria a rolagem automática do webview.
                     event.prevent_default();
                     return;
                 }
                 let snap = effective_snap(snap_on, event.modifiers().alt());
                 let mouse = DrawPointer { camera: (view.camera)(), at, snap };
+                let primary = button == MouseButton::Primary;
+                if marking.is_some_and(|marking| marking.press(primary, mouse)) {
+                    return;
+                }
                 if selects && button == MouseButton::Primary {
                     selecting.press(editing, mouse, event.modifiers().shift());
                     return;
@@ -311,6 +331,9 @@ pub(super) fn ViewportPane(
                 let modifiers = event.modifiers();
                 let snap = effective_snap(snap_on, modifiers.alt());
                 let mouse = DrawPointer { camera: (view.camera)(), at, snap };
+                if marking.is_some_and(|marking| marking.track(mouse)) {
+                    return;
+                }
                 if scatters {
                     scatter.track(mouse);
                 } else if places {
@@ -330,6 +353,9 @@ pub(super) fn ViewportPane(
             onmouseup: move |event| {
                 let Some(button) = event.trigger_button() else { return };
                 pan.write().release_button(button);
+                if marking.is_some_and(AreaMarking::release) {
+                    return;
+                }
                 if button == MouseButton::Primary {
                     painting.release(paints);
                 }
@@ -349,6 +375,9 @@ pub(super) fn ViewportPane(
                 }
             },
             ondoubleclick: move |event| {
+                if marked.is_some() {
+                    return;
+                }
                 if let Some(at) = pointer_at(&**event).filter(|_| selects) {
                     let mouse = DrawPointer { camera: (view.camera)(), at, snap: false };
                     selecting.double_click(editing, mouse);
@@ -367,13 +396,18 @@ pub(super) fn ViewportPane(
                 scatter.leave();
                 lamp.leave();
                 painting.leave(paints);
+                if let Some(marking) = marking {
+                    marking.release();
+                }
             },
             onwheel: move |event| {
                 let (delta, modifiers) = (event.delta(), event.modifiers());
-                let turns_object = tool == EditorTool::ObjectTool
+                let tools = marked.is_none();
+                let turns_object = tools && tool == EditorTool::ObjectTool
                     && objects.wheel(delta, modifiers);
                 let tool_wheel = turns_object
-                    || SizeStep::from_wheel(delta, modifiers).is_some_and(|step| sized.step(step));
+                    || SizeStep::from_wheel(delta, modifiers)
+                        .is_some_and(|step| tools && sized.step(step));
                 if tool_wheel {
                     // Shift+roda rolaria a página na horizontal.
                     event.prevent_default();
@@ -399,7 +433,8 @@ pub(super) fn ViewportPane(
                     document,
                     selection,
                     draft,
-                    pending: painting.pending(paints),
+                    pending,
+                    marking: marked,
                 }
             }
         }

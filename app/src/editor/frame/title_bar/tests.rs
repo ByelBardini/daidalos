@@ -235,7 +235,7 @@ fn clicking_undo_and_redo_calls_their_handlers() {
             _ => None,
         })
         .collect();
-    assert_eq!(buttons.len(), 2, "undo and redo: {edits:?}");
+    assert_eq!(buttons.len(), 3, "undo, redo and export: {edits:?}");
     set_event_converter(Box::new(SerializedHtmlEventConverter));
     for button in buttons {
         let click = PlatformEventData::new(Box::new(SerializedMouseData::default()));
@@ -305,6 +305,40 @@ fn a_stopped_save_reads_stopped_in_the_error_tone() {
         html.contains(
             "<span class=\"title-bar__save title-bar__save--error\" role=\"status\">Salvamento parado</span>"
         ),
+        "{html}"
+    );
+}
+
+#[component]
+fn TitleWithExport(recorder: ClickRecorder) -> Element {
+    let calls = recorder.calls;
+    let export = EventHandler::new(move |()| calls.set(calls.get() + 1));
+    rsx! { TitleBar { export } }
+}
+
+#[test]
+fn export_is_disabled_without_a_handler() {
+    let html = render_title();
+    let button = history_button(&html, "Exportar (Ctrl+E)");
+    assert!(button.contains(" disabled"), "{html}");
+    assert!(button.contains(">Exportar</button>"), "{html}");
+}
+
+#[test]
+fn clicking_export_calls_its_handler() {
+    let recorder = ClickRecorder::default();
+    let props = TitleWithExportProps {
+        recorder: recorder.clone(),
+    };
+    let mut dom = VirtualDom::new_with_props(TitleWithExport, props);
+    dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
+    let listeners = crate::routes::library::fixtures::dom_events::mount(&mut dom);
+    let button = listeners.with_attr("aria-label", "Exportar (Ctrl+E)");
+    crate::routes::library::fixtures::dom_events::mouse(&dom, "click", button);
+    assert_eq!(recorder.calls.get(), 1);
+    let html = dioxus_ssr::render(&dom);
+    assert!(
+        !history_button(&html, "Exportar (Ctrl+E)").contains(" disabled"),
         "{html}"
     );
 }

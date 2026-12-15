@@ -49,7 +49,7 @@ pub struct TitleBarHistory {
 /// "Biblioteca / pasta / mapa" com os níveis clicáveis; sem ele (a cena de
 /// carga, o mockup), "Biblioteca / Mapa sem nome". Com `save`, o estado do
 /// salvamento (`span.title-bar__save`, `role="status"`) depois de
-/// desfazer/refazer.
+/// desfazer/refazer. O "Exportar" chama `export`; sem ele, fica desabilitado.
 ///
 /// # Examples
 ///
@@ -71,6 +71,7 @@ pub fn TitleBar(
     #[props(default)] path: Vec<TitleCrumb>,
     #[props(default)] history: Option<TitleBarHistory>,
     #[props(default)] save: Option<SaveStatus>,
+    #[props(default)] export: Option<EventHandler<()>>,
 ) -> Element {
     let translator = use_translator();
     let window_labels = use_window_control_labels();
@@ -94,6 +95,7 @@ pub fn TitleBar(
             }
             WindowDragRegion {}
             HistoryButtons { history, save }
+            ExportButton { on_export: export }
             WindowControls { labels: window_labels }
         }
     }
@@ -138,6 +140,27 @@ fn TitlePathLevel(crumb: TitleCrumb, last: bool) -> Element {
                 },
                 {label}
             }
+        }
+    }
+}
+
+/// "Exportar": desabilitado sem `on_export` (o mapa ainda não abriu).
+#[component]
+fn ExportButton(on_export: Option<EventHandler<()>>) -> Element {
+    let translator = use_translator();
+    rsx! {
+        button {
+            class: "secondary-button secondary-button--small title-bar__export",
+            r#type: "button",
+            title: translator.tr("export-button-label"),
+            aria_label: translator.tr("export-button-label"),
+            disabled: on_export.is_none(),
+            onclick: move |_| {
+                if let Some(export) = on_export {
+                    export.call(());
+                }
+            },
+            {translator.tr("export-button")}
         }
     }
 }

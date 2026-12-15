@@ -4,6 +4,7 @@
 mod action_menu;
 mod checkbox_field;
 mod dialog;
+mod export_strip;
 mod form_message;
 mod icon;
 mod icon_button;
@@ -17,6 +18,7 @@ mod window_controls;
 pub use action_menu::{ActionMenu, ActionMenuItem, ActionMenuProps};
 pub use checkbox_field::{CheckboxField, CheckboxFieldProps};
 pub use dialog::{Dialog, DialogProps};
+pub use export_strip::{ExportStrip, ExportStripAction, ExportStripView, ExportStripViewProps};
 pub use form_message::{FormMessage, FormMessageProps, FormMessageTone};
 pub use icon::{Icon, IconName, IconProps};
 pub use icon_button::{IconButton, IconButtonProps, IconButtonSize};

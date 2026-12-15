@@ -16,10 +16,12 @@ use dioxus::html::geometry::WheelDelta;
 use dioxus::prelude::*;
 
 use crate::editor::camera::{Camera, CameraError, ScreenPoint, ViewportSize};
+use crate::editor::export_area_gesture::ExportAreaDraft;
 use crate::editor::stress_scene::StressScene;
 
 mod area_outlines;
 mod draft_overlay;
+mod export_area_outline;
 mod light_markers;
 mod lighting_layer;
 mod object_layer;
@@ -35,6 +37,7 @@ mod wall_layer;
 use area_outlines::AreaOutlines;
 use draft_overlay::DraftOverlay;
 pub use draft_overlay::{DraftShape, DraftView};
+use export_area_outline::ExportAreaOutline;
 use light_markers::LightMarkers;
 use lighting_layer::LightingLayer;
 pub use paint_marks::ItemOutline;
@@ -301,7 +304,9 @@ pub fn grid_dash_array(style: GridLineStyle, stroke_width: f32) -> Option<String
 /// o mapa de luz (`g.lighting`) multiplicando o que está embaixo, grid das células visíveis
 /// por cima, cruz de origem, o contorno de cada área e o marcador de cada luz das camadas visíveis, com `selection` a caixa da seleção e as alças e,
 /// com `draft`, a prévia do traço por cima de tudo; `pending` é a pintura em
-/// andamento, desenhada na camada dela como se já estivesse no documento. Erro da câmera (coordenada fora do mundo) desenha só o fundo.
+/// andamento, desenhada na camada dela como se já estivesse no documento. A
+/// área de exportação do documento tem a borda tracejada; com `marking` (o modo
+/// de marcar) vale o retângulo em marcação, com as alças. Erro da câmera (coordenada fora do mundo) desenha só o fundo.
 ///
 /// # Examples
 ///
@@ -332,7 +337,12 @@ pub fn Viewport(
     #[props(default)] selection: Option<SelectionView>,
     #[props(default)] draft: Option<DraftView>,
     #[props(default)] pending: Option<PendingPaint>,
+    #[props(default)] marking: Option<ExportAreaDraft>,
 ) -> Element {
+    let export_area = marking.map_or_else(
+        || document.as_deref().and_then(MapDocument::export_area),
+        |draft| draft.area(),
+    );
     let lines = grid_path(camera, size, grid).unwrap_or_else(|error| {
         tracing::warn!(%error, "grid outside the representable world");
         String::new()
@@ -373,6 +383,9 @@ pub fn Viewport(
             if let Some(document) = lit {
                 AreaOutlines { camera, document: document.clone() }
                 LightMarkers { camera, document }
+            }
+            if let Some(area) = export_area {
+                ExportAreaOutline { camera, area, handles: marking.is_some() }
             }
             if let Some(selection) = selection {
                 SelectionOverlay { camera, selection }

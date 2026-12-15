@@ -4,6 +4,7 @@
 //! inverso, e o [`History`] guarda os inversos para desfazer e refazer.
 
 mod error;
+mod export_commands;
 mod history;
 mod layer_commands;
 mod lighting_commands;
@@ -15,8 +16,9 @@ pub use error::CommandError;
 pub use history::{HISTORY_LIMIT, History};
 
 use crate::document::{
-    AreaFill, AreaId, Layer, LayerId, LayerName, LightArea, LightId, LightingSettings, MapDocument,
-    ObjectId, Opacity, Paint, PlacedObject, PointLight, ShapeId, ShapeStroke, Wall, WallId,
+    AreaFill, AreaId, ExportArea, Layer, LayerId, LayerName, LightArea, LightId, LightingSettings,
+    MapDocument, ObjectId, Opacity, Paint, PlacedObject, PointLight, ShapeId, ShapeStroke, Wall,
+    WallId,
 };
 use shape_commands::StylePatch;
 
@@ -291,6 +293,12 @@ pub enum EditCommand {
         /// As áreas novas, cada uma com o id da que substitui.
         areas: Vec<LightArea>,
     },
+    /// Marca, troca ou tira (`None`) a área de exportação; não depende de
+    /// camada nem de trava. Inverso: o mesmo comando com a de antes.
+    SetExportArea {
+        /// A área nova.
+        area: Option<ExportArea>,
+    },
     /// Vários comandos como um passo só: aplica em ordem e, se um falha,
     /// desfaz os já aplicados (atômico). Inverso: `Batch` dos inversos, do
     /// último para o primeiro.
@@ -406,6 +414,7 @@ impl EditCommand {
             Self::ReplaceAreas { layer, areas } => {
                 lighting_commands::replace(document, layer, areas)
             }
+            Self::SetExportArea { area } => Ok(export_commands::set_export_area(document, area)),
             Self::Batch(commands) => apply_batch(document, commands),
         }
     }

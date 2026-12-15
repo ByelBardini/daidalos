@@ -40,6 +40,8 @@ argon2 = "0.6"
 sha2 = "0.11"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 rand = "0.10"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+webp = { version = "0.3", default-features = false }
 rpassword = "7"
 dotenvy = "0.15"
 

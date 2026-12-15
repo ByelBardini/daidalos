@@ -1,7 +1,9 @@
 //! Estado da aplicação fora dos componentes: a biblioteca, a atualização do
-//! app e o autosave do mapa aberto (cada um com a máquina pura e o driver que
-//! a executa contra os `services`).
+//! app, o autosave do mapa aberto e a exportação em imagem (cada um com o
+//! estado puro e o driver que o executa contra os `services`).
 
+mod export_driver;
+mod export_job;
 mod library;
 mod library_driver;
 mod map_autosave;
@@ -9,6 +11,8 @@ mod map_save_driver;
 mod update;
 mod update_driver;
 
+pub use export_driver::{ExportDriver, ExportPorts};
+pub use export_job::{ExportExecutor, ExportFailure, ExportRequest, ExportStatus, ThreadExecutor};
 pub use library::{
     ActionOutcome, Crumb, CrumbLabel, FetchRequest, LibraryAction, LibraryContents, LibraryEffect,
     LibraryItem, LibraryListing, LibraryNotice, LibraryPlace, LibraryTransition, LibraryView,

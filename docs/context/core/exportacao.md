@@ -1,0 +1,46 @@
+# Exportação (`daidalos_core::export`)
+
+Hub: [`../core.md`](../core.md). O módulo responde **o que** vira imagem e **de que tamanho**, e gera o arquivo PNG, JPG ou WebP; o desenho em pixels é do [`render.md`](render.md) (spec §7).
+
+| Arquivo | Tipos públicos |
+| ------- | -------------- |
+| `src/export/mod.rs` | `export_image(&MapDocument, &ExportOptions, &impl RenderAssets, &mut impl ExportProgress, &mut impl Write) -> Result<ExportReport, ExportError>`, `ExportReport { missing_objects }`, `ExportError` |
+| `src/export/progress.rs` | `ExportProgress::report(percent) -> Flow`, `Flow::{Continue, Cancel}` |
+| `src/export/options.rs` | `ExportOptions { format, pixels_per_cell, layers, grid, lighting, area }`, `ImageFormat::{Png, Jpeg { quality }, Webp { quality }, WebpLossless}`, `AreaChoice::{Content, Marked}`, `Quality` (`new`, `get`, `DEFAULT` 90), `QualityError::OutOfRange { value }` |
+| `src/export/region.rs` | `export_region(&MapDocument, &ExportOptions) -> Result<ExportArea, RegionError>`, `RegionError::{Empty, NoMarkedArea, TooLarge { columns, rows }, OutOfCellRange(WorldError)}` |
+| `src/export/size.rs` | `ImageSize { width, height }` (`of(area, pixels_per_cell)`, `memory_bytes`, `verdict(format)`), `SizeVerdict::{Fits, Large, OverFormat { max_side }}` |
+
+## Região
+
+- `Marked`: a área do documento, sem borda; sem ela, `NoMarkedArea`.
+- `Content`: caixa das camadas de `options.layers` (a visibilidade do documento não conta), crescida até células inteiras (`ExportArea::covering`), mais 1 célula de cada lado.
+- Entram na caixa: itens do Chão (com meio contorno e o que o desfoque do traço passa da largura, 3 desvios como no editor), pontos das paredes (com meia espessura) e objetos (caixa girada). Luzes e áreas de luz nunca ampliam; recortes da borracha não encolhem.
+- Sem nada disso, `Empty`. Mais de 1000 colunas ou linhas, contando a borda, `TooLarge`.
+
+## Tamanho
+
+- Lado = células × pixels por célula, arredondado ao pixel; `memory_bytes` = largura × altura × 4 (`u64`).
+- `OverFormat`: lado acima de 16.383 (WebP) ou 65.535 (JPG); PNG nunca. Vence o `Large`.
+- `Large`: lado acima de 16.384 px ou memória acima de 1 GiB (o valor exato ainda é `Fits`).
+
+## Gerar o arquivo
+
+- Ordem: região → tamanho (`OverFormat` recusa antes de reservar) → buffer RGB com `try_reserve_exact` (`OutOfMemory { bytes }`) → faixas de 512 px por `render_tile` (`compose.rs`) → codificação (`encode.rs`). Um `AssetCache` por exportação; sem thread nem arquivo no core.
+- Andamento: de 0 a 90 depois de cada faixa, 100 depois de escrito. `Flow::Cancel` só é ouvido nas faixas (`Cancelled`, nada escrito): quem pede para parar durante a codificação confere a própria bandeira antes de aproveitar o arquivo.
+- `ExportError::{Region, OverFormat { width, height, max_side }, OutOfMemory, Render, Cancelled, Encode { reason }, Write(io::Error)}`. `Write` leva o erro original do destino, com o `ErrorKind`.
+- PNG e JPG pelo `image`; WebP pelo `webp` (pronto na memória, depois escrito). PNG e WebP sem perdas guardam os pixels do render.
+
+## WebP grande
+
+- A partição 0 do VP8 para em 512 KiB, e o mapa de segmentos da libwebp entra nela sem ser bem estimado: acima de ~13.000 px de lado o WebP com perdas falhava com `VP8_ENC_ERROR_PARTITION0_OVERFLOW`. Acima de 262.144 macroblocos (8192 × 8192 px), `encode.rs` usa `segments = 1`; abaixo, os ajustes são os do `encode_simple`. Com um segmento passa até ruído a 16.383 px e qualidade 100.
+- `partition_limit` (menos blocos 4 × 4) sozinho não resolve.
+- A imagem real de 14.000 px é um teste `#[ignore]` (minutos): `cargo test -p daidalos-core --release --lib export::encode -- --ignored`.
+
+## Imagem de referência
+
+- `crates/core/tests/export_golden.rs` exporta um mapa pequeno (chão texturizado, traço suave, parede com porta e janela, objeto girado, luz com sombra, grid) a 50 px por célula e compara com `tests/golden/mapa-de-referencia.png`, tolerância de 2 por canal. Falhou: grava `*.actual.png` ao lado (fora do git). Regravar: `DAIDALOS_BLESS_GOLDEN=1`, lida só no teste.
+- Texturas e objeto são sintéticos no teste, para a referência não depender dos arquivos do app.
+
+## Armadilhas
+
+- O codificador de PNG do `image` troca o `ErrorKind` do destino por `Other`: por isso `encode.rs` guarda o erro original (`Kept`). Não escreva direto no destino por fora dele.

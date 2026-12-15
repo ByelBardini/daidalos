@@ -1,6 +1,6 @@
 # core (`daidalos-core`)
 
-Rust puro com as regras do domínio, para o app **e** o servidor (hoje só o app as usa): valores do grid e do mundo, formas e snap, o `MapDocument` schema 8 (camadas de Chão, Paredes, Objetos e Iluminação; migra os schemas 1 a 7), os comandos de edição com desfazer/refazer, a regra do que se ilumina e as regras da biblioteca. Render e exportação ainda não existem (alvo na spec §4, §6, §7).
+Rust puro com as regras do domínio, para o app **e** o servidor (hoje só o app as usa): valores do grid e do mundo, formas e snap, o `MapDocument` schema 9 (camadas de Chão, Paredes, Objetos e Iluminação; migra os schemas 1 a 8; guarda a área de exportação), os comandos de edição com desfazer/refazer, a regra do que se ilumina e as regras da biblioteca. O render desenha o mapa inteiro e a exportação o grava em PNG, JPG ou WebP (spec §7).
 
 ## Regras do crate
 
@@ -8,7 +8,7 @@ Rust puro com as regras do domínio, para o app **e** o servidor (hoje só o app
 - Valores imutáveis: campo privado, construtor que recusa citando o valor e a faixa (`thiserror`), getter `get()`/`x()`/`y()`. Exceção: `GridSettings` tem campos públicos porque cada campo já é válido pelo próprio tipo.
 - Serde nos valores que vão para o documento: o tipo validado desserializa por `#[serde(try_from = …, into = …)]`, então JSON inválido falha ao ler, nunca cria valor fora da faixa. Structs do documento usam `#[serde(deny_unknown_fields)]`.
 - Sem `as` que trunque. Float → inteiro (que a std não tem por `TryFrom`) só depois de conferir a faixa, com `#[expect(clippy::as_conversions, clippy::cast_possible_truncation, reason = …)]` na linha (`geometry/world.rs::floor_to_i32`).
-- Dependências: `serde`, `thiserror`, `uuid` (só como tipo dos ids do documento; o app sorteia o v7); `image` (png/jpeg/webp, sem features padrão) e `sha2` só em `texture/` (o hash e o decode da textura importada; a exportação ainda não existe); `serde_json` só em `[dev-dependencies]` (testes de serde). O `clippy.toml` do core proíbe `Uuid::now_v7` e `Uuid::new_v4` (o `new_v4` com `allow-invalid`, porque a feature `v4` não está ligada): o core não sorteia id.
+- Dependências: `serde`, `thiserror`, `uuid` (só como tipo dos ids do documento; o app sorteia o v7); `image` (png/jpeg/webp, sem features padrão) só em `texture/` e `export/`, `webp` (sem features padrão; compila a libwebp em C) só em `export/`, `sha2` só em `texture/`, `tiny-skia` só em `render/`; `serde_json` só em `[dev-dependencies]` (testes de serde). O `clippy.toml` do core proíbe `Uuid::now_v7` e `Uuid::new_v4` (o `new_v4` com `allow-invalid`, porque a feature `v4` não está ligada): o core não sorteia id.
 
 ## Módulos
 
@@ -16,6 +16,7 @@ Rust puro com as regras do domínio, para o app **e** o servidor (hoje só o app
 | ------ | ------- | -------------- |
 | `document` | `src/document/color.rs` | `Color` (RGB 8 bits; `rgb`, `from_hex`, `to_hex`, `red`/`green`/`blue`), `ColorError::InvalidHex { text }` |
 | `document` | `src/document/map_document.rs` (testes em `map_document/tests.rs`) | `MapDocument` (`new`, `rename`, getters `schema_version`/`name`/`grid`/`background`/`layers`/`layer(id)`, `content_bounds`; `pub(crate)` `layers_mut`/`layer_mut` para os comandos), `MapDocumentError::{Migration, DuplicateLayerId { id }, DuplicateShapeId { id }, DuplicateWallId { id }, DuplicateOpeningId { id }, DuplicateObjectId { id }, DuplicateLightId { id }, DuplicateAreaId { id }}`, `DocumentName` (`new`, `as_str`, `MAX_CHARS`), `DocumentNameError::Length { length }`, `SchemaVersion` (`CURRENT`, `get`) |
+| `document` | `src/document/export_area.rs` | `ExportArea`, `ExportAreaError`; `MapDocument::export_area()`: ver [`core/documento.md`](core/documento.md) |
 | `document` | `src/document/ids.rs` | `LayerId` (`FIRST` a `FOURTH`), `ShapeId`, `WallId`, `OpeningId` (o da abertura é único no documento inteiro: a `Wall` confere os dela e o `MapDocument`, os de todas): newtypes de `Uuid` (`from_uuid`, `as_uuid`, `Display`), serde texto; gerados por uma macro privada |
 | `document` | `src/document/layer.rs` | `Layer` (`floor(id, name)`, `walls_layer`, `objects_layer`, `lighting_layer`, getters `id`/`name`/`visible`/`locked`/`opacity`/`content`/`shapes`/`walls`/`objects`/`lights`/`areas`; testes em `layer/tests.rs`; `pub(crate)` `set_name`/`set_visible`/`set_locked`/`set_opacity`/`shapes_mut`/`walls_mut`/`objects_mut`/`lights_mut`/`areas_mut`, `first_*`), `LayerContent::{Floor { shapes }, Walls { walls }, Objects { objects }, Lighting { lights, areas }}`, `LayerName` (`new`, `as_str`, `MAX_CHARS`), `LayerNameError::Length { length }` |
 | `document` | `src/document/area_fill.rs` (+ `area_fill/`) | `AreaFill` (item do Chão: forma, traço ou células, com recortes), `ShapeStroke`, `StrokeWidth`, `StrokeWidthError`: ver [`core/pintura.md`](core/pintura.md) |
@@ -26,7 +27,7 @@ Rust puro com as regras do domínio, para o app **e** o servidor (hoje só o app
 | `document` | `src/document/opening.rs` | `Opening { id, kind, segment, center, width }` (campos públicos, cada um válido pelo tipo; quem confere o encaixe é a `Wall`), `OpeningKind::{Door, Window}` (snake_case), `OpeningWidth` (`new`, `get`, `DEFAULT` 1), `OpeningWidthError`, `SegmentFraction` (`new`, `get`, `MIDDLE`), `SegmentFractionError` |
 | `document` | `src/document/migration.rs` | `MigrationError::{FromTheFuture { found }, Unknown { found }, LayersInSchema1, MissingLayers { found }}`; privados: `RawMapDocument` (o documento como gravado, `layers` opcional), `UpgradedDocument` e `upgrade` |
 | `document` | `src/document/grid.rs` | `Opacity`, `GridThickness`, `GridError`, `GridLineStyle { Line, Dotted }`, `GridSettings`, `MAP_BACKGROUND_DEFAULT` |
-| `commands` | `src/commands/mod.rs` | `EditCommand::{AddLayer { layer, index }, RemoveLayer { id }, RenameLayer { id, name }, MoveLayer { id, to_index }, SetLayerVisible { id, visible }, SetLayerLocked { id, locked }, SetLayerOpacity { id, opacity }, AddShape { layer, shape }, RemoveShapes { layer, ids }, RestoreShapes { layer, shapes: Vec<(usize, AreaFill)> }, ReplaceShapes { layer, shapes: Vec<AreaFill> }, SetShapeStyle { layer, ids, fill: Option<Option<Paint>>, stroke: Option<Option<ShapeStroke>> }, RestoreStyles { layer, styles: Vec<(ShapeId, Option<Paint>, Option<ShapeStroke>)> }, AddWall { layer, wall }, RemoveWalls { layer, ids }, RestoreWalls { layer, walls }, ReplaceWalls { layer, walls }, AddObjects, RemoveObjects, RestoreObjects, ArrangeObjects, ReplaceObjects, SetLighting, {Add,Remove,Restore,Replace}{Lights,Areas}, Batch(Vec<EditCommand>)}`, `apply(self, &mut MapDocument) -> Result<EditCommand, CommandError>` (devolve o inverso) |
+| `commands` | `src/commands/mod.rs` | `EditCommand::{AddLayer { layer, index }, RemoveLayer { id }, RenameLayer { id, name }, MoveLayer { id, to_index }, SetLayerVisible { id, visible }, SetLayerLocked { id, locked }, SetLayerOpacity { id, opacity }, AddShape { layer, shape }, RemoveShapes { layer, ids }, RestoreShapes { layer, shapes: Vec<(usize, AreaFill)> }, ReplaceShapes { layer, shapes: Vec<AreaFill> }, SetShapeStyle { layer, ids, fill: Option<Option<Paint>>, stroke: Option<Option<ShapeStroke>> }, RestoreStyles { layer, styles: Vec<(ShapeId, Option<Paint>, Option<ShapeStroke>)> }, AddWall { layer, wall }, RemoveWalls { layer, ids }, RestoreWalls { layer, walls }, ReplaceWalls { layer, walls }, AddObjects, RemoveObjects, RestoreObjects, ArrangeObjects, ReplaceObjects, SetLighting, SetExportArea { area }, {Add,Remove,Restore,Replace}{Lights,Areas}, Batch(Vec<EditCommand>)}`, `apply(self, &mut MapDocument) -> Result<EditCommand, CommandError>` (devolve o inverso) |
 | `commands` | `src/commands/error.rs` | `CommandError::{LayerNotFound { id }, LayerLocked { id }, ShapeNotFound { id }, IndexOutOfRange { index, len }, DuplicateId { id: Uuid }, WallNotFound { id }, ObjectNotFound { id }, ObjectPositionOutOfRange { index, len }, WrongLayerKind { id, expected }, LightNotFound, AreaNotFound}` |
 | `commands` | `src/commands/wall_commands.rs` (testes em `wall_commands/tests.rs`) | privado: `AddWall`, `RemoveWalls`, `RestoreWalls`, `ReplaceWalls`; regras em "Comandos e histórico" |
 | `commands` | `src/commands/history.rs` | `History` (`new(limit)`, `Default` = 200, `execute`, `undo`/`redo` → `Ok(false)` sem passo, `can_undo`, `can_redo`), `HISTORY_LIMIT` (200) |
@@ -35,6 +36,8 @@ Rust puro com as regras do domínio, para o app **e** o servidor (hoje só o app
 | `commands` | `src/commands/lighting_commands.rs` | privado: iluminação do mapa, luzes e áreas; em [`core/iluminacao.md`](core/iluminacao.md) |
 | `document` | `src/document/lighting.rs` e `lighting/values.rs` | tipos e faixas de luz e área; em [`core/iluminacao.md`](core/iluminacao.md) |
 | `lighting` | `src/lighting/` | `light_scene` (`LightScene`), `LightBlockers`, `visibility_polygon`, `nudge_off_walls`; em [`core/iluminacao.md`](core/iluminacao.md) |
+| `export` | `src/export/` | `export_image`, `export_region`, `ExportOptions`, `ImageSize`: ver [`core/exportacao.md`](core/exportacao.md) |
+| `render` | `src/render/` | `render_tile`, `render_report`: ver [`core/render.md`](core/render.md) |
 | `texture` | `src/texture/image_check.rs` | `check_texture_image(&[u8]) -> Result<TextureImage, TextureImageError>`: confere o tamanho antes de decodificar e as dimensões pelo cabeçalho antes do decode completo (PNG, JPEG, WebP); `TextureImage { hash: ContentHash (sha-256), width, height, average: Color }`, `MAX_TEXTURE_BYTES` (4 MiB), `MAX_TEXTURE_SIDE` (2048), `TextureImageError::{TooManyBytes, UnsupportedFormat, TooLarge, Empty, Decode { len, reason }, Hash}` (não é `Eq`) |
 | `geometry` | `src/geometry/world.rs` | `WorldPoint` (`new`, `x`, `y`, `offset(dx, dy)`), `CellCoord`, `WorldError` |
 | `geometry` | `src/geometry/world_rect.rs` | `WorldRect` (`from_corners`, `min`, `max`, `width`, `height`, `center`, `union`, `intersects`, `contains`) |
@@ -47,43 +50,11 @@ Rust puro com as regras do domínio, para o app **e** o servidor (hoje só o app
 | `library` | `src/library/names.rs` | `MapName`/`MapNameError` (reexport de `DocumentName`/`DocumentNameError`), `FolderName`, `FolderNameError::Length { length }`, `TagName` (`folded`), `TagNameError::Length { length }`, `MAX_TAGS_PER_MAP` (20), `MAX_FOLDER_DEPTH` (16), `copy_name` |
 | `library` | `src/library/folder_tree.rs` | `FolderTree<Id>` (`new`, `depth`, `subtree_height`, `descendants`, `check_move`, `check_create`), `FolderTreeError<Id>::{MissingParent, Cycle}`, `FolderMoveError<Id>::{IntoItself, TooDeep, UnknownFolder}` |
 
-Os submódulos são privados; tudo sai por `pub use` em `document/mod.rs`, `geometry/mod.rs`, `library/mod.rs`, `lighting/mod.rs` e `texture/mod.rs` (`daidalos_core::document::Color`, `daidalos_core::geometry::PixelsPerCell`).
+Os submódulos são privados; tudo sai por `pub use` em `document/mod.rs`, `geometry/mod.rs`, `library/mod.rs`, `lighting/mod.rs`, `texture/mod.rs` e `export/mod.rs` (`daidalos_core::document::Color`, `daidalos_core::geometry::PixelsPerCell`).
 
 ## Valores e faixas
 
-| Valor | Faixa | Recusa (mensagem) | Serde |
-| ----- | ----- | ----------------- | ----- |
-| `Color` | `#rrggbb`, maiúscula ou minúscula; escreve minúsculo | `color must be #rrggbb (6 hex digits after '#'), got "<texto>"` | texto `"#d9cfb8"` |
-| `Opacity` | `0.0..=1.0` | `opacity must be 0.0..=1.0, got <v>` (`NaN` recusado) | número |
-| `GridThickness` | `(0.0, 0.5]` célula | `grid thickness must be (0.0, 0.5] cells, got <v>` | número |
-| `DocumentName` | 1..=120 `char` depois do trim das pontas | `map name must have 1..=120 characters after trimming, got <n>` | texto |
-| `FolderName` | 1..=80 `char` depois do trim das pontas | `folder name must have 1..=80 characters after trimming, got <n>` | texto |
-| `TagName` | 1..=40 `char` depois do trim; `folded()` (minúsculas) é a chave da unicidade, igual ao índice `lower(name)` do Postgres | `tag name must have 1..=40 characters after trimming, got <n>` | texto |
-| Tags por mapa | `MAX_TAGS_PER_MAP` = 20 | (quem aplica: api/server) | — |
-| Profundidade de pasta | `MAX_FOLDER_DEPTH` = 16 níveis (filha da raiz = 1) | `folder depth must be <= 16, got <depth>` (`FolderMoveError::TooDeep`) | — |
-| `SchemaVersion` | `1..=CURRENT` (hoje 8) na leitura | `map document schema_version must be <= 8, got <v>` (futura) · `… must be 1..=8, got 0` · `map document schema_version 1 has no layers` · `map document schema_version 2 needs layers` | número; escreve sempre `CURRENT` |
-| `LayerName` | 1..=80 `char` depois do trim das pontas | `layer name must have 1..=80 characters after trimming, got <n>` | texto |
-| `TextureId` | 1..=40 `char` de `a-z`, `0-9`, `-` | `texture id must be 1..=40 chars of a-z, 0-9 or '-', got "<texto>"` | texto |
-| `ContentHash` | 64 dígitos hex (sha-256); maiúsculos viram minúsculos | `content hash must be 64 hex digits (sha-256), got "<texto>"` | texto |
-| `TextureScale` | `0.25..=8.0` células por ladrilho; padrão 2 (`NaN` recusado) | `texture scale must be 0.25..=8.0 cells per tile, got <v>` | número |
-| `StrokeWidth` | `(0.0, 1.0]` célula; padrão 0,1 | `stroke width must be (0.0, 1.0] cells, got <v>` (`NaN` recusado) | número |
-| `LayerId`, `ShapeId` | `Uuid`; únicos no documento (forma: no documento inteiro, não só na camada) | `map document has duplicate layer id <id>` · `map document has duplicate shape id <id>` | texto `"00000000-0000-7000-8000-000000000001"` |
-| `WallThickness` | `(0.0, 1.0]` célula; padrão 0,2 | `wall thickness must be (0.0, 1.0] cells, got <v>` (`NaN` recusado) | número |
-| `OpeningWidth` | `0.5..=4.0` células; padrão 1 | `opening width must be 0.5..=4.0 cells, got <v>` | número |
-| `SegmentFraction` | `0.0..=1.0` do comprimento do segmento | `segment fraction must be 0.0..=1.0, got <v>` | número |
-| `Wall` | aberta `>= 2` pontos, fechada `>= 3`; nenhum segmento de comprimento 0 (o de fechamento incluído) | `wall must have >= 2 distinct points, got <n>` · `closed wall must have >= 3 distinct points, got <n>` · `wall segment <i> has length 0: its two points are equal` | `{"id":…,"points":[[0,0],[6,0]],"closed":false,"thickness":0.2,"paint":{…},"openings":[…]}` |
-| Abertura na `Wall` | `segment` existe; `center ± width/2` dentro do segmento (tolerância 1e-4); sem sobreposição no segmento (encostar vale); ids únicos na parede | `opening segment must be < <n>, got <i>` · `opening does not fit: segment <i> is <len> cells long, opening needs <w>` · `openings <a> and <b> overlap on segment <i>` · `wall has duplicate opening id <id>` | `{"id":…,"kind":"door","segment":0,"center":0.5,"width":1.0}` |
-| `GridLineStyle` | `Line` (padrão), `Dotted` | — | `"line"`, `"dotted"` |
-| `WorldPoint` | `x`, `y` finitos, em células | `world point must have finite coordinates, got (<x>, <y>)` | par `[x, y]`; não finito (`[1e40, 0]`) falha ao ler |
-| `WorldRect` | `min <= max` em cada eixo; largura/altura 0 aceitas | — (normaliza os cantos) | `{"min":[x,y],"max":[x,y]}`; cantos trocados normalizam ao ler |
-| `ShapeGeometry` retângulo | largura e altura `> 0` | `rectangle must have width and height > 0 cells, got <w> × <h>` | `{"kind":"rect","min":[1,1],"max":[9,7]}` |
-| `ShapeGeometry` elipse | raios finitos `> 0`; caixa finita | `ellipse radii must be > 0 cells, got (<rx>, <ry>)` | `{"kind":"ellipse","center":[5,4],"radii":[1.5,1.5]}` |
-| `ShapeGeometry` polígono | `>= 3` pontos distintos e área `> 0`; autointerseção aceita | `polygon must have >= 3 distinct points, got <n>` · `polygon must have area > 0 cells², got <a>` | `{"kind":"polygon","points":[[9,3],[11,3],[11,1.5]]}` |
-| `CellCoord` | `i32` por eixo, negativos incluídos | `CellCoord::containing` fora de `i32`: `world point must lie within i32 cell range, got (<x>, <y>)` | par `[x, y]` (nas células do chão pintado) |
-| `PixelsPerCell` | `10..=400`; `MIN` 10, `MAX` 400, `DEFAULT` 70 (= 100 %) | `pixels per cell must be 10..=400, got <v>` | — (não vai para o documento) |
-
-- `CellCoord::containing(point)` arredonda para baixo: `(-0.5, 2.99)` → `(-1, 2)`.
-- `PixelsPerCell::clamped(v)` traz qualquer valor para a faixa (zoom da roda passando do limite); `NaN` vira `MIN`.
+A faixa de cada valor, a mensagem da recusa e o formato no JSON em [`core/valores.md`](core/valores.md).
 
 ## Formas e snap
 
@@ -115,7 +86,7 @@ Tipos e faixas, comandos, sombras e a cena de luz em [`core/iluminacao.md`](core
 
 ## Documento do mapa
 
-Detalhe em [`core/documento.md`](core/documento.md): `MapDocument::new` nasce com **quatro camadas** (Chão, Paredes, Objetos, Iluminação), leitura por `upgrade` (schemas 1 a 8), ids únicos, `content_bounds`, JSON de referência do schema 8.
+Detalhe em [`core/documento.md`](core/documento.md): `MapDocument::new` nasce com **quatro camadas** (Chão, Paredes, Objetos, Iluminação), leitura por `upgrade` (schemas 1 a 9), ids únicos, `content_bounds`, área de exportação, JSON de referência do schema 9.
 
 ## Comandos e histórico
 
@@ -143,6 +114,7 @@ Detalhe em [`core/documento.md`](core/documento.md): `MapDocument::new` nasce co
 ## Testes
 
 - Unit no `mod tests` de cada arquivo; doctest em cada item público. `cargo test -p daidalos-core`.
+- `tests/export_golden.rs`: a imagem de referência da exportação, em `tests/golden/` ([`core/exportacao.md`](core/exportacao.md)).
 
 ## Armadilhas
 

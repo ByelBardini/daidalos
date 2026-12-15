@@ -272,7 +272,7 @@ kbd {
 .editor-frame {
   display: grid;
   grid-template-columns: 52px 1fr 272px;
-  grid-template-rows: 48px 1fr 32px;
+  grid-template-rows: 48px 1fr auto 32px;
   height: 100%;
   background: var(--color-panel);
 }
@@ -1462,6 +1462,7 @@ kbd {
 
 /* Rodapé (editor/frame/status_bar.rs) */
 .status-bar {
+  grid-row: 4;
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
@@ -2573,4 +2574,204 @@ kbd {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--color-muted-foreground);
+}
+
+/* Diálogo de exportar (editor/frame/export_dialog/): largo, com as camadas ao
+   lado dos campos; rola quando não cabe (1024 × 640). */
+.dialog:has(.export) {
+  width: 640px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  gap: 14px;
+}
+
+.export {
+  display: grid;
+  grid-template-columns: 1fr 220px;
+  gap: 24px;
+}
+
+.export__col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.export__col--layers {
+  gap: 10px;
+  padding-left: 24px;
+  border-left: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+
+.export__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted-foreground);
+}
+
+.export__field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.export__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  align-self: stretch;
+}
+
+.export .export__other {
+  width: 64px;
+  height: 28px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.export__size {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-foreground);
+}
+
+.export__warning,
+.export__error {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--color-primary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.export__error {
+  border-left-color: var(--color-destructive);
+}
+
+.segmented__option:disabled {
+  color: var(--color-placeholder);
+  cursor: default;
+}
+
+/* Botão "Exportar" da barra de título (editor/frame/title_bar.rs) */
+.title-bar__export {
+  align-self: center;
+  margin-left: 8px;
+}
+
+.title-bar__export:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Faixa da exportação (components/export_strip.rs): acima do rodapé no editor;
+   última linha na biblioteca. Sem trabalho não existe, e a linha some. */
+.job-strip {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-card);
+  font-size: 13px;
+}
+
+/* No editor a faixa começa depois da barra de ferramentas, que não encolhe: na
+   janela de 640 px de altura o rodapé sairia da tela. */
+.editor-frame > .job-strip {
+  grid-row: 3;
+  grid-column: 2 / -1;
+}
+
+.editor-frame > .tool-bar {
+  grid-row: 2 / 4;
+}
+
+.job-strip__text {
+  flex: none;
+}
+
+.job-strip__bar {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-input);
+}
+
+.job-strip__bar i {
+  display: block;
+  height: 100%;
+  background: var(--color-primary);
+}
+
+.job-strip__percent {
+  min-width: 5ch;
+  font-family: var(--font-mono);
+  text-align: right;
+}
+
+.job-strip__spacer {
+  flex: 1;
+}
+
+/* Área de exportação (editor/viewport/export_area_outline.rs): guia do editor,
+   nunca sai no arquivo. */
+.export-area-outline {
+  fill: none;
+  stroke: var(--color-guide);
+  stroke-width: 1.5px;
+  stroke-dasharray: 8 4;
+}
+
+.export-area-handle {
+  fill: var(--color-card);
+  stroke: var(--color-guide);
+  stroke-width: 1.5px;
+}
+
+.editor-viewport--marking {
+  cursor: crosshair;
+}
+
+/* Barra do modo de marcar (editor/frame/export_area_bar.rs). */
+.export-area-bar {
+  gap: 8px;
+}
+
+.export-area-bar__size {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.export-area-bar .primary-button {
+  height: 32px;
+  padding: 0 14px;
+  align-self: center;
+  font-size: 13px;
+}
+
+.export__area-actions {
+  gap: 8px;
+  min-width: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  border: none;
+}
+
+/* Na altura do seletor e do campo "outro", não na dos botões do rodapé. */
+.export__area-actions .secondary-button--small,
+.export__area-actions .text-button {
+  height: 28px;
+}
+
+.export__area-actions:disabled {
+  opacity: var(--opacity-disabled);
+  pointer-events: none;
 }

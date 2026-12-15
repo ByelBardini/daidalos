@@ -6,6 +6,7 @@
 //! medidor de fps.
 
 mod autosave;
+mod export_events;
 mod layer_events;
 mod lighting_events;
 mod open_map;
@@ -24,6 +25,7 @@ use daidalos_core::document::{MapDocument, OpeningKind};
 use dioxus::prelude::*;
 
 use self::autosave::{LeavePrompt, MapSaving, use_leave_guard, use_map_saving, use_opened_map};
+use self::export_events::use_export_link;
 use self::layer_events::{active_opacity_percent, layer_rows, use_layer_events};
 use self::lighting_events::use_lighting_events;
 use self::paint_events::{paint_bar, paint_hint_key, paint_key};
@@ -36,6 +38,7 @@ use self::viewport_pane::{
     ScatterToolState, SelectionState, ViewportPane, use_cancel_gestures_on_change,
     use_drawn_commit,
 };
+use crate::components::ExportStrip;
 use crate::editor::ObjectImports;
 use crate::editor::frame::ObjectsPanelEvent;
 use crate::editor::frame::{
@@ -192,7 +195,8 @@ fn status_hint(
 /// navegam; o snap nasce ligado e o rodapé o troca. Com
 /// [`SceneMode::Stress`](crate::launch_options::SceneMode::Stress) no contexto
 /// (a flag `--stress-scene`), desenha a cena de carga a 25 % e mostra o fps
-/// no rodapé.
+/// no rodapé. "Exportar" e Ctrl+E abrem o diálogo de exportar o mapa; a faixa
+/// da exportação fica acima do rodapé.
 ///
 /// # Examples
 ///
@@ -328,6 +332,7 @@ fn EditorFrame(
     let view = ViewState::use_new(mode);
     let stress = StressState::use_new(mode);
     let leave = use_leave_guard(saving.clone());
+    let export = use_export_link(editing, stopped);
     let path = leave.guard_path(path);
     let map_name = map
         .as_deref()
@@ -348,6 +353,10 @@ fn EditorFrame(
                 }
             },
             onkeydown: move |event| {
+                if export.takes_key(&event) {
+                    tip_shown.set(false);
+                    return;
+                }
                 if let Some(action) = navigation_action(&event.key(), event.code(), event.modifiers()) {
                     // As setas rolariam a página e Ctrl+=/− dariam zoom no WebView2.
                     event.prevent_default();
@@ -414,7 +423,7 @@ fn EditorFrame(
                     pan.write().release_space();
                 }
             },
-            TitleBar { path, history, save }
+            TitleBar { path, history, save, export: export.button() }
             ToolBar {
                 active: active(),
                 show_tip: tip_shown(),
@@ -459,6 +468,7 @@ fn EditorFrame(
                 objects: object_panel,
                 on_object_event,
             }
+            ExportStrip {}
             StatusBar {
                 tool: active(),
                 cursor: (view.cursor)(),
@@ -471,6 +481,7 @@ fn EditorFrame(
                 warn,
             }
             LeavePrompt { guard: leave, map_name }
+            {export.dialog()}
         }
     }
 }

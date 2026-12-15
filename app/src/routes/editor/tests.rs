@@ -144,6 +144,8 @@ mod area_tool;
 mod autosave;
 mod closing;
 mod drawing;
+mod export;
+mod export_area;
 mod layers_panel;
 mod light_selection;
 mod light_tool;

@@ -4,6 +4,12 @@ use daidalos_api::library::TagId;
 
 use super::fixtures::{ravenloft_view, render_screen};
 use super::*;
+use crate::routes::Route;
+use crate::routes::routed_test_app::RoutedApp;
+use crate::state::ExportStatus;
+use crate::test_support::ScriptedLibraryRepository;
+use dioxus::core::ScopeId;
+use std::sync::Arc;
 
 #[test]
 fn the_folder_shows_its_counts_names_and_actions() {
@@ -100,4 +106,23 @@ fn theme_has_the_library_screen_classes() {
         .filter(|class| !theme.contains(class))
         .collect();
     assert!(missing.is_empty(), "theme.css misses {missing:?}");
+}
+
+#[tokio::test]
+async fn the_library_shows_the_strip_while_an_export_runs() {
+    let library = Arc::new(ScriptedLibraryRepository::default());
+    let mut app = RoutedApp::at(Route::Library {}, library);
+    let status = app.dom.in_scope(ScopeId::ROOT, || {
+        Signal::new(ExportStatus::Running {
+            file_name: "Cripta.png".to_owned(),
+            percent: 42,
+        })
+    });
+    app.dom.provide_root_context(status);
+    let idle = app.mount();
+    assert!(idle.contains("Exportando Cripta.png…"), "{idle}");
+    let frame = idle.find("class=\"library-frame\"").expect("library frame");
+    let main = idle.find("class=\"library-main\"").expect("library area");
+    let strip = idle.find("class=\"job-strip\"").expect("strip");
+    assert!(frame < main && main < strip, "{idle}");
 }

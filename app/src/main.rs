@@ -6,15 +6,18 @@
 
 use std::sync::Arc;
 
+use daidalos_app::editor::export_options::ExportMemory;
 use daidalos_app::i18n::Translator;
 use daidalos_app::launch_options::{LaunchOptions, SceneMode};
 use daidalos_app::routes::library::UpdateHost;
 use daidalos_app::routes::{EditorScreen, LibraryBoot, LibraryPorts, Route};
 use daidalos_app::services::{
-    IdSource, InMemoryObjectStore, InMemoryTextureStore, LocalLibraryOpener, LocalObjectStore,
-    LocalTextureStore, NativeFilePicker, ObjectStore, SystemWallClock, TextureFilePicker,
-    TextureStore, UuidV7IdSource, app_update_source, use_desktop_window_chrome,
+    ExplorerFileRevealer, FileRevealer, IdSource, InMemoryObjectStore, InMemoryTextureStore,
+    LocalExportSink, LocalLibraryOpener, LocalObjectStore, LocalTextureStore, NativeFilePicker,
+    NativeSavePicker, ObjectStore, SystemWallClock, TextureFilePicker, TextureStore,
+    UuidV7IdSource, app_update_source, use_desktop_window_chrome,
 };
+use daidalos_app::state::{ExportDriver, ExportPorts, ExportStatus, ThreadExecutor};
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder, icon_from_memory};
 use dioxus::prelude::*;
 
@@ -145,8 +148,39 @@ fn App() -> Element {
     rsx! {
         ThemeHead {}
         UpdateHost {
-            LibraryBoot { Router::<Route> {} }
+            ExportHost {
+                LibraryBoot { Router::<Route> {} }
+            }
         }
+    }
+}
+
+/// A exportação em imagem, acima das rotas: o trabalho segue quando a tela
+/// troca. Põe no contexto o `Signal<ExportStatus>` da faixa, o
+/// `Signal<ExportMemory>` das escolhas, o `ExportDriver` e o `FileRevealer`.
+#[component]
+fn ExportHost(children: Element) -> Element {
+    let textures = use_context::<Arc<dyn TextureStore>>();
+    let objects = use_context::<Arc<dyn ObjectStore>>();
+    let status = use_context_provider(|| Signal::new(ExportStatus::default()));
+    let memory = use_context_provider(|| Signal::new(ExportMemory::default()));
+    use_context_provider::<Arc<dyn FileRevealer>>(|| Arc::new(ExplorerFileRevealer));
+    let driver =
+        use_context_provider(|| ExportDriver::new(export_ports(textures, objects), status, memory));
+    use_hook(move || {
+        spawn(async move { driver.run().await });
+    });
+    children
+}
+
+/// O "Salvar como" e o disco de verdade, cada exportação numa thread.
+fn export_ports(textures: Arc<dyn TextureStore>, objects: Arc<dyn ObjectStore>) -> ExportPorts {
+    ExportPorts {
+        picker: Arc::new(NativeSavePicker),
+        sink: Arc::new(LocalExportSink),
+        textures,
+        objects,
+        executor: Arc::new(ThreadExecutor),
     }
 }
 
@@ -156,7 +190,7 @@ fn StressApp() -> Element {
     let _ = use_desktop_window_chrome();
     rsx! {
         ThemeHead {}
-        EditorScreen {}
+        ExportHost { EditorScreen {} }
     }
 }
 

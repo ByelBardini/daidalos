@@ -17,6 +17,7 @@ Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a 
 | Ferramenta Objeto (próximo objeto, prévia, painel, roda, X/Y) a Dispersão e a Selecionar na camada de Objetos | [`objetos.md`](editor/objetos.md) |
 | Iluminação: painel e camada, luz no viewport, ferramentas Luz (I) e Área de luz (A), seleção de luzes e áreas | [`iluminacao.md`](editor/iluminacao.md) |
 | Autosave: `MapAutosave`, `MapSaveDriver`, avisos, só leitura, guarda da saída | [`salvamento.md`](editor/salvamento.md) |
+| Exportar em imagem: botão e Ctrl+E, opções e memória (`export_options.rs`), o diálogo `ExportDialog` e a faixa | [`exportacao.md`](editor/exportacao.md) |
 | Cena de carga `--stress-scene` e o medidor de fps | [`cena-de-carga.md`](editor/cena-de-carga.md) |
 | Spike do SVG: protocolo, números e decisão (o SVG fica) | [`spike-svg.md`](editor/spike-svg.md) |
 | Armadilhas do editor inteiro (foco, coordenadas, SSR, build) | [`armadilhas.md`](editor/armadilhas.md) |
