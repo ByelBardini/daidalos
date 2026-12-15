@@ -7,6 +7,8 @@ mod area_bar;
 mod bar_number;
 mod bar_slider;
 mod color_popover;
+mod export_area_bar;
+mod export_dialog;
 mod hsv;
 mod layers_panel;
 mod light_bar;
@@ -28,6 +30,8 @@ mod wall_style;
 
 pub use area_bar::{AreaBar, AreaBarProps, AreaShapeChoice, AreaShapeChoiceProps};
 pub use color_popover::{ColorPopover, ColorPopoverProps};
+pub use export_area_bar::{ExportAreaBar, ExportAreaBarAction, ExportAreaBarProps};
+pub use export_dialog::{ExportDialog, ExportDialogEvent, ExportDialogProps};
 pub use hsv::{Hsv, track_fraction};
 pub use layers_panel::{
     LayerRow, LayersPanel, LayersPanelEvent, LayersPanelProps, drop_index, next_layer_name,

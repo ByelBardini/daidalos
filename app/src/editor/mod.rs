@@ -6,6 +6,8 @@ pub mod brush_stroke;
 pub mod camera;
 pub mod cell_painting;
 pub mod erasing;
+pub mod export_area_gesture;
+pub mod export_options;
 pub mod fps_meter;
 pub mod frame;
 pub mod history_keys;

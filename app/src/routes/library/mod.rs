@@ -3,7 +3,8 @@
 //! lixeira). Guiada
 //! só pela [`LibraryView`]: os eventos sobem para quem monta a tela. O menu,
 //! o renomear no lugar, os diálogos e o arraste são estado local da tela. O
-//! aviso de atualização vem do contexto do [`UpdateHost`].
+//! aviso de atualização vem do contexto do [`UpdateHost`]; a faixa da
+//! exportação ([`ExportStrip`]), do `ExportHost`.
 
 mod area_menu;
 mod drag_drop;
@@ -47,7 +48,8 @@ use self::trash_view::TrashView;
 pub use self::update_host::{UpdateActions, UpdateHost};
 use self::update_notice::LibraryUpdateNotice;
 use crate::components::{
-    IconName, PrimaryButton, PrimaryButtonKind, SearchField, SecondaryButton, TextButton,
+    ExportStrip, IconName, PrimaryButton, PrimaryButtonKind, SearchField, SecondaryButton,
+    TextButton,
 };
 use crate::i18n::relative_time::{LocalNow, UtcOffset};
 use crate::i18n::{MessageArg, Translator, use_translator};
@@ -158,6 +160,7 @@ pub fn LibraryScreen(
                     AreaMenu { actions }
                 }
             }
+            ExportStrip {}
             LibraryDialogs { view, actions }
         }
     }
