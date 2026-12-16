@@ -206,3 +206,36 @@ fn memory_store_matches_the_file_store() {
     assert_eq!(store.list(), Ok(vec![object.clone()]));
     assert_eq!(store.load(&object.hash), Ok(Some(bytes)));
 }
+
+#[test]
+fn keep_stores_the_image_without_listing_it() {
+    let folder = TempFolder::new("keep");
+    let bytes = png(420, 280);
+    let stores: [Box<dyn ObjectStore>; 2] = [
+        Box::new(folder.store()),
+        Box::new(InMemoryObjectStore::default()),
+    ];
+    for store in stores {
+        let image = store.keep(&bytes).expect("valid");
+        assert_eq!(Ok(&image), check_texture_image(&bytes).as_ref());
+        assert_eq!(store.load(&image.hash), Ok(Some(bytes.clone())));
+        assert_eq!(store.list(), Ok(vec![]));
+    }
+}
+
+#[test]
+fn keep_refuses_bytes_that_are_not_an_image() {
+    let folder = TempFolder::new("keep-refused");
+    let stores: [Box<dyn ObjectStore>; 2] = [
+        Box::new(folder.store()),
+        Box::new(InMemoryObjectStore::default()),
+    ];
+    for store in stores {
+        let result = store.keep(b"nao sou imagem");
+        assert!(
+            matches!(result, Err(ObjectStoreError::Image(_))),
+            "{result:?}"
+        );
+    }
+    assert!(!folder.path().exists());
+}

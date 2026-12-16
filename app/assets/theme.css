@@ -1263,14 +1263,90 @@ kbd {
   font-size: 13px;
 }
 
-.objects-theme {
+.shelf-combo {
+  position: relative;
+}
+
+.shelf-combo__field {
+  width: 100%;
   height: 32px;
-  padding: 0 8px;
+  padding: 0 30px 0 8px;
   background: var(--color-card);
   border: 1px solid var(--color-input);
   border-radius: var(--radius);
   color: var(--color-foreground);
   font: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.shelf-combo__field[aria-expanded="true"] {
+  cursor: text;
+}
+
+.shelf-combo__field::placeholder {
+  color: var(--color-placeholder);
+}
+
+.shelf-combo__chevron {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  color: var(--color-label);
+  pointer-events: none;
+}
+
+.shelf-combo__chevron .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.shelf-combo__list {
+  position: absolute;
+  z-index: 5;
+  top: 36px;
+  left: 0;
+  right: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 4px 0;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.shelf-combo__option {
+  padding: 7px 10px;
+  overflow: hidden;
+  color: var(--color-foreground);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.shelf-combo__option[aria-selected="true"] {
+  color: var(--color-primary);
+}
+
+.shelf-combo__option:hover,
+.shelf-combo__option--active {
+  background: var(--color-border);
+}
+
+.shelf-combo__group {
+  margin: 0;
+  padding: 10px 10px 4px;
+  font-size: 11px;
+  color: var(--color-muted-foreground);
+}
+
+.shelf-combo__empty {
+  margin: 0;
+  padding: 7px 10px;
+  color: var(--color-muted-foreground);
 }
 
 .objects-grid {
@@ -2774,4 +2850,137 @@ kbd {
 .export__area-actions:disabled {
   opacity: var(--opacity-disabled);
   pointer-events: none;
+}
+
+/* Kits de assets: painel Objetos (editor/frame/objects_panel/), bloco da
+   importação (components/kit_job.rs) e tela Kits (routes/kits/). */
+.kit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kit-head__count {
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-group {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-label);
+  overflow-wrap: anywhere;
+}
+
+.kit-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.kit-job {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-left: 2px solid var(--color-primary);
+  border-radius: var(--radius);
+  font-size: 13px;
+  color: var(--color-foreground);
+  overflow-wrap: anywhere;
+}
+
+.kit-job--error {
+  border-left-color: var(--color-destructive);
+}
+
+.kit-job p {
+  margin: 0;
+}
+
+.kit-job__detail {
+  color: var(--color-muted-foreground);
+  font-size: 12px;
+}
+
+.kit-job progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--color-primary);
+}
+
+.kit-job__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kit-job__count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted-foreground);
+}
+
+.kit-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 28px 36px;
+}
+
+.kit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.kit-row {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr) auto;
+  gap: 18px;
+  align-items: center;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.kit-row__covers {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.kit-row__cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 2px;
+  background: var(--color-map-paper);
+}
+
+.kit-row__name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--color-foreground);
+  overflow-wrap: anywhere;
+}
+
+.kit-row__meta {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+  font-variant-numeric: tabular-nums;
 }

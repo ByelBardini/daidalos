@@ -5,6 +5,7 @@
 //! de `import.rs`, nunca no componente.
 
 mod import;
+mod kits;
 
 pub(super) use import::{image_error_text, yield_once};
 
@@ -286,13 +287,18 @@ pub(super) fn TextureTab(
     let session = use_texture_session();
     let missing = use_missing_upload(paint.as_ref());
     let shown_and_known: Vec<Paint> = known.iter().chain(paint.as_ref()).cloned().collect();
-    let uploads = session.read().listed(&shown_and_known);
+    let kits = kits::use_kits();
+    let uploads = session.read().listed_outside_kits(&shown_and_known, &kits);
     let scale = scale_of(paint.as_ref());
     rsx! {
         if let Some(hash) = missing {
-            MissingNotice { name: upload_name(&uploads, &hash, &translator) }
+            MissingNotice {
+                name: kits::kit_texture_name(&kits, &hash)
+                    .unwrap_or_else(|| upload_name(&uploads, &hash, &translator)),
+            }
         }
         PackGrid { paint: paint.clone(), scale, on_paint }
+        kits::KitSections { kits, paint: paint.clone(), scale, on_paint }
         UploadsGrid { paint: paint.clone(), uploads, scale, on_paint }
         ImportRow { scale, session, on_paint }
         if let Some(texture) = paint.filter(Paint::is_texture) {

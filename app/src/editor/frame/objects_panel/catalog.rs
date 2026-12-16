@@ -8,38 +8,42 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use daidalos_core::document::{ContentHash, ObjectAssetId, ObjectRef};
 
+use crate::i18n::Translator;
 use crate::services::{ObjectPack, ObjectStore, ObjectTheme, PackObject, UploadedObject};
 
 /// O que a lista "Tema" escolheu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Shelf {
     Theme(ObjectTheme),
+    /// O kit com este nome.
+    Kit(String),
     Uploads,
 }
 
+/// O prefixo do `value` das opções dos kits: o resto é o nome.
+const KIT_VALUE_PREFIX: &str = "kit:";
+
 impl Shelf {
     /// O `value` da opção na lista.
-    pub(super) const fn value(self) -> &'static str {
-        match self {
+    pub(super) fn value(&self) -> String {
+        let fixed = match self {
             Self::Theme(ObjectTheme::Dungeon) => "dungeon",
             Self::Theme(ObjectTheme::Tavern) => "tavern",
             Self::Theme(ObjectTheme::Nature) => "nature",
             Self::Theme(ObjectTheme::Camp) => "camp",
             Self::Theme(ObjectTheme::City) => "city",
             Self::Uploads => "uploads",
-        }
+            Self::Kit(name) => return format!("{KIT_VALUE_PREFIX}{name}"),
+        };
+        fixed.to_owned()
     }
 
-    pub(super) fn from_value(value: &str) -> Self {
-        let themes = ObjectTheme::ALL.map(Self::Theme);
-        let found = themes.into_iter().find(|shelf| shelf.value() == value);
-        found.unwrap_or(Self::Uploads)
-    }
-
-    pub(super) const fn label_key(self) -> &'static str {
+    /// O texto da opção: o do tema, o de "Seus objetos" ou o nome do kit.
+    pub(super) fn label(&self, translator: &Translator) -> String {
         match self {
-            Self::Theme(theme) => theme_key(theme),
-            Self::Uploads => "object-uploads-title",
+            Self::Theme(theme) => translator.tr(theme_key(*theme)),
+            Self::Uploads => translator.tr("object-uploads-title"),
+            Self::Kit(name) => name.clone(),
         }
     }
 }
@@ -74,11 +78,11 @@ pub(super) fn matches_search(name: &str, query: &str) -> bool {
 }
 
 /// Os objetos do set na prateleira; com busca, os de todos os temas.
-pub(super) fn pack_of(shelf: Shelf, searching: bool) -> Vec<&'static PackObject> {
-    let Shelf::Theme(theme) = shelf else {
+pub(super) fn pack_of(shelf: &Shelf, searching: bool) -> Vec<&'static PackObject> {
+    if *shelf == Shelf::Uploads {
         return Vec::new();
-    };
-    let shown = |object: &&PackObject| searching || object.theme == theme;
+    }
+    let shown = |object: &&PackObject| searching || *shelf == Shelf::Theme(object.theme);
     ObjectPack::all().iter().filter(shown).collect()
 }
 
@@ -88,7 +92,7 @@ pub(super) fn pack_ref(object: &PackObject) -> Option<ObjectRef> {
     Some(ObjectRef::Builtin { id })
 }
 
-fn data_uri(bytes: &[u8]) -> String {
+pub(super) fn data_uri(bytes: &[u8]) -> String {
     // A webview reconhece JPG e WebP pelo conteúdo, não pelo tipo declarado.
     format!("data:image/png;base64,{}", STANDARD.encode(bytes))
 }

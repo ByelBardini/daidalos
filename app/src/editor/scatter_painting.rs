@@ -6,7 +6,7 @@ use daidalos_core::document::{MapDocument, ObjectId, PlacedObject};
 use daidalos_core::geometry::{ScatterPlacement, ScatterSettings, WorldPoint, scatter_along};
 
 use crate::editor::frame::ObjectChoice;
-use crate::editor::object_placing::{born_lighting, off_walls};
+use crate::editor::object_placing::off_walls;
 use crate::editor::paint_settings::SizeStep;
 
 /// Os valores da barra "Dispersão", sempre dentro das faixas dela.
@@ -269,7 +269,6 @@ impl ScatterPainting {
 
     fn placed(&self, placement: ScatterPlacement, id: ObjectId) -> Option<PlacedObject> {
         let choice = self.chosen.get(placement.choice)?;
-        let (light, blocks_light) = born_lighting(&choice.asset);
         Some(PlacedObject {
             id,
             asset: choice.asset.clone(),
@@ -279,8 +278,8 @@ impl ScatterPainting {
             scale: placement.scale,
             flip_x: false,
             flip_y: false,
-            light,
-            blocks_light,
+            light: choice.light,
+            blocks_light: choice.blocks_light,
         })
     }
 }

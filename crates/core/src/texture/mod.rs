@@ -2,7 +2,10 @@
 //! um PNG, WebP ou JPEG sem tocar em arquivo, rede ou relógio.
 
 mod decode;
+mod fit;
 mod image_check;
+
+pub use fit::{FitError, FittedImage, MAX_SOURCE_SIDE, fit_texture_image};
 
 #[cfg(test)]
 pub(crate) use decode::png_of;

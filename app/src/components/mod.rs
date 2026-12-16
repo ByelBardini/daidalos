@@ -8,6 +8,8 @@ mod export_strip;
 mod form_message;
 mod icon;
 mod icon_button;
+mod kit_job;
+mod kit_remove_dialog;
 mod panel_section;
 mod primary_button;
 mod search_field;
@@ -22,6 +24,8 @@ pub use export_strip::{ExportStrip, ExportStripAction, ExportStripView, ExportSt
 pub use form_message::{FormMessage, FormMessageProps, FormMessageTone};
 pub use icon::{Icon, IconName, IconProps};
 pub use icon_button::{IconButton, IconButtonProps, IconButtonSize};
+pub use kit_job::{KitJob, KitJobAction, KitJobView, KitJobViewProps, kit_counts};
+pub use kit_remove_dialog::{KitRemoveDialog, KitRemoveDialogProps};
 pub use panel_section::{PanelSection, PanelSectionProps};
 pub use primary_button::{PrimaryButton, PrimaryButtonKind, PrimaryButtonProps};
 pub use search_field::{SearchField, SearchFieldProps};

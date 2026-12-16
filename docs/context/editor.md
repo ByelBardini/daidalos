@@ -11,10 +11,10 @@ Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a 
 | `Viewport` (fundo, camadas, grid, culling) e o gesto de pan e zoom | [`viewport.md`](editor/viewport.md) |
 | Paredes, portas e janelas: ferramentas, seleção, vértices, edição da abertura e o SVG | [`paredes.md`](editor/paredes.md) |
 | `MapEditing` (histórico, revisão, camada ativa, seleção, bloqueio), Ctrl+Z/Y e o painel Camadas | [`edicao.md`](editor/edicao.md) |
-| Retângulo, Elipse e Polígono: snap XOR Alt, prévia, barra de estilo e seletor de cor | [`desenho.md`](editor/desenho.md) |
+| Retângulo, Elipse e Polígono: snap XOR Alt, prévia, barra de estilo, seletor de cor e aba Textura (com os kits) | [`desenho.md`](editor/desenho.md) |
 | Selecionar (formas e paredes): clique, Shift, caixa, mover, alças, Del, estilo da seleção | [`selecao.md`](editor/selecao.md) |
 | Pincel, Pintar célula e Borracha: valores das barras, `[` e `]` e os gestos puros | [`pintura.md`](editor/pintura.md) |
-| Ferramenta Objeto (próximo objeto, prévia, painel, roda, X/Y) a Dispersão e a Selecionar na camada de Objetos | [`objetos.md`](editor/objetos.md) |
+| Ferramenta Objeto (próximo objeto, prévia, painel com os kits, roda, X/Y), a Dispersão e a Selecionar na camada de Objetos | [`objetos.md`](editor/objetos.md) |
 | Iluminação: painel e camada, luz no viewport, ferramentas Luz (I) e Área de luz (A), seleção de luzes e áreas | [`iluminacao.md`](editor/iluminacao.md) |
 | Autosave: `MapAutosave`, `MapSaveDriver`, avisos, só leitura, guarda da saída | [`salvamento.md`](editor/salvamento.md) |
 | Exportar em imagem: botão e Ctrl+E, opções e memória (`export_options.rs`), o diálogo `ExportDialog` e a faixa | [`exportacao.md`](editor/exportacao.md) |

@@ -1,6 +1,8 @@
 //! O painel da biblioteca: a árvore de pastas (com a raiz "Biblioteca"), as
-//! tags e a lixeira embaixo. O nome fica numa linha, cortado com "…", e o
-//! nome inteiro vai no `title`.
+//! tags e, embaixo, os kits e a lixeira. O nome fica numa linha, cortado com
+//! "…", e o nome inteiro vai no `title`.
+
+mod kits_item;
 
 use std::collections::{HashMap, HashSet};
 
@@ -10,6 +12,9 @@ use daidalos_api::tags::TagSummary;
 use daidalos_core::library::FolderName;
 use dioxus::prelude::*;
 
+pub(super) use self::kits_item::use_kits_link;
+use self::kits_item::{KitsItem, KitsLink};
+pub(in crate::routes) use self::kits_item::{KitsSidePanel, use_back_to_library};
 use super::drag_drop::{DropZone, drop_class};
 use super::item_menu::LibraryActions;
 use crate::components::{Icon, IconName, PanelSection};
@@ -179,22 +184,27 @@ fn tree_item_id(index: usize) -> String {
 pub(super) fn SidePanel(view: LibraryView, actions: LibraryActions) -> Element {
     let translator = use_translator();
     let on_open = actions.on.open_place;
+    let kits = try_use_context::<KitsLink>();
+    let kits_open = kits.is_some_and(|link| link.current);
     let busy = view.load == LoadState::Loading;
     let current_tag = match &view.place {
-        LibraryPlace::Tag(tag) => Some(tag.clone()),
+        LibraryPlace::Tag(tag) if !kits_open => Some(tag.clone()),
         _ => None,
     };
-    let in_trash = view.place == LibraryPlace::Trash;
+    let in_trash = view.place == LibraryPlace::Trash && !kits_open;
     let trash_count = (in_trash && !view.trash.is_empty()).then_some(view.trash.len());
     rsx! {
         nav {
             class: "library-side",
             "aria-label": translator.tr("library-side-label"),
             "aria-busy": busy.then_some("true"),
-            FolderTree { view: view.clone(), actions }
+            FolderTree { view: view.clone(), actions, kits_open }
             TagList { tags: view.tags.clone(), current: current_tag, on_open }
             div { class: "side-trash",
                 ul { class: "side-tree",
+                    if let Some(link) = kits {
+                        KitsItem { link }
+                    }
                     PlaceItem {
                         place: LibraryPlace::Trash,
                         icon: IconName::Trash,
@@ -212,7 +222,7 @@ pub(super) fn SidePanel(view: LibraryView, actions: LibraryActions) -> Element {
 /// A árvore (`role="tree"`): o item ativo é o `aria-activedescendant`, e o
 /// teclado anda por ele sem mover o foco do DOM.
 #[component]
-fn FolderTree(view: LibraryView, actions: LibraryActions) -> Element {
+fn FolderTree(view: LibraryView, actions: LibraryActions, kits_open: bool) -> Element {
     let translator = use_translator();
     let on_open = actions.on.open_place;
     let drag = actions.drag.read();
@@ -220,7 +230,7 @@ fn FolderTree(view: LibraryView, actions: LibraryActions) -> Element {
     let mut active = use_signal(|| None::<usize>);
     let rows = tree_rows(&view, &expansion.read());
     let current = match &view.place {
-        LibraryPlace::Folder(folder) => Some(folder.clone()),
+        LibraryPlace::Folder(folder) if !kits_open => Some(folder.clone()),
         _ => None,
     };
     let active_index = active()

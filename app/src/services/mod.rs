@@ -27,13 +27,17 @@ pub use local_library::{
     LocalMaps, LocalTags, LocalTrash, PurgeReport, library_path,
 };
 pub use objects::{
-    InMemoryObjectStore, LocalObjectStore, MAX_UPLOAD_WIDTH, MIN_UPLOAD_WIDTH, ObjectPack,
-    ObjectStore, ObjectStoreError, ObjectTheme, PackObject, UploadedObject,
+    InMemoryKitFolder, InMemoryKitStore, InMemoryObjectStore, Kit, KitAssetKind, KitFolder,
+    KitFolderError, KitImportError, KitImportPorts, KitManifest, KitObject, KitObjectRules,
+    KitPixelsPerCell, KitPlan, KitProgress, KitStore, KitStoreError, KitSummary, KitTexture,
+    LocalKitFolder, LocalKitStore, LocalObjectStore, MAX_KIT_IMAGES, MAX_UPLOAD_WIDTH,
+    MIN_UPLOAD_WIDTH, ManifestProblem, ObjectPack, ObjectStore, ObjectStoreError, ObjectTheme,
+    OriginalPixels, PackObject, PlannedAsset, SkipReason, SkippedFile, UploadedObject, import_kit,
 };
 pub use textures::{
-    FilePickError, InMemoryTextureStore, LocalTextureStore, NativeFilePicker, PackTexture,
-    PickedTexture, ScriptedFilePicker, TextureFilePicker, TexturePack, TextureStore,
-    TextureStoreError,
+    FilePickError, InMemoryTextureStore, KitFolderPicker, LocalTextureStore, NativeFilePicker,
+    NativeFolderPicker, PackTexture, PickedTexture, ScriptedFilePicker, ScriptedFolderPicker,
+    TextureFilePicker, TexturePack, TextureStore, TextureStoreError,
 };
 pub use updates::{
     DownloadChunk, PackagerUpdateSource, ScriptedUpdateSource, UPDATE_ENDPOINT, UPDATE_PUBLIC_KEY,

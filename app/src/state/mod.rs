@@ -4,6 +4,8 @@
 
 mod export_driver;
 mod export_job;
+mod kit_driver;
+mod kit_import;
 mod library;
 mod library_driver;
 mod map_autosave;
@@ -13,6 +15,11 @@ mod update_driver;
 
 pub use export_driver::{ExportDriver, ExportPorts};
 pub use export_job::{ExportExecutor, ExportFailure, ExportRequest, ExportStatus, ThreadExecutor};
+pub use kit_driver::{
+    EmptyKitFolderOpener, KitDriver, KitFolderOpener, KitPorts, LocalKitFolderOpener,
+    use_kit_contexts,
+};
+pub use kit_import::{KitCatalog, KitFailure, KitImportStatus, KitRevision};
 pub use library::{
     ActionOutcome, Crumb, CrumbLabel, FetchRequest, LibraryAction, LibraryContents, LibraryEffect,
     LibraryItem, LibraryListing, LibraryNotice, LibraryPlace, LibraryTransition, LibraryView,

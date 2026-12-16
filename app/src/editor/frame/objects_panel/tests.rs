@@ -83,8 +83,13 @@ impl Mounted {
     }
 
     fn pick_theme(&mut self, value: &str) {
-        let select = self.listeners.with_attr("aria-label", "Tema");
-        self.form_event("change", select, value);
+        self.click("Tema");
+        mouse(
+            &self.dom,
+            "click",
+            self.listeners.with_attr("data-value", value),
+        );
+        self.refresh();
     }
 
     fn submit_import(&mut self) {
@@ -219,10 +224,7 @@ fn clicking_an_object_emits_its_reference_and_size() {
     let mut panel = panel();
     panel.click("Mesa de pedra");
     let object = ObjectPack::find("mesa-de-pedra").expect("in the pack");
-    let choice = ObjectChoice {
-        asset: builtin("mesa-de-pedra"),
-        size: object.size(),
-    };
+    let choice = ObjectChoice::of_pack(object).expect("valid id");
     let events = panel.emitted.0.borrow().clone();
     assert_eq!(events, vec![ObjectsPanelEvent::Pick(choice)]);
 }
