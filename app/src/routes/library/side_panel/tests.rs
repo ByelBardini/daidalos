@@ -131,3 +131,71 @@ fn tags_and_trash_sit_below_the_tree() {
         "{html}"
     );
 }
+
+mod kits_item {
+    use std::sync::Arc;
+
+    use crate::routes::Route;
+    use crate::routes::library::fixtures::dom_events::{
+        Listeners, mount, mouse, press_with, rerender,
+    };
+    use crate::routes::library::fixtures::{ravenloft_view, render_screen};
+    use crate::routes::routed_test_app::RoutedApp;
+    use crate::test_support::ScriptedLibraryRepository;
+    use dioxus::html::Modifiers;
+    use dioxus::prelude::Key;
+
+    fn library() -> (RoutedApp, Listeners) {
+        let fake = Arc::new(ScriptedLibraryRepository::default());
+        let mut app = RoutedApp::at(Route::Library {}, fake);
+        let listeners = mount(&mut app.dom);
+        (app, listeners)
+    }
+
+    #[tokio::test]
+    async fn kits_sits_right_above_the_trash() {
+        let fake = Arc::new(ScriptedLibraryRepository::default());
+        let html = RoutedApp::at(Route::Library {}, fake).mount();
+        let footer = html.find("side-trash").expect("the footer");
+        let kits = html.find("title=\"Kits\"").expect("kits");
+        let trash = html.find("title=\"Lixeira\"").expect("trash");
+        assert!(footer < kits && kits < trash, "{html}");
+    }
+
+    #[tokio::test]
+    async fn clicking_kits_opens_the_kits_route() {
+        let (mut app, listeners) = library();
+        mouse(
+            &app.dom,
+            "click",
+            listeners.with_attr("id", "library-side-kits"),
+        );
+        app.settle().await;
+        assert_eq!(app.route(), "/kits");
+    }
+
+    #[tokio::test]
+    async fn enter_on_kits_opens_the_kits_route() {
+        let (mut app, listeners) = library();
+        let kits = listeners.with_attr("id", "library-side-kits");
+        press_with(&app.dom, kits, Key::Enter, Modifiers::empty());
+        app.settle().await;
+        assert_eq!(app.route(), "/kits");
+    }
+
+    #[tokio::test]
+    async fn another_key_on_kits_stays_in_the_library() {
+        let (mut app, listeners) = library();
+        let kits = listeners.with_attr("id", "library-side-kits");
+        press_with(&app.dom, kits, Key::ArrowDown, Modifiers::empty());
+        rerender(&mut app.dom);
+        app.settle().await;
+        assert_eq!(app.route(), "/");
+    }
+
+    #[test]
+    fn without_the_link_in_context_there_is_no_kits_item() {
+        let html = render_screen(ravenloft_view());
+        assert!(!html.contains("title=\"Kits\""), "{html}");
+    }
+}

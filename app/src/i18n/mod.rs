@@ -38,6 +38,10 @@ const PT_BR_SOURCES: &[FtlSource] = &[
         path: "app/src/i18n/pt-BR/export.ftl",
         text: include_str!("pt-BR/export.ftl"),
     },
+    FtlSource {
+        path: "app/src/i18n/pt-BR/kits.ftl",
+        text: include_str!("pt-BR/kits.ftl"),
+    },
 ];
 
 /// Valor que uma mensagem interpola (`{ $value }`). Número passa pelo

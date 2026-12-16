@@ -12,12 +12,16 @@ use daidalos_app::launch_options::{LaunchOptions, SceneMode};
 use daidalos_app::routes::library::UpdateHost;
 use daidalos_app::routes::{EditorScreen, LibraryBoot, LibraryPorts, Route};
 use daidalos_app::services::{
-    ExplorerFileRevealer, FileRevealer, IdSource, InMemoryObjectStore, InMemoryTextureStore,
-    LocalExportSink, LocalLibraryOpener, LocalObjectStore, LocalTextureStore, NativeFilePicker,
-    NativeSavePicker, ObjectStore, SystemWallClock, TextureFilePicker, TextureStore,
-    UuidV7IdSource, app_update_source, use_desktop_window_chrome,
+    ExplorerFileRevealer, FileRevealer, IdSource, InMemoryKitStore, InMemoryObjectStore,
+    InMemoryTextureStore, KitStore, LocalExportSink, LocalKitStore, LocalLibraryOpener,
+    LocalObjectStore, LocalTextureStore, NativeFilePicker, NativeFolderPicker, NativeSavePicker,
+    ObjectStore, SystemWallClock, TextureFilePicker, TextureStore, UuidV7IdSource,
+    app_update_source, use_desktop_window_chrome,
 };
-use daidalos_app::state::{ExportDriver, ExportPorts, ExportStatus, ThreadExecutor};
+use daidalos_app::state::{
+    ExportDriver, ExportPorts, ExportStatus, KitPorts, LocalKitFolderOpener, ThreadExecutor,
+    use_kit_contexts,
+};
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder, icon_from_memory};
 use dioxus::prelude::*;
 
@@ -30,14 +34,24 @@ const FONTS_DIR: Asset = asset!("/assets/fonts", AssetOptions::folder());
 
 fn main() {
     let scene = launch_scene();
+    let (textures, objects) = (texture_store(), object_store());
+    let kits = kit_ports(Arc::clone(&textures), Arc::clone(&objects));
     let launcher = dioxus::LaunchBuilder::desktop()
         .with_cfg(window_config())
         .with_context_provider(|| Box::new(pt_br_translator()))
         .with_context(scene)
         .with_context(id_source())
-        .with_context_provider(|| Box::new(texture_store()))
+        .with_context(kits)
+        // As telas pedem as portas sem `Send`; é a mesma instância que vai à thread dos kits.
+        .with_context_provider(move || {
+            let store: Arc<dyn TextureStore> = textures.clone();
+            Box::new(store)
+        })
         .with_context_provider(|| Box::new(texture_picker()))
-        .with_context_provider(|| Box::new(object_store()));
+        .with_context_provider(move || {
+            let store: Arc<dyn ObjectStore> = objects.clone();
+            Box::new(store)
+        });
     // A cena de carga não usa a biblioteca: abre o editor direto.
     match scene {
         SceneMode::Stress => launcher.launch(StressApp),
@@ -56,7 +70,7 @@ fn id_source() -> Arc<dyn IdSource> {
 /// O cache das texturas enviadas, nas duas cenas. Sem pasta de dados o app
 /// segue com um cache vazio: o pacote inicial não depende dele e as enviadas
 /// aparecem na cor de reserva.
-fn texture_store() -> Arc<dyn TextureStore> {
+fn texture_store() -> Arc<dyn TextureStore + Send + Sync> {
     match LocalTextureStore::in_data_dir() {
         Ok(store) => Arc::new(store),
         Err(error) => {
@@ -68,12 +82,58 @@ fn texture_store() -> Arc<dyn TextureStore> {
 
 /// O cache dos objetos importados, nas duas cenas. Sem pasta de dados o app
 /// segue com um cache vazio: o set inicial não depende dele.
-fn object_store() -> Arc<dyn ObjectStore> {
+fn object_store() -> Arc<dyn ObjectStore + Send + Sync> {
     match LocalObjectStore::in_data_dir() {
         Ok(store) => Arc::new(store),
         Err(error) => {
             tracing::warn!(%error, "object cache unavailable; imports last only this run");
             Arc::new(InMemoryObjectStore::default())
+        }
+    }
+}
+
+/// O índice dos kits. Sem pasta de dados os kits duram só esta execução, como
+/// os objetos importados.
+fn kit_store() -> Arc<dyn KitStore> {
+    match LocalKitStore::in_data_dir() {
+        Ok(store) => Arc::new(store),
+        Err(error) => {
+            tracing::warn!(%error, "kit index unavailable; kits last only this run");
+            Arc::new(InMemoryKitStore::default())
+        }
+    }
+}
+
+/// O diálogo de pasta e o disco de verdade, cada importação numa thread.
+fn kit_ports(
+    textures: Arc<dyn TextureStore + Send + Sync>,
+    objects: Arc<dyn ObjectStore + Send + Sync>,
+) -> SharedKitPorts {
+    SharedKitPorts {
+        kits: kit_store(),
+        textures,
+        objects,
+    }
+}
+
+/// A parte das portas dos kits que o `LaunchBuilder` pode levar ao contexto
+/// (`Send + Sync`); o resto o `KitHost` monta.
+#[derive(Clone)]
+struct SharedKitPorts {
+    kits: Arc<dyn KitStore>,
+    textures: Arc<dyn TextureStore + Send + Sync>,
+    objects: Arc<dyn ObjectStore + Send + Sync>,
+}
+
+impl SharedKitPorts {
+    fn ports(self) -> KitPorts {
+        KitPorts {
+            picker: Arc::new(NativeFolderPicker),
+            folders: Arc::new(LocalKitFolderOpener),
+            kits: self.kits,
+            objects: self.objects,
+            textures: self.textures,
+            executor: Arc::new(ThreadExecutor),
         }
     }
 }
@@ -149,7 +209,9 @@ fn App() -> Element {
         ThemeHead {}
         UpdateHost {
             ExportHost {
-                LibraryBoot { Router::<Route> {} }
+                KitHost {
+                    LibraryBoot { Router::<Route> {} }
+                }
             }
         }
     }
@@ -184,13 +246,24 @@ fn export_ports(textures: Arc<dyn TextureStore>, objects: Arc<dyn ObjectStore>) 
     }
 }
 
+/// Os kits de assets, acima das rotas: a importação segue quando a tela troca.
+/// O que vai ao contexto está em [`use_kit_contexts`].
+#[component]
+fn KitHost(children: Element) -> Element {
+    let shared = use_context::<SharedKitPorts>();
+    use_kit_contexts(move || shared.ports());
+    children
+}
+
 /// A cena de carga (`--stress-scene`): o editor direto, sem biblioteca.
 #[component]
 fn StressApp() -> Element {
     let _ = use_desktop_window_chrome();
     rsx! {
         ThemeHead {}
-        ExportHost { EditorScreen {} }
+        ExportHost {
+            KitHost { EditorScreen {} }
+        }
     }
 }
 

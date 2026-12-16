@@ -1,7 +1,8 @@
-//! As telas do app e o roteamento entre elas: a biblioteca e o editor, depois
-//! que a biblioteca local abre.
+//! As telas do app e o roteamento entre elas: a biblioteca, os kits e o editor,
+//! depois que a biblioteca local abre.
 
 mod editor;
+mod kits;
 pub mod library;
 mod library_boot;
 
@@ -9,6 +10,7 @@ mod library_boot;
 mod routed_test_app;
 
 pub use editor::{EditorRoute, EditorScreen, MapSaveLink};
+pub use kits::KitsRoute;
 pub use library::LibraryRoute;
 pub use library_boot::{LibraryBoot, LibraryPorts};
 
@@ -24,9 +26,10 @@ pub use route::Route;
 mod route {
     use dioxus::prelude::*;
 
-    use super::{EditorRoute, LibraryRoute};
+    use super::{EditorRoute, KitsRoute, LibraryRoute};
 
-    /// As rotas do app: `/` é a biblioteca e `/maps/:id` o editor do mapa.
+    /// As rotas do app: `/` é a biblioteca, `/kits` os kits de assets e
+    /// `/maps/:id` o editor do mapa.
     ///
     /// # Examples
     ///
@@ -45,6 +48,9 @@ mod route {
         /// A biblioteca de mapas, a primeira tela.
         #[route("/", LibraryRoute)]
         Library {},
+        /// Os kits de assets importados.
+        #[route("/kits", KitsRoute)]
+        Kits {},
         /// O editor do mapa `id`.
         #[route("/maps/:id", EditorRoute)]
         Editor {

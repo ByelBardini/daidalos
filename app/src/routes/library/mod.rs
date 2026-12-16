@@ -43,6 +43,7 @@ use self::new_item_dialog::NewItemKind;
 pub use self::new_item_dialog::{NewItemName, NewItemRequest, RenameTagRequest};
 pub use self::rename_field::RenameRequest;
 use self::side_panel::SidePanel;
+pub(super) use self::side_panel::{KitsSidePanel, use_back_to_library};
 pub use self::tags_dialog::SetTagsRequest;
 use self::trash_view::TrashView;
 pub use self::update_host::{UpdateActions, UpdateHost};
