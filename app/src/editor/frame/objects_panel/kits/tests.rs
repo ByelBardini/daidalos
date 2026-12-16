@@ -5,9 +5,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use daidalos_core::document::{Color, ContentHash, ObjectSize};
 use dioxus::core::ElementId;
-use dioxus::html::{
-    PlatformEventData, SerializedFormData, SerializedHtmlEventConverter, set_event_converter,
-};
 use dioxus::prelude::*;
 
 use super::super::{ObjectChoice, ObjectsPanel, ObjectsPanelEvent, ObjectsPanelState};
@@ -98,13 +95,12 @@ impl Mounted {
     }
 
     fn pick_theme(&mut self, value: &str) {
-        let select = self.listeners.with_attr("aria-label", "Tema");
-        set_event_converter(Box::new(SerializedHtmlEventConverter));
-        let data = SerializedFormData::new(value.to_owned(), Vec::new());
-        let event = PlatformEventData::new(Box::new(data));
-        self.dom
-            .runtime()
-            .handle_event("change", Event::new(Rc::new(event), true), select);
+        self.click("Tema");
+        mouse(
+            &self.dom,
+            "click",
+            self.listeners.with_attr("data-value", value),
+        );
         self.refresh();
     }
 
@@ -221,23 +217,23 @@ fn position_of(html: &str, text: &str) -> usize {
 
 #[test]
 fn the_kits_are_a_group_between_the_set_and_your_objects() {
-    let html = panel().html();
+    let mut panel = panel();
+    panel.click("Tema");
+    let html = panel.html();
     let at = |text: &str| position_of(&html, text);
-    let group = at("<optgroup label=\"Kits\"");
+    let group = at(">Kits</p>");
     assert!(at("Cidade e porto") < group, "{html}");
-    let (frozen, ship) = (
-        at(">Masmorra gelada</option>"),
-        at(">Navio pirata</option>"),
-    );
+    let (frozen, ship) = (at(">Masmorra gelada</div>"), at(">Navio pirata</div>"));
     assert!(group < frozen && frozen < ship, "{html}");
-    assert!(ship < at(">Seus objetos</option>"), "{html}");
+    assert!(ship < at(">Seus objetos</div>"), "{html}");
 }
 
 #[test]
 fn without_any_kit_there_is_no_group() {
-    let panel = mounted_over(Vec::new(), Arc::default());
+    let mut panel = mounted_over(Vec::new(), Arc::default());
+    panel.click("Tema");
     let html = panel.html();
-    assert!(!html.contains("optgroup"), "{html}");
+    assert!(!html.contains(">Kits</p>"), "{html}");
     assert!(html.contains("Importar kit…"), "{html}");
 }
 
@@ -250,7 +246,7 @@ fn without_the_host_the_panel_is_todays() {
     dom.rebuild_in_place();
     let html = dioxus_ssr::render(&dom);
     assert!(html.contains("Importar imagem…"), "{html}");
-    for absent in ["optgroup", "Importar kit…", "kit-"] {
+    for absent in ["Importar kit…", "kit-"] {
         assert!(!html.contains(absent), "{absent}: {html}");
     }
 }
@@ -431,7 +427,8 @@ fn confirming_removes_the_kit_and_goes_back_to_the_dungeon() {
     let html = panel.html();
     assert!(!html.contains("alertdialog"), "{html}");
     assert!(html.contains("Barril"), "{html}");
-    assert!(!html.contains(">Masmorra gelada</option>"), "{html}");
+    panel.click("Tema");
+    assert!(!panel.html().contains(">Masmorra gelada</div>"));
 }
 
 #[test]

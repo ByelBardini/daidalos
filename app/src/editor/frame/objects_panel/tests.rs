@@ -83,8 +83,13 @@ impl Mounted {
     }
 
     fn pick_theme(&mut self, value: &str) {
-        let select = self.listeners.with_attr("aria-label", "Tema");
-        self.form_event("change", select, value);
+        self.click("Tema");
+        mouse(
+            &self.dom,
+            "click",
+            self.listeners.with_attr("data-value", value),
+        );
+        self.refresh();
     }
 
     fn submit_import(&mut self) {

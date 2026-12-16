@@ -6,6 +6,7 @@ mod catalog;
 mod choice;
 mod import;
 mod kits;
+mod shelf_combobox;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -20,6 +21,7 @@ use self::catalog::{
 };
 pub use self::choice::ObjectChoice;
 use self::import::ImportSection;
+use self::shelf_combobox::ShelfCombobox;
 use crate::components::{FormMessage, FormMessageTone, KitJob, SearchField};
 use crate::editor::ObjectImports;
 use crate::i18n::{MessageArg, use_translator};
@@ -140,7 +142,6 @@ fn Filters(query: Signal<String>, shelf: Signal<Shelf>, open: Shelf, kits: Vec<S
     let translator = use_translator();
     let mut query = query;
     let mut shelf = shelf;
-    let shelves = ObjectTheme::ALL.map(Shelf::Theme);
     rsx! {
         // As teclas digitadas na busca não são atalhos do editor.
         div { onkeydown: |event| event.stop_propagation(),
@@ -153,34 +154,7 @@ fn Filters(query: Signal<String>, shelf: Signal<Shelf>, open: Shelf, kits: Vec<S
                 on_clear: move |()| query.set(String::new()),
             }
         }
-        select {
-            class: "objects-theme",
-            aria_label: translator.tr("object-theme"),
-            onchange: move |event: FormEvent| shelf.set(Shelf::from_value(&event.value())),
-            for option in shelves {
-                ShelfOption { key: "{option.value()}", option, open: open.clone() }
-            }
-            if !kits.is_empty() {
-                optgroup { label: translator.tr("kits-theme-group"),
-                    for option in kits.into_iter().map(Shelf::Kit) {
-                        ShelfOption { key: "{option.value()}", option, open: open.clone() }
-                    }
-                }
-            }
-            ShelfOption { option: Shelf::Uploads, open }
-        }
-    }
-}
-
-#[component]
-fn ShelfOption(option: Shelf, open: Shelf) -> Element {
-    let translator = use_translator();
-    rsx! {
-        option {
-            value: option.value(),
-            selected: option == open,
-            {option.label(&translator)}
-        }
+        ShelfCombobox { open, kits, on_pick: move |picked| shelf.set(picked) }
     }
 }
 

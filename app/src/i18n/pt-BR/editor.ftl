@@ -356,6 +356,7 @@ object-search-placeholder = Buscar objeto…
 object-search-clear = Limpar busca
 object-search-empty = Nenhum objeto com esse nome.
 object-theme = Tema
+object-theme-empty = Nenhum tema ou kit com esse nome.
 object-theme-dungeon = Masmorra
 object-theme-tavern = Taverna e casa
 object-theme-nature = Natureza

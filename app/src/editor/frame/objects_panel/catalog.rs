@@ -38,15 +38,6 @@ impl Shelf {
         fixed.to_owned()
     }
 
-    pub(super) fn from_value(value: &str) -> Self {
-        if let Some(name) = value.strip_prefix(KIT_VALUE_PREFIX) {
-            return Self::Kit(name.to_owned());
-        }
-        let themes = ObjectTheme::ALL.map(Self::Theme);
-        let found = themes.into_iter().find(|shelf| shelf.value() == value);
-        found.unwrap_or(Self::Uploads)
-    }
-
     /// O texto da opção: o do tema, o de "Seus objetos" ou o nome do kit.
     pub(super) fn label(&self, translator: &Translator) -> String {
         match self {
