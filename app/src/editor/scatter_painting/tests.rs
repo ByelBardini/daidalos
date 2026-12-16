@@ -1,19 +1,67 @@
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{
-    Color, DocumentName, Layer, LayerId, LayerName, ObjectAssetId, ObjectRef, ObjectSize, Paint,
+    Color, ContentHash, DocumentName, Layer, LayerId, LayerName, LightSource, ObjectSize, Paint,
     Wall, WallId, WallThickness,
 };
 use uuid::Uuid;
 
 use super::*;
+use crate::services::{KitObject, ObjectPack};
 
 fn choice(name: &str, width: f32) -> ObjectChoice {
+    let object = ObjectPack::find(name).expect("in the pack");
     ObjectChoice {
-        asset: ObjectRef::Builtin {
-            id: ObjectAssetId::new(name).expect("valid id"),
-        },
         size: ObjectSize::new(width, 1.0).expect("valid size"),
+        ..ObjectChoice::of_pack(object).expect("valid id")
     }
+}
+
+fn scattered_from_kit(light: Option<LightSource>, blocks_light: bool) -> Vec<PlacedObject> {
+    let mut painting = ScatterPainting::default();
+    painting.toggle(ObjectChoice::of_kit(&KitObject {
+        hash: ContentHash::from_hex(&"b".repeat(64)).expect("valid hash"),
+        name: "Trono de gelo".to_owned(),
+        group: None,
+        size: ObjectSize::new(1.0, 1.0).expect("valid size"),
+        light,
+        blocks_light,
+    }));
+    painting.begin(point(1.0, 5.0), 7);
+    painting.extend(point(8.0, 5.0));
+    painting.finish(&map(), ids())
+}
+
+#[test]
+fn scattered_kit_objects_are_born_with_the_light_of_the_kit() {
+    let lit = scattered_from_kit(Some(LightSource::DEFAULT), false);
+    assert_ne!(lit.len(), 0);
+    let expected = Some(LightSource::DEFAULT);
+    assert!(lit.iter().all(|object| object.light == expected), "{lit:?}");
+}
+
+#[test]
+fn scattered_kit_objects_are_born_blocking_when_the_kit_says_so() {
+    let blocking = scattered_from_kit(None, true);
+    assert_ne!(blocking.len(), 0);
+    assert!(blocking.iter().all(|object| object.blocks_light));
+}
+
+#[test]
+fn a_scattered_imported_object_is_born_plain() {
+    let mut painting = ScatterPainting::default();
+    let hash = ContentHash::from_hex(&"a".repeat(64)).expect("valid hash");
+    painting.toggle(ObjectChoice::upload(
+        hash,
+        ObjectSize::new(1.0, 1.0).expect("valid"),
+    ));
+    painting.begin(point(1.0, 5.0), 7);
+    let objects = painting.finish(&map(), ids());
+    assert_ne!(objects.len(), 0);
+    assert!(
+        objects
+            .iter()
+            .all(|object| object.light.is_none() && !object.blocks_light)
+    );
 }
 
 fn point(x: f32, y: f32) -> WorldPoint {
@@ -86,7 +134,7 @@ fn ids() -> impl FnMut() -> ObjectId {
 fn painting() -> ScatterPainting {
     let mut painting = ScatterPainting::default();
     painting.toggle(choice("barril", 1.0));
-    painting.toggle(choice("mesa", 2.0));
+    painting.toggle(choice("mesa-larga", 2.0));
     painting
 }
 
@@ -115,7 +163,7 @@ fn picking_again_unmarks_only_that_one() {
     let mut painting = painting();
     assert_eq!(painting.chosen().len(), 2);
     painting.toggle(choice("barril", 1.0));
-    assert_eq!(painting.chosen(), [choice("mesa", 2.0)]);
+    assert_eq!(painting.chosen(), [choice("mesa-larga", 2.0)]);
 }
 
 #[test]

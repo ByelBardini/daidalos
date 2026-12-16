@@ -2,16 +2,13 @@
 //! giro, a escala e o espelho que a roda e as teclas X e Y mudam, e o
 //! [`PlacedObject`] que o clique coloca. O snap é de quem traduz o ponteiro.
 
-use daidalos_core::document::{
-    LightSource, MapDocument, ObjectId, ObjectRef, ObjectScale, PlacedObject, Rotation,
-};
+use daidalos_core::document::{MapDocument, ObjectId, ObjectScale, PlacedObject, Rotation};
 use daidalos_core::geometry::WorldPoint;
 use daidalos_core::lighting::nudge_off_walls;
 use dioxus::html::geometry::WheelDelta;
 use dioxus::prelude::{Key, Modifiers};
 
 use crate::editor::frame::ObjectChoice;
-use crate::services::ObjectPack;
 
 /// Quanto um passo da roda com Shift gira.
 const TURN_DEGREES: f32 = 15.0;
@@ -179,7 +176,6 @@ impl ObjectPlacing {
     #[must_use]
     pub fn object_at(&self, id: ObjectId, position: WorldPoint) -> Option<PlacedObject> {
         let choice = self.choice.as_ref()?;
-        let (light, blocks_light) = born_lighting(&choice.asset);
         Some(PlacedObject {
             id,
             asset: choice.asset.clone(),
@@ -189,19 +185,10 @@ impl ObjectPlacing {
             scale: self.scale,
             flip_x: self.flip_x,
             flip_y: self.flip_y,
-            light,
-            blocks_light,
+            light: choice.light,
+            blocks_light: choice.blocks_light,
         })
     }
-}
-
-/// A luz e o bloqueio com que o objeto entra no mapa; importado não tem
-/// nenhum dos dois.
-pub(crate) fn born_lighting(asset: &ObjectRef) -> (Option<LightSource>, bool) {
-    let ObjectRef::Builtin { id } = asset else {
-        return (None, false);
-    };
-    ObjectPack::find_id(id).map_or((None, false), |pack| (pack.light(), pack.blocks_light()))
 }
 
 /// O objeto aceso posto sobre uma parede vai para o lado de `toward`, para
@@ -240,19 +227,19 @@ pub(crate) fn wheel_direction(delta: WheelDelta) -> f32 {
 mod tests {
     use daidalos_core::commands::EditCommand;
     use daidalos_core::document::{
-        Color, ContentHash, DocumentName, Layer, LayerId, LayerName, ObjectAssetId, ObjectSize,
-        Paint, Wall, WallId, WallThickness,
+        Color, ContentHash, DocumentName, Layer, LayerId, LayerName, LightRadius, LightSource,
+        ObjectSize, Paint, Wall, WallId, WallThickness,
     };
     use uuid::Uuid;
+
+    use crate::services::{KitObject, ObjectPack};
 
     use super::*;
 
     fn barrel() -> ObjectChoice {
         ObjectChoice {
-            asset: ObjectRef::Builtin {
-                id: ObjectAssetId::new("barril").expect("valid id"),
-            },
             size: ObjectSize::new(1.0, 2.0).expect("valid size"),
+            ..builtin("barril")
         }
     }
 
@@ -270,12 +257,36 @@ mod tests {
     }
 
     fn builtin(id: &str) -> ObjectChoice {
-        ObjectChoice {
-            asset: ObjectRef::Builtin {
-                id: ObjectAssetId::new(id).expect("valid id"),
-            },
-            ..barrel()
-        }
+        let object = ObjectPack::find(id).expect("in the pack");
+        ObjectChoice::of_pack(object).expect("valid id")
+    }
+
+    fn of_kit(light: Option<LightSource>, blocks_light: bool) -> ObjectChoice {
+        ObjectChoice::of_kit(&KitObject {
+            hash: ContentHash::from_hex(&"b".repeat(64)).expect("valid hash"),
+            name: "Trono de gelo".to_owned(),
+            group: None,
+            size: ObjectSize::new(2.0, 3.0).expect("valid size"),
+            light,
+            blocks_light,
+        })
+    }
+
+    #[test]
+    fn a_kit_object_with_light_in_the_kit_is_born_lit() {
+        let light = LightSource {
+            color: Color::from_hex("#ffb45c").expect("valid color"),
+            radius: LightRadius::new(6.0).expect("in range"),
+            ..LightSource::DEFAULT
+        };
+        let object = placed(&chosen(of_kit(Some(light), false))).expect("chosen");
+        assert_eq!((object.light, object.blocks_light), (Some(light), false));
+    }
+
+    #[test]
+    fn a_kit_object_that_blocks_in_the_kit_is_born_blocking() {
+        let object = placed(&chosen(of_kit(None, true))).expect("chosen");
+        assert_eq!((object.light, object.blocks_light), (None, true));
     }
 
     fn chosen(choice: ObjectChoice) -> ObjectPlacing {
@@ -333,12 +344,8 @@ mod tests {
 
     #[test]
     fn a_barrel_and_an_imported_object_are_born_plain() {
-        let imported = ObjectChoice {
-            asset: ObjectRef::Upload {
-                hash: ContentHash::from_hex(&"a".repeat(64)).expect("valid hash"),
-            },
-            ..barrel()
-        };
+        let hash = ContentHash::from_hex(&"a".repeat(64)).expect("valid hash");
+        let imported = ObjectChoice::upload(hash, barrel().size);
         for choice in [barrel(), imported] {
             let object = placed(&chosen(choice)).expect("chosen");
             assert_eq!((object.light, object.blocks_light), (None, false));
