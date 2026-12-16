@@ -6,7 +6,9 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 
 | Arquivo | O que faz |
 | ------- | --------- |
-| `app/src/editor/object_placing.rs` | `ObjectPlacing` (sem UI): o escolhido (`ObjectChoice`), giro, escala, espelhos (`Mirror`), roda, teclas, `object_at(id, posição)`, `placed_on` (com o encosto na parede), `born_lighting` e `off_walls` |
+| `app/src/editor/object_placing.rs` | `ObjectPlacing` (sem UI): o escolhido (`ObjectChoice`), giro, escala, espelhos (`Mirror`), roda, teclas, `object_at(id, posição)`, `placed_on` (com o encosto na parede) e `off_walls` |
+| `app/src/editor/frame/objects_panel/choice.rs` | `ObjectChoice { asset, size, light, blocks_light }`: quem monta a escolha diz com o que o objeto nasce (`of_pack`, `of_kit`, `upload`) |
+| `app/src/editor/frame/objects_panel/kits.rs` | Os kits no painel: o kit aberto em grupos, os achados pela busca, "Importar kit…" e "Remover kit" |
 | `app/src/services/objects/pack.rs` | Catálogo do set; `PackObject::light()` e `blocks_light()` |
 | `app/src/editor/frame/object_bar.rs` | `ObjectBar`: título, Giro, Escala e botões de ícone com dica (espelhos; na seleção, ordem, duplicar e apagar) (CSS `.object-bar__*`) |
 | `app/src/routes/editor/viewport_pane/object_gesture.rs` | `ObjectToolState`: liga ponteiro, painel, roda, teclas e barra; emite `AddObjects` |
@@ -32,8 +34,17 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 
 - Acesos (intensidade 0,9, suavidade 0,5; cor e raio): `tocha` `#ffb45c` 6, `vela` `#ffcf8a` 2, `lanterna` `#ffd9a0` 5, `braseiro` e `lareira` `#ff9a4a` 5, `fogueira` `#ff8c3a` 7, `poste` `#ffe2b0` 6.
 - Bloqueiam a luz: `pilar`, `estante`, `pedregulho`, `caixas-empilhadas`, `estatua`, `arvore`, `pinheiro`.
-- Os outros e os importados nascem sem nada. Vale para a Objeto e a Dispersão; objeto já no mapa não muda.
+- Objeto de kit nasce com a `luz` e o `bloqueia_luz` do índice do kit ([`../app/kits.md`](../app/kits.md)); reimportar o kit com outros valores não muda o que já está no mapa.
+- Os outros do set e os importados avulsos nascem sem nada. Vale para a Objeto e a Dispersão; objeto já no mapa não muda. A luz vem na `ObjectChoice`: o `ObjectRef` sozinho não diz, porque avulso e kit são o mesmo `Upload { hash }`.
 - Só o objeto aceso é encostado (`nudge_off_walls`, ver [`../core/iluminacao.md`](../core/iluminacao.md)): na Objeto, para o lado do cursor sem snap, inclusive na prévia; na Dispersão, para o lado do ponto do traço (amostra do cursor) mais próximo do objeto. Mover um objeto depois não o encosta.
+
+## Kits no painel
+
+- Só com o `KitHost` no contexto. A lista "Tema" ganha o `optgroup` "Kits" (só com algum kit) entre os temas e "Seus objetos"; o `value` é `kit:<nome>`.
+- Kit aberto: contagem e "Remover kit", objetos da raiz primeiro e uma seção por subpasta, sem "Seus objetos". Kit que sai da lista (aqui ou na tela Kits) devolve o tema a Masmorra.
+- A busca olha o set inteiro, todos os kits (um bloco por kit, com o nome dele) e os avulsos, mesmo com um kit aberto.
+- Miniaturas só do que é desenhado, guardadas por hash enquanto o painel está montado e relidas quando o catálogo muda ou entra um avulso.
+- O painel emite `Imported` quando o `KitRevision` difere do último visto, começando no inicial: uma importação que terminou com o painel desmontado é avisada quando ele volta.
 
 ## Dispersão (S)
 
