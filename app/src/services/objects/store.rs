@@ -102,6 +102,14 @@ pub trait ObjectStore {
         width_cells: f32,
     ) -> Result<UploadedObject, ObjectStoreError>;
 
+    /// Valida a imagem e a guarda sob o hash sem listá-la: é como entra o objeto
+    /// de um kit, que o índice dos kits é quem lista.
+    ///
+    /// # Errors
+    ///
+    /// [`ObjectStoreError`] quando a imagem é recusada ou a gravação falha.
+    fn keep(&self, bytes: &[u8]) -> Result<TextureImage, ObjectStoreError>;
+
     /// Os objetos importados, na ordem da primeira importação.
     ///
     /// # Errors
@@ -208,6 +216,12 @@ impl ObjectStore for LocalObjectStore {
         Ok(object)
     }
 
+    fn keep(&self, bytes: &[u8]) -> Result<TextureImage, ObjectStoreError> {
+        let image = check_texture_image(bytes)?;
+        self.write_image(&image.hash, bytes)?;
+        Ok(image)
+    }
+
     fn list(&self) -> Result<Vec<UploadedObject>, ObjectStoreError> {
         let path = self.root.join(INDEX_FILE);
         let Some(json) = Self::read_optional(&path)? else {
@@ -239,6 +253,14 @@ impl ObjectStore for InMemoryObjectStore {
         cache.files.insert(object.hash.clone(), bytes.to_vec());
         upsert(&mut cache.index, object.clone());
         Ok(object)
+    }
+
+    fn keep(&self, bytes: &[u8]) -> Result<TextureImage, ObjectStoreError> {
+        let image = check_texture_image(bytes)?;
+        self.cache()
+            .files
+            .insert(image.hash.clone(), bytes.to_vec());
+        Ok(image)
     }
 
     fn list(&self) -> Result<Vec<UploadedObject>, ObjectStoreError> {
