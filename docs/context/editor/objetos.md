@@ -9,6 +9,7 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 | `app/src/editor/object_placing.rs` | `ObjectPlacing` (sem UI): o escolhido (`ObjectChoice`), giro, escala, espelhos (`Mirror`), roda, teclas, `object_at(id, posição)`, `placed_on` (com o encosto na parede) e `off_walls` |
 | `app/src/editor/frame/objects_panel/choice.rs` | `ObjectChoice { asset, size, light, blocks_light }`: quem monta a escolha diz com o que o objeto nasce (`of_pack`, `of_kit`, `upload`) |
 | `app/src/editor/frame/objects_panel/kits.rs` | Os kits no painel: o kit aberto em grupos, os achados pela busca, "Importar kit…" e "Remover kit" |
+| `app/src/editor/frame/objects_panel/shelf_combobox.rs` | `ShelfCombobox`: o campo "Tema" com busca por nome de tema ou kit; emite a `Shelf` escolhida em `on_pick` |
 | `app/src/services/objects/pack.rs` | Catálogo do set; `PackObject::light()` e `blocks_light()` |
 | `app/src/editor/frame/object_bar.rs` | `ObjectBar`: título, Giro, Escala e botões de ícone com dica (espelhos; na seleção, ordem, duplicar e apagar) (CSS `.object-bar__*`) |
 | `app/src/routes/editor/viewport_pane/object_gesture.rs` | `ObjectToolState`: liga ponteiro, painel, roda, teclas e barra; emite `AddObjects` |
@@ -40,7 +41,8 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 
 ## Kits no painel
 
-- Só com o `KitHost` no contexto. A lista "Tema" ganha o `optgroup` "Kits" (só com algum kit) entre os temas e "Seus objetos"; o `value` é `kit:<nome>`.
+- Só com o `KitHost` no contexto. O combobox "Tema" ganha o grupo "Kits" (só com algum kit) entre os temas e "Seus objetos"; o `data-value` da opção é `kit:<nome>`.
+- O combobox (`objects_panel/shelf_combobox.rs`) filtra temas, kits e "Seus objetos" pelo nome, sem acento nem caixa. Abre no clique ou nas setas, na prateleira atual; Enter escolhe, Esc, `blur` ou outro clique no campo desistem.
 - Kit aberto: contagem e "Remover kit", objetos da raiz primeiro e uma seção por subpasta, sem "Seus objetos". Kit que sai da lista (aqui ou na tela Kits) devolve o tema a Masmorra.
 - A busca olha o set inteiro, todos os kits (um bloco por kit, com o nome dele) e os avulsos, mesmo com um kit aberto.
 - Miniaturas só do que é desenhado, guardadas por hash enquanto o painel está montado e relidas quando o catálogo muda ou entra um avulso.
@@ -70,6 +72,7 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 - A barra fica dentro do `main`: ela para `mousedown`, `mousemove`, duplo clique e roda, senão o clique num botão colocaria um objeto.
 - Importar não muda o documento: quem desenha um objeto ausente (`MapLayers`, o aviso do painel) lê o sinal `editor::ObjectImports` do contexto, que `routes/editor.rs` soma no `Imported`.
 - No teste de tela o viewport não tem tamanho: só a célula da origem é desenhada.
+- Não usar `MountedData::scroll_to*` numa lista dentro do painel: no Dioxus 0.7 ele chama `scrollIntoView` sem `block` e puxa o `.side-panels` inteiro para cima. O combobox mexe só no `scrollTop` da lista (`reveal_script`).
 
 ## Testes
 
