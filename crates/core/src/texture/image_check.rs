@@ -120,14 +120,14 @@ pub fn check_texture_image(bytes: &[u8]) -> Result<TextureImage, TextureImageErr
     })
 }
 
-fn accepted_format(bytes: &[u8]) -> Result<ImageFormat, TextureImageError> {
+pub(super) fn accepted_format(bytes: &[u8]) -> Result<ImageFormat, TextureImageError> {
     match image::guess_format(bytes) {
         Ok(format @ (ImageFormat::Png | ImageFormat::WebP | ImageFormat::Jpeg)) => Ok(format),
         _ => Err(TextureImageError::UnsupportedFormat),
     }
 }
 
-fn decode_failure(bytes: &[u8], reason: &image::ImageError) -> TextureImageError {
+pub(super) fn decode_failure(bytes: &[u8], reason: &image::ImageError) -> TextureImageError {
     TextureImageError::Decode {
         len: bytes.len(),
         reason: reason.to_string(),
@@ -135,15 +135,24 @@ fn decode_failure(bytes: &[u8], reason: &image::ImageError) -> TextureImageError
 }
 
 fn read_dimensions(bytes: &[u8], format: ImageFormat) -> Result<(u32, u32), TextureImageError> {
+    let (width, height) = header_dimensions(bytes, format)?;
+    if width > MAX_TEXTURE_SIDE || height > MAX_TEXTURE_SIDE {
+        return Err(TextureImageError::TooLarge { width, height });
+    }
+    Ok((width, height))
+}
+
+/// Dimensões declaradas no cabeçalho, sem decodificar os pixels e sem teto de lado.
+pub(super) fn header_dimensions(
+    bytes: &[u8],
+    format: ImageFormat,
+) -> Result<(u32, u32), TextureImageError> {
     let reader = ImageReader::with_format(Cursor::new(bytes), format);
     let (width, height) = reader
         .into_dimensions()
         .map_err(|reason| decode_failure(bytes, &reason))?;
     if width == 0 || height == 0 {
         return Err(TextureImageError::Empty { width, height });
-    }
-    if width > MAX_TEXTURE_SIDE || height > MAX_TEXTURE_SIDE {
-        return Err(TextureImageError::TooLarge { width, height });
     }
     Ok((width, height))
 }
