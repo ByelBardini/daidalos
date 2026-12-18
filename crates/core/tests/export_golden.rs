@@ -1,5 +1,6 @@
 //! A imagem de referência da exportação: um mapa pequeno com tudo o que o
-//! render desenha, comparado pixel a pixel com `golden/mapa-de-referencia.png`.
+//! render desenha, comparado pixel a pixel com `golden/mapa-de-referencia.png`,
+//! e o mesmo mapa com notas na imagem do mestre, com `golden/imagem-do-mestre.png`.
 //!
 //! Quando a diferença é proposital, `DAIDALOS_BLESS_GOLDEN=1` regrava a
 //! referência; quando falha, a imagem obtida fica ao lado, em `*.actual.png`.
@@ -12,13 +13,13 @@ use std::path::PathBuf;
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{
     AreaFill, BrushPath, BrushWidth, Color, DocumentName, FloorGeometry, LayerId, LightId,
-    LightSource, LightingSettings, MapDocument, ObjectAssetId, ObjectId, ObjectRef, ObjectScale,
-    ObjectSize, Opening, OpeningId, OpeningKind, OpeningWidth, Paint, PlacedObject, PointLight,
-    Rotation, SegmentFraction, ShapeId, Softness, TextureId, TextureRef, TextureScale, Wall,
-    WallId, WallThickness,
+    LightSource, LightingSettings, MapDocument, Note, NoteIcon, NoteId, NoteText, ObjectAssetId,
+    ObjectId, ObjectRef, ObjectScale, ObjectSize, Opening, OpeningId, OpeningKind, OpeningWidth,
+    Paint, PlacedObject, PointLight, Rotation, SegmentFraction, ShapeId, Softness, TextureId,
+    TextureRef, TextureScale, Wall, WallId, WallThickness,
 };
 use daidalos_core::export::{
-    AreaChoice, ExportOptions, ExportProgress, Flow, ImageFormat, export_image,
+    AreaChoice, ExportOptions, ExportProgress, Flow, ImageFormat, export_image, export_master_image,
 };
 use daidalos_core::geometry::{PixelsPerCell, ShapeGeometry, WorldPoint, WorldRect};
 use daidalos_core::render::RenderAssets;
@@ -28,6 +29,7 @@ use uuid::Uuid;
 /// Quanto um canal pode diferir da referência.
 const TOLERANCE: u8 = 2;
 const REFERENCE: &str = "mapa-de-referencia.png";
+const MASTER_REFERENCE: &str = "imagem-do-mestre.png";
 
 type Outcome = Result<(), Box<dyn Error>>;
 
@@ -255,20 +257,79 @@ fn differing(found: &RgbaImage, expected: &RgbaImage) -> usize {
         .count()
 }
 
-#[test]
-fn reference_map_exports_as_the_golden_image() -> Outcome {
-    let found = exported()?;
+type Sketch = ((f32, f32), NoteIcon, [u8; 3], &'static str);
+
+const GOLD: [u8; 3] = [0xd8, 0xb2, 0x5a];
+const RED: [u8; 3] = [0xd9, 0x57, 0x3b];
+
+#[rustfmt::skip]
+const NOTES: [Sketch; 6] = [
+    ((1.8, 1.9), NoteIcon::Note, GOLD, "Sala dos sarcófagos. Cheira a sal e a cera velha."),
+    ((3.6, 1.0), NoteIcon::Danger, RED, "Armadilha de fosso diante da porta.\nPercepção CD 15; 2d6 de queda."),
+    ((6.9, 5.2), NoteIcon::Treasure, [0x8f, 0xae, 0x6b], "Cofre do rei: 340 po e o sinete de Halvard."),
+    ((6.0, 3.0), NoteIcon::Secret, [0x7f, 0xa3, 0xc4], ""),
+    ((2.0, 5.3), NoteIcon::Enemy, RED, "Maldição: AnticonstitucionalissimamenteInconstitucionalissimamente."),
+    ((4.3, 4.0), NoteIcon::Key, GOLD, "A chave está com o sacristão."),
+];
+
+fn note((number, sketch): (u128, &Sketch)) -> Result<Note, Box<dyn Error>> {
+    let &((x, y), icon, [red, green, blue], text) = sketch;
+    Ok(Note {
+        id: NoteId::from_uuid(Uuid::from_u128(number)),
+        position: at(x, y)?,
+        text: NoteText::new(text)?,
+        icon,
+        color: Color::rgb(red, green, blue),
+    })
+}
+
+fn notes() -> Result<Vec<Note>, Box<dyn Error>> {
+    (21..).zip(&NOTES).map(note).collect()
+}
+
+/// O mapa de referência com as notas na camada de Notas, postas pelo JSON.
+fn annotated_map() -> Result<MapDocument, Box<dyn Error>> {
+    let mut json = serde_json::to_value(reference_map()?)?;
+    json["layers"][4]["content"]["notes"] = serde_json::to_value(notes()?)?;
+    Ok(serde_json::from_value(json)?)
+}
+
+fn exported_master() -> Result<RgbaImage, Box<dyn Error>> {
+    let mut options = everything()?;
+    options.layers.push(LayerId::FIFTH);
+    let mut file = Vec::new();
+    export_master_image(
+        &annotated_map()?,
+        &options,
+        &images()?,
+        &mut Unattended,
+        &mut file,
+    )?;
+    Ok(image::load_from_memory(&file)?.into_rgba8())
+}
+
+fn compare(found: &RgbaImage, reference: &str) -> Outcome {
     if blessing() {
-        found.save(golden(REFERENCE))?;
+        found.save(golden(reference))?;
         return Ok(());
     }
-    let different = differing(&found, &image::open(golden(REFERENCE))?.into_rgba8());
+    let different = differing(found, &image::open(golden(reference))?.into_rgba8());
     if different > 0 {
-        let actual = golden("mapa-de-referencia.actual.png");
+        let actual = golden(&reference.replace(".png", ".actual.png"));
         found.save(&actual)?;
         let seen = actual.display();
         let message = format!("{different} pixels off by more than {TOLERANCE}; see {seen}");
         return Err(message.into());
     }
     Ok(())
+}
+
+#[test]
+fn reference_map_exports_as_the_golden_image() -> Outcome {
+    compare(&exported()?, REFERENCE)
+}
+
+#[test]
+fn annotated_map_exports_as_the_golden_master_image() -> Outcome {
+    compare(&exported_master()?, MASTER_REFERENCE)
 }

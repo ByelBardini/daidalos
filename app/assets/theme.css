@@ -2749,6 +2749,14 @@ kbd {
   font-size: 13px;
 }
 
+.export__hint {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--color-input);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .export__size {
   margin: 0;
   font-family: var(--font-mono);

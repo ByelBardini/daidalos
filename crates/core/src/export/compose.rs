@@ -4,7 +4,7 @@ use super::{ExportError, ExportProgress, Flow, ImageSize};
 use crate::render::{AssetCache, RenderView, TileRect, render_tile};
 
 /// Altura de cada faixa desenhada.
-const STRIP_HEIGHT: u32 = 512;
+pub(super) const STRIP_HEIGHT: u32 = 512;
 /// Quanto do andamento é do desenho; o resto é da codificação.
 const DRAWN_PERCENT: u64 = 90;
 
@@ -33,7 +33,7 @@ pub(super) fn compose(
     Ok(Picture { size, rgb })
 }
 
-fn strip_rect(strip: u32, size: ImageSize) -> TileRect {
+pub(super) fn strip_rect(strip: u32, size: ImageSize) -> TileRect {
     let y = strip * STRIP_HEIGHT;
     TileRect {
         x: 0,
@@ -43,21 +43,21 @@ fn strip_rect(strip: u32, size: ImageSize) -> TileRect {
     }
 }
 
-fn append_rgb(rgb: &mut Vec<u8>, rgba: &[u8]) {
+pub(super) fn append_rgb(rgb: &mut Vec<u8>, rgba: &[u8]) {
     for pixel in rgba.as_chunks::<4>().0 {
         rgb.extend_from_slice(&pixel[..3]);
     }
 }
 
 /// De 0 a 90, conforme as linhas já desenhadas.
-fn percent_drawn(rows: u32, height: u32) -> u8 {
+pub(super) fn percent_drawn(rows: u32, height: u32) -> u8 {
     let percent = u64::from(rows) * DRAWN_PERCENT / u64::from(height);
     u8::try_from(percent).unwrap_or(u8::MAX)
 }
 
 /// O buffer RGB de `size`, vazio e já reservado: faltar memória é erro, não
 /// queda do app.
-fn reserved(size: ImageSize) -> Result<Vec<u8>, ExportError> {
+pub(super) fn reserved(size: ImageSize) -> Result<Vec<u8>, ExportError> {
     let pixels = u64::from(size.width) * u64::from(size.height);
     let bytes = pixels.saturating_mul(3);
     let refused = ExportError::OutOfMemory { bytes };

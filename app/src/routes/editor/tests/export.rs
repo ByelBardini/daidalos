@@ -5,13 +5,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use daidalos_core::document::{DocumentName, MapDocument};
 use daidalos_core::export::ImageFormat;
 use dioxus::core::ElementId;
 use dioxus::html::Modifiers;
 use dioxus::prelude::*;
 
 use crate::editor::export_options::ExportMemory;
-use crate::editor::export_options::fixtures::room_map;
+use crate::editor::export_options::fixtures::{add_notes, check_box, room_map};
 use crate::i18n::Translator;
 use crate::routes::EditorScreen;
 use crate::routes::library::fixtures::dom_events::{Listeners, mount, mouse, press_with, rerender};
@@ -49,7 +50,7 @@ impl PartialEq for Fakes {
 }
 
 #[component]
-fn HostedEditor(fakes: Fakes, with_map: bool) -> Element {
+fn HostedEditor(fakes: Fakes, document: Option<MapDocument>) -> Element {
     let status = use_context_provider(|| Signal::new(ExportStatus::default()));
     let memory = use_context_provider(|| Signal::new(ExportMemory::default()));
     fakes.status.set(Some(status));
@@ -64,7 +65,6 @@ fn HostedEditor(fakes: Fakes, with_map: bool) -> Element {
         };
         ExportDriver::new(ports, status, memory)
     });
-    let document = with_map.then(|| room_map(10, 6));
     rsx! { EditorScreen { document } }
 }
 
@@ -75,6 +75,19 @@ struct Hosted {
 }
 
 fn hosted(with_map: bool) -> Hosted {
+    hosted_on(with_map.then(|| room_map(10, 6)))
+}
+
+/// A sala com uma nota, no mapa chamado como o das telas.
+fn noted_room() -> MapDocument {
+    let mut map = room_map(10, 6);
+    let name = DocumentName::new("Cripta do Rei Afogado").expect("a valid name");
+    map.rename(name);
+    add_notes(&mut map, &["Armadilha"]);
+    map
+}
+
+fn hosted_on(document: Option<MapDocument>) -> Hosted {
     let answers = vec![Some("saida/Cripta.png".into())];
     let fakes = Fakes {
         picker: Arc::new(ScriptedSavePicker::new(answers)),
@@ -82,7 +95,7 @@ fn hosted(with_map: bool) -> Hosted {
     };
     let props = HostedEditorProps {
         fakes: fakes.clone(),
-        with_map,
+        document,
     };
     let mut dom = VirtualDom::new_with_props(HostedEditor, props);
     dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
@@ -210,4 +223,24 @@ fn confirming_asks_where_to_save_closes_and_shows_the_strip() {
     let strip = html.find("class=\"job-strip\"").expect("strip");
     let footer = html.find("class=\"status-bar\"").expect("footer");
     assert!(viewport < strip && strip < footer, "{html}");
+}
+
+#[test]
+fn the_master_image_is_suggested_with_its_own_name_and_unchecked_next_time() {
+    let mut editor = hosted_on(Some(noted_room()));
+    let dialog = editor.ctrl_e();
+    // A ordem dos ouvintes não é a do DOM; as outras caixas já vêm marcadas.
+    for target in dialog.of("change") {
+        check_box(&editor.dom, target);
+    }
+    let dialog = rerender(&mut editor.dom).and(dialog);
+    mouse(&editor.dom, "click", dialog.with_attr("class", CONFIRM));
+    rerender(&mut editor.dom);
+    let asked = editor.fakes.picker.asked();
+    let name = "Cripta do Rei Afogado (mestre)".to_owned();
+    assert_eq!(asked, [(name, ImageFormat::Png)]);
+    editor.ctrl_e();
+    let html = editor.html();
+    assert!(html.contains("Imagem do mestre"), "{html}");
+    assert!(!html.contains("para os jogadores"), "{html}");
 }

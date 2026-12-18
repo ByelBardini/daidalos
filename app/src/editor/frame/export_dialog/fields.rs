@@ -7,8 +7,9 @@ use dioxus::prelude::*;
 
 use super::ExportDialogEvent;
 use crate::components::{CheckboxField, SecondaryButton, SecondaryButtonSize, TextButton};
+use crate::editor::export_options::offers_in_export;
 use crate::editor::export_options::{ExportForm, FormatChoice, PIXEL_PRESETS};
-use crate::i18n::use_translator;
+use crate::i18n::{MessageArg, use_translator};
 
 const FORMATS: [(FormatChoice, &str); 3] = [
     (FormatChoice::Png, "export-format-png"),
@@ -200,6 +201,30 @@ pub(super) fn AreaField(
     }
 }
 
+/// "Imagem do mestre", só com nota à vista; marcada, avisa o que vai no arquivo.
+#[component]
+pub(super) fn MasterField(mut form: Signal<ExportForm>, notes: usize) -> Element {
+    let translator = use_translator();
+    let checked = form.read().master();
+    let count = MessageArg::from(u32::try_from(notes).unwrap_or(u32::MAX));
+    rsx! {
+        if notes > 0 {
+            div { class: "export__field",
+                CheckboxField {
+                    checked,
+                    label: translator.tr("export-master"),
+                    onchange: move |master| form.write().set_master(master),
+                }
+                if checked {
+                    p { class: "export__hint", role: "status",
+                        {translator.tr_with("export-master-hint", &[("count", count)])}
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// As camadas, a de cima primeiro, e o que mais vai na imagem.
 #[component]
 pub(super) fn LayerFields(mut form: Signal<ExportForm>, map: MapDocument) -> Element {
@@ -207,7 +232,7 @@ pub(super) fn LayerFields(mut form: Signal<ExportForm>, map: MapDocument) -> Ele
     let choices = form.read().choices;
     rsx! {
         span { class: "export__label", {translator.tr("export-layers")} }
-        for layer in map.layers().iter().rev() {
+        for layer in map.layers().iter().rev().filter(|layer| offers_in_export(layer)) {
             {
                 let id = layer.id();
                 rsx! {

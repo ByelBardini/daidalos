@@ -2,10 +2,11 @@
 //! e da memória da sessão, o resumo do que vai sair e as opções que o core
 //! recebe. A conta de área, pixels e limites é toda de `daidalos_core::export`.
 
+use crate::editor::map_editing::LayerKind;
 use daidalos_core::document::{ExportArea, Layer, LayerId, MapDocument};
 use daidalos_core::export::{
     AreaChoice, ExportOptions, ImageFormat, ImageSize, Quality, RegionError, SizeVerdict,
-    export_region,
+    export_region, master_image_size,
 };
 use daidalos_core::geometry::PixelsPerCell;
 use thiserror::Error;
@@ -137,6 +138,8 @@ pub struct ExportSummary {
     pub size: ImageSize,
     /// Se cabe, se é grande ou se passa do limite do formato.
     pub verdict: SizeVerdict,
+    /// Se a imagem sai com a coluna da legenda das notas.
+    pub legend: bool,
 }
 
 /// Por que não há resumo.
@@ -171,14 +174,18 @@ pub struct ExportForm {
     custom_pixels: String,
     layers: Vec<LayerId>,
     area: AreaChoice,
+    master: bool,
 }
 
 impl ExportForm {
-    /// Camadas visíveis marcadas; a área marcada do mapa, se houver, já
+    /// Camadas visíveis marcadas (as de Notas nunca); a área marcada do mapa, se houver, já
     /// escolhida.
     #[must_use]
     pub fn new(map: &MapDocument, memory: ExportMemory) -> Self {
-        let visible = map.layers().iter().filter(|layer| layer.visible());
+        let visible = map
+            .layers()
+            .iter()
+            .filter(|layer| layer.visible() && offers_in_export(layer));
         let custom_pixels = match preset_of(memory.pixels_per_cell) {
             Some(_) => String::new(),
             None => memory.pixels_per_cell.get().to_string(),
@@ -191,7 +198,19 @@ impl ExportForm {
             custom_pixels,
             layers: visible.map(Layer::id).collect(),
             area,
+            master: false,
         }
+    }
+
+    /// Se sai a imagem do mestre. Nunca vem da memória: cada diálogo começa sem.
+    #[must_use]
+    pub fn master(&self) -> bool {
+        self.master
+    }
+
+    /// Marca ou desmarca "Imagem do mestre".
+    pub fn set_master(&mut self, master: bool) {
+        self.master = master;
     }
 
     /// O texto do campo "outro".
@@ -281,12 +300,16 @@ impl ExportForm {
     /// [`ExportRefusal`] quando "outro" está fora da faixa ou não há região.
     pub fn summary(&self, map: &MapDocument) -> Result<ExportSummary, ExportRefusal> {
         let pixels_per_cell = self.pixels_per_cell()?;
-        let area = export_region(map, &self.core_options(map, pixels_per_cell))?;
-        let size = ImageSize::of(area, pixels_per_cell);
+        let options = self.core_options(map, pixels_per_cell);
+        let area = export_region(map, &options)?;
+        let bare = ImageSize::of(area, pixels_per_cell);
+        // Sem camada de Notas é o próprio `bare`; com a região achada, não falha.
+        let size = master_image_size(map, &options).unwrap_or(bare);
         Ok(ExportSummary {
             area,
             size,
             verdict: size.verdict(self.choices.image_format()),
+            legend: size != bare,
         })
     }
 
@@ -302,10 +325,14 @@ impl ExportForm {
     }
 
     fn core_options(&self, map: &MapDocument, pixels_per_cell: PixelsPerCell) -> ExportOptions {
+        let mut layers = self.layers.clone();
+        if self.master {
+            layers.extend(visible_notes_layers(map).map(Layer::id));
+        }
         ExportOptions {
             format: self.choices.image_format(),
             pixels_per_cell,
-            layers: self.layers.clone(),
+            layers,
             grid: self.choices.grid,
             lighting: self.choices.lighting,
             area: self.area(map),
@@ -323,12 +350,31 @@ fn preset_of(pixels_per_cell: PixelsPerCell) -> Option<u16> {
 /// Mapas dos testes do modelo e do diálogo.
 #[cfg(test)]
 pub(crate) mod fixtures {
+    use std::any::Any;
+    use std::rc::Rc;
+
+    use dioxus::core::ElementId;
+    use dioxus::html::{
+        PlatformEventData, SerializedFormData, SerializedHtmlEventConverter, set_event_converter,
+    };
+    use dioxus::prelude::{Event, VirtualDom};
+
     use daidalos_core::commands::{EditCommand, History};
     use daidalos_core::document::{
-        AreaFill, Color, DocumentName, LayerId, MapDocument, Paint, ShapeId,
+        AreaFill, Color, DocumentName, LayerId, MapDocument, Note, NoteIcon, NoteId, NoteText,
+        Paint, ShapeId,
     };
     use daidalos_core::geometry::{ShapeGeometry, WorldPoint, WorldRect};
     use uuid::Uuid;
+
+    /// Marca uma caixa: o `change` que o `dom_events` da biblioteca não tem.
+    pub(crate) fn check_box(dom: &VirtualDom, target: ElementId) {
+        set_event_converter(Box::new(SerializedHtmlEventConverter));
+        let data = SerializedFormData::new("true".to_owned(), Vec::new());
+        let data: Rc<dyn Any> = Rc::new(PlatformEventData::new(Box::new(data)));
+        let event = Event::new(data, true);
+        dom.runtime().handle_event("change", event, target);
+    }
 
     /// Aplica o comando pelo histórico, como o editor.
     pub(crate) fn run(map: &mut MapDocument, command: EditCommand) {
@@ -356,6 +402,48 @@ pub(crate) mod fixtures {
         run(&mut map, EditCommand::AddShape { layer, shape });
         map
     }
+
+    /// Põe uma nota com cada texto na camada de Notas do mapa novo.
+    pub(crate) fn add_notes(map: &mut MapDocument, texts: &[&str]) {
+        let notes = (1u16..).zip(texts).map(|(index, text)| Note {
+            id: NoteId::from_uuid(Uuid::from_u128(u128::from(index) + 100)),
+            position: WorldPoint::new(f32::from(index), 1.0).expect("inside the world"),
+            text: NoteText::new(text).expect("a short text"),
+            icon: NoteIcon::default(),
+            color: Color::rgb(216, 178, 90),
+        });
+        let notes = notes.collect();
+        let layer = LayerId::FIFTH;
+        run(map, EditCommand::AddNotes { layer, notes });
+    }
+}
+
+/// Se o diálogo oferece a camada: as de Notas são do mestre e não entram na
+/// imagem dos jogadores.
+pub(crate) fn offers_in_export(layer: &Layer) -> bool {
+    LayerKind::of(layer) != LayerKind::Notes
+}
+
+/// Quantas notas há em camadas de Notas visíveis; sem nenhuma, o diálogo não
+/// oferece a imagem do mestre.
+pub(crate) fn visible_note_count(map: &MapDocument) -> usize {
+    visible_notes_layers(map)
+        .map(|layer| layer.notes().len())
+        .sum()
+}
+
+/// Se o pedido é da imagem do mestre: só ela leva uma camada de Notas em
+/// `options.layers`.
+pub(crate) fn is_master_image(map: &MapDocument, options: &ExportOptions) -> bool {
+    map.layers()
+        .iter()
+        .any(|layer| !offers_in_export(layer) && options.layers.contains(&layer.id()))
+}
+
+fn visible_notes_layers(map: &MapDocument) -> impl Iterator<Item = &Layer> {
+    map.layers()
+        .iter()
+        .filter(|layer| layer.visible() && !offers_in_export(layer))
 }
 
 #[cfg(test)]
