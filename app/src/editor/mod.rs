@@ -15,6 +15,8 @@ pub mod light_placing;
 pub mod light_selection;
 pub mod map_editing;
 pub mod navigation_keys;
+pub(crate) mod note_draft;
+pub(crate) mod note_gesture;
 pub mod object_placing;
 pub mod object_selection;
 pub mod opening_editing;

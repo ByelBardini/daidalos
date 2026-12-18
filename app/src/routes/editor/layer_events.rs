@@ -73,6 +73,7 @@ fn create_layer(
         LayerKind::Walls => Layer::walls_layer(id, name),
         LayerKind::Objects => Layer::objects_layer(id, name),
         LayerKind::Lighting => Layer::lighting_layer(id, name),
+        LayerKind::Notes => Layer::notes_layer(id, name),
     };
     state.execute(EditCommand::AddLayer { layer, index })?;
     state.set_active_layer(id);
@@ -108,6 +109,7 @@ const fn new_layer_base_key(event: &LayersPanelEvent) -> &'static str {
         LayersPanelEvent::Create(LayerKind::Walls) => "editor-layers-new-base-walls",
         LayersPanelEvent::Create(LayerKind::Objects) => "editor-layers-new-base-objects",
         LayersPanelEvent::Create(LayerKind::Lighting) => "editor-layers-new-base-lighting",
+        LayersPanelEvent::Create(LayerKind::Notes) => "editor-layers-new-base-notes",
         _ => "editor-layers-new-base",
     }
 }

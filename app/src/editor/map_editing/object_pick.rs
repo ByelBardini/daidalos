@@ -72,5 +72,7 @@ impl MapEditing {
         self.object_selection
             .retain(|id| objects.iter().any(|object| object.id == *id));
         self.lighting_selection.retain_in(layer);
+        let notes = layer.notes().to_vec();
+        self.keep_note_in(&notes);
     }
 }

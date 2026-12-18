@@ -162,9 +162,9 @@ mod tests {
     use super::*;
     use crate::document::{
         AreaEffect, AreaFill, AreaId, BrushPath, BrushWidth, Color, DocumentName, FloorGeometry,
-        LayerId, LightArea, LightId, LightSource, ObjectAssetId, ObjectId, ObjectRef, ObjectScale,
-        ObjectSize, Paint, PlacedObject, PointLight, Rotation, ShapeId, ShapeStroke, Softness,
-        StrokeWidth, Wall, WallId, WallThickness,
+        LayerId, LightArea, LightId, LightSource, Note, NoteIcon, NoteId, NoteText, ObjectAssetId,
+        ObjectId, ObjectRef, ObjectScale, ObjectSize, Paint, PlacedObject, PointLight, Rotation,
+        ShapeId, ShapeStroke, Softness, StrokeWidth, Wall, WallId, WallThickness,
     };
     use crate::export::{AreaChoice, ImageFormat, ImageSize};
     use crate::geometry::{CellCoord, PixelsPerCell, ShapeGeometry, WorldPoint, WorldRect};
@@ -334,6 +334,28 @@ mod tests {
         put_light(&mut map, (50.0, 50.0));
         put_light_area(&mut map, (-40.0, -40.0), (-30.0, -30.0));
         assert_eq!(content(&map), Ok(area(-1, -1, 12, 8)));
+    }
+
+    fn put_note(map: &mut MapDocument, at: (f32, f32)) {
+        let note = Note {
+            id: NoteId::from_uuid(Uuid::from_u128(6)),
+            position: point(at.0, at.1),
+            text: NoteText::default(),
+            icon: NoteIcon::Note,
+            color: Color::rgb(0xd8, 0xb2, 0x5a),
+        };
+        let layer = map.layer_mut(LayerId::FIFTH).unwrap();
+        layer.notes_mut().unwrap().push(note);
+    }
+
+    #[test]
+    fn distant_note_grows_the_content_bounds_and_not_the_box() {
+        let mut map = map_with_floor(vec![room((0.0, 0.0), (10.0, 6.0))]);
+        put_note(&mut map, (50.0, 50.0));
+        let mut chosen = options(AreaChoice::Content);
+        chosen.layers.push(LayerId::FIFTH);
+        assert_eq!(map.content_bounds().unwrap().max(), point(50.0, 50.0));
+        assert_eq!(export_region(&map, &chosen), Ok(area(-1, -1, 12, 8)));
     }
 
     #[test]

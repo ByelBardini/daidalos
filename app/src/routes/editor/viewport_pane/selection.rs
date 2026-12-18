@@ -1,7 +1,8 @@
 //! A seleção no viewport: o gesto da ferramenta Selecionar em curso, o
 //! cursor parado sobre a seleção, a prévia de mover/redimensionar (o
 //! documento com as formas novas) e as teclas da seleção. Numa camada de
-//! Paredes, de Objetos ou de Iluminação, o gesto delas.
+//! Paredes, de Objetos, de Iluminação ou de Notas, o gesto delas; o das Notas
+//! é também o da ferramenta Nota.
 
 use std::rc::Rc;
 
@@ -12,6 +13,7 @@ use dioxus::prelude::*;
 
 use super::DrawPointer;
 use super::light_selection::{LightingPointer, apply_lighting_action};
+use super::note_gesture::{NotePointer, remove_selected_note};
 use super::object_gesture::{ObjectPointer, apply_object_action};
 use super::wall_gesture::{self, WallPointer, WallTrack};
 use crate::editor::light_selection::LightingAction;
@@ -85,16 +87,18 @@ pub(in crate::routes::editor) struct SelectionState {
     walls: WallPointer,
     objects: ObjectPointer,
     lighting: LightingPointer,
+    notes: NotePointer,
 }
 
 impl SelectionState {
-    pub(in crate::routes::editor) fn use_new() -> Self {
+    pub(in crate::routes::editor) fn use_new(editing: Signal<Option<MapEditing>>) -> Self {
         Self {
             gesture: use_signal(SelectionGesture::default),
             hover: use_signal(|| None),
             walls: WallPointer::use_new(),
             objects: ObjectPointer::use_new(),
             lighting: LightingPointer::use_new(),
+            notes: NotePointer::use_new(editing),
         }
     }
 
@@ -103,6 +107,7 @@ impl SelectionState {
         self.walls.cancel();
         self.objects.cancel();
         self.lighting.cancel();
+        self.notes.cancel();
         if *self.gesture.peek() != SelectionGesture::Idle {
             self.gesture.set(SelectionGesture::Idle);
         }
@@ -120,10 +125,14 @@ impl SelectionState {
         editable: bool,
     ) -> bool {
         let used = match key {
-            SelectionKey::Clear => self.walls.escape(),
+            SelectionKey::Clear => {
+                self.notes.escape();
+                self.walls.escape()
+            }
             SelectionKey::Delete if editable => {
                 apply_object_action(editing, None, ObjectAction::Delete)
                     || apply_lighting_action(editing, None, LightingAction::Delete)
+                    || remove_selected_note(editing)
                     || {
                         let mut guard = editing.write();
                         guard
@@ -134,6 +143,16 @@ impl SelectionState {
             SelectionKey::Delete => false,
         };
         used || apply_selection_key(editing, key, editable)
+    }
+
+    /// O botão esquerdo desceu com a ferramenta Nota.
+    pub(super) fn press_note_tool(self, editing: Signal<Option<MapEditing>>, mouse: DrawPointer) {
+        self.notes.press(editing, mouse, true);
+    }
+
+    /// Se há um pino apertado (o cartão sai da frente até soltar).
+    pub(super) fn holds_a_pin(self) -> bool {
+        self.notes.holds_a_pin()
     }
 
     /// O duplo clique da Selecionar.
@@ -158,7 +177,8 @@ impl SelectionState {
         mouse: DrawPointer,
         shift: bool,
     ) {
-        if self.objects.press(editing, mouse, shift)
+        if self.notes.press(editing, mouse, false)
+            || self.objects.press(editing, mouse, shift)
             || self.walls.press(editing, mouse, shift)
             || self.lighting.press(editing, mouse, shift)
         {
@@ -191,7 +211,8 @@ impl SelectionState {
         modifiers: Modifiers,
     ) {
         let shift = modifiers.shift();
-        if self.objects.track(editing, mouse, modifiers.alt())
+        if self.notes.track(editing, mouse)
+            || self.objects.track(editing, mouse, modifiers.alt())
             || self.lighting.track(editing, mouse, shift)
         {
             return;
@@ -226,7 +247,8 @@ impl SelectionState {
 
     /// O botão subiu: o comando de mover/redimensionar ou a seleção da caixa.
     pub(super) fn release(mut self, mut editing: Signal<Option<MapEditing>>) {
-        if self.objects.release(editing)
+        if self.notes.release(editing)
+            || self.objects.release(editing)
             || self.walls.release(editing)
             || self.lighting.release(editing)
         {
@@ -258,6 +280,7 @@ impl SelectionState {
         shapes
             .or_else(|| self.objects.cursor_class())
             .or_else(|| self.lighting.cursor_class())
+            .or_else(|| self.notes.cursor_class())
     }
 
     /// O documento a desenhar (com a prévia de mover/redimensionar) e a
@@ -267,6 +290,9 @@ impl SelectionState {
         editing: Signal<Option<MapEditing>>,
         document: Option<Rc<MapDocument>>,
     ) -> (Option<Rc<MapDocument>>, Option<SelectionView>) {
+        if let Some(shown) = self.notes.shown(editing, document.clone()) {
+            return shown;
+        }
         if let Some(shown) = self.objects.shown(editing, document.clone()) {
             return shown;
         }

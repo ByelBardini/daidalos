@@ -26,6 +26,8 @@ pub enum LayerKind {
     Objects,
     /// Iluminação: pontos de luz e áreas claras ou escuras.
     Lighting,
+    /// Notas: os lembretes do mestre, fora da imagem dos jogadores.
+    Notes,
 }
 
 impl LayerKind {
@@ -37,6 +39,7 @@ impl LayerKind {
             LayerContent::Walls { .. } => Self::Walls,
             LayerContent::Objects { .. } => Self::Objects,
             LayerContent::Lighting { .. } => Self::Lighting,
+            LayerContent::Notes { .. } => Self::Notes,
         }
     }
 
@@ -47,6 +50,7 @@ impl LayerKind {
             Self::Walls => "editor-layers-kind-walls",
             Self::Objects => "editor-layers-kind-objects",
             Self::Lighting => "editor-layers-kind-lighting",
+            Self::Notes => "editor-layers-kind-notes",
         }
     }
 
@@ -71,6 +75,8 @@ impl LayerKind {
             Some(Self::Objects)
         } else if matches!(tool, EditorTool::Light | EditorTool::AreaLight) {
             Some(Self::Lighting)
+        } else if matches!(tool, EditorTool::Note) {
+            Some(Self::Notes)
         } else {
             None
         }
@@ -112,6 +118,14 @@ pub enum LayerBlock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_note_tool_asks_for_a_notes_layer() {
+        assert_eq!(
+            LayerKind::needed_by(EditorTool::Note),
+            Some(LayerKind::Notes)
+        );
+    }
 
     #[test]
     fn painting_and_shapes_ask_for_a_floor_layer() {

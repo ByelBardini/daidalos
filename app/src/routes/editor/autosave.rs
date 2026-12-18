@@ -11,6 +11,7 @@ use daidalos_api::library::MapId;
 use daidalos_core::document::MapDocument;
 use dioxus::prelude::*;
 
+use super::note_events::NoteLink;
 use super::save_notice::{LeaveDialog, NoticeAction};
 use crate::editor::frame::TitleCrumb;
 use crate::editor::map_editing::MapEditing;
@@ -183,11 +184,17 @@ fn use_stop_clears_selection(
 pub(super) struct LeaveGuard {
     pub(super) pending: Signal<Option<EventHandler<()>>>,
     saving: Option<MapSaving>,
+    note: Option<NoteLink>,
 }
 
 pub(super) fn use_leave_guard(saving: Option<MapSaving>) -> LeaveGuard {
     let pending = use_signal(|| None);
-    let guard = LeaveGuard { pending, saving };
+    let note = use_hook(try_consume_context::<NoteLink>);
+    let guard = LeaveGuard {
+        pending,
+        saving,
+        note,
+    };
     use_close_hold(guard.clone());
     guard
 }
@@ -217,6 +224,17 @@ fn use_close_hold(guard: LeaveGuard) {
 }
 
 impl LeaveGuard {
+    /// Grava o rascunho do cartão de nota e avisa o autosave, antes de ele
+    /// dizer se há o que salvar; `false` quando o texto não cabe numa nota.
+    fn commits_note(&self, saving: &MapSaving) -> bool {
+        let Some(note) = self.note else { return true };
+        let fits = note.commit();
+        if let Some(driver) = &saving.driver {
+            driver.edited();
+        }
+        fits
+    }
+
     /// Os níveis do caminho que saem do mapa passam pela guarda.
     pub(super) fn guard_path(&self, path: Vec<TitleCrumb>) -> Vec<TitleCrumb> {
         path.into_iter()
@@ -233,10 +251,11 @@ impl LeaveGuard {
         let Some(saving) = &self.saving else {
             return false;
         };
-        let saved = match &saving.driver {
-            Some(driver) => driver.flush_blocking(),
-            None => saving.autosave.peek().is_clean(),
-        };
+        let saved = self.commits_note(saving)
+            && match &saving.driver {
+                Some(driver) => driver.flush_blocking(),
+                None => saving.autosave.peek().is_clean(),
+            };
         if !saved {
             let mut pending = self.pending;
             pending.set(Some(close));
@@ -255,11 +274,14 @@ impl LeaveGuard {
         let Some(saving) = &self.saving else {
             return leave.call(());
         };
+        let mut pending = self.pending;
+        if !self.commits_note(saving) {
+            return pending.set(Some(leave));
+        }
         let (clean, status) = {
             let autosave = saving.autosave.peek();
             (autosave.is_clean(), autosave.status())
         };
-        let mut pending = self.pending;
         if clean {
             return leave.call(());
         }

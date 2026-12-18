@@ -12,6 +12,7 @@ mod layer;
 mod lighting;
 mod map_document;
 mod migration;
+mod notes;
 mod object_ref;
 mod opening;
 mod paint;
@@ -28,7 +29,7 @@ pub use floor_geometry::{CellSet, CellSetError, FloorGeometry};
 pub use grid::{
     GridError, GridLineStyle, GridSettings, GridThickness, MAP_BACKGROUND_DEFAULT, Opacity,
 };
-pub use ids::{AreaId, LayerId, LightId, ObjectId, OpeningId, ShapeId, WallId};
+pub use ids::{AreaId, LayerId, LightId, NoteId, ObjectId, OpeningId, ShapeId, WallId};
 pub use layer::{Layer, LayerContent, LayerName, LayerNameError};
 pub use lighting::{
     Ambient, AreaEffect, Darkness, LightArea, LightIntensity, LightRadius, LightSoftness,
@@ -38,6 +39,9 @@ pub use map_document::{
     DocumentName, DocumentNameError, MapDocument, MapDocumentError, SchemaVersion,
 };
 pub use migration::MigrationError;
+pub use notes::{
+    Note, NoteIcon, NoteText, NoteTextError, NumberedNote, OutlineStep, numbered_notes,
+};
 pub use object_ref::{ObjectAssetId, ObjectRef};
 pub use opening::{
     Opening, OpeningKind, OpeningWidth, OpeningWidthError, SegmentFraction, SegmentFractionError,

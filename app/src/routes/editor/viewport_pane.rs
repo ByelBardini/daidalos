@@ -4,6 +4,7 @@
 //! Dispersão e a pintura (Pincel, Célula e Borracha). No modo de marcar a área
 //! de exportação, o botão esquerdo é só dele.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use daidalos_core::document::{LayerId, MapDocument};
@@ -11,9 +12,11 @@ use daidalos_core::geometry::WorldPoint;
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 
+use super::note_events::{NoteCardLayer, NoteLink};
 use super::view_state::{MapLook, ViewState, pointer_at};
 use crate::editor::camera::{Camera, ScreenPoint};
 use crate::editor::map_editing::MapEditing;
+use crate::editor::note_gesture::keeps_selection;
 use crate::editor::paint_settings::{PaintTool, SizeStep};
 use crate::editor::shape_drawing::{drawing_point, effective_snap};
 use crate::editor::stress_scene::StressScene;
@@ -26,6 +29,7 @@ mod drawing;
 mod export_area_gesture;
 mod light_gesture;
 mod light_selection;
+mod note_gesture;
 mod object_gesture;
 mod opening_gesture;
 mod paint_gesture;
@@ -138,7 +142,8 @@ impl SizedTools {
 
 /// Trocar de ferramenta ou de camada ativa (ou a camada passar a recusar
 /// desenho) desiste do traço, da pintura e do gesto da seleção em curso; sair da
-/// Selecionar ou a camada recusar limpa a seleção.
+/// Selecionar ou a camada recusar limpa a seleção. A nota selecionada vale na
+/// Selecionar e na Nota e cai em qualquer troca de ferramenta.
 pub(super) fn use_cancel_gestures_on_change(
     (drawing, selecting, scatter, painting): (
         DrawingState,
@@ -158,17 +163,24 @@ pub(super) fn use_cancel_gestures_on_change(
             state.and_then(MapEditing::active_layer_block).is_some(),
         )
     });
+    let previous = use_hook(|| Rc::new(Cell::new(*tool.peek())));
+    let note_link = use_context::<NoteLink>();
     use_effect(move || {
         let (tool, (_, blocked)) = (tool(), target());
+        let switched = previous.replace(tool) != tool;
         drawing.cancel();
         selecting.cancel();
         scatter.cancel();
         painting.cancel();
-        let selected = editing
-            .peek()
-            .as_ref()
-            .is_some_and(MapEditing::has_selection);
-        if !selected || (tool == EditorTool::Select && !blocked) {
+        // A lista seleciona a nota e troca a ferramenta no mesmo evento.
+        let jumped = switched.then(|| note_link.take_jumped()).flatten();
+        let selected = editing.peek().as_ref().and_then(|state| {
+            let note = state.note_selection();
+            let kept = note.is_some() && note == jumped;
+            state.has_selection().then_some((note.is_some(), kept))
+        });
+        let Some((note, kept)) = selected else { return };
+        if !blocked && keeps_selection(tool, switched && !kept, note) {
             return;
         }
         if let Some(state) = editing.write().as_mut() {
@@ -182,7 +194,8 @@ pub(super) fn use_cancel_gestures_on_change(
 /// `on_drawn` (há camada ativa que aceita o traço), o esquerdo traça, com snap
 /// efetivo = `snap_on` XOR Alt, e o traço pronto vai a `on_drawn`. Com `selects` (a
 /// Selecionar numa camada que aceita edição), o esquerdo seleciona, move e
-/// redimensiona as formas da camada ativa de `editing`. Desenha as camadas
+/// redimensiona as formas da camada ativa de `editing`; com `notes` (a
+/// ferramenta Nota), ele põe e arrasta os pinos. Desenha as camadas
 /// de `document` (sem ele, só fundo e grid), a seleção e a prévia do traço.
 /// Com `places` (a ferramenta Objeto numa camada que a aceita), o esquerdo
 /// coloca o objeto de `objects`; na ferramenta Objeto, a roda com Shift ou Alt
@@ -211,6 +224,7 @@ pub(super) fn ViewportPane(
     editing: Signal<Option<MapEditing>>,
     selecting: SelectionState,
     selects: bool,
+    notes: bool,
     objects: ObjectToolState,
     places: bool,
     scatter: ScatterToolState,
@@ -231,11 +245,15 @@ pub(super) fn ViewportPane(
     // O contexto vem do `use_export_link` da moldura.
     let marking = use_hook(try_consume_context::<AreaMarking>);
     let marked = marking.and_then(AreaMarking::draft);
+    let note_link = use_hook(try_consume_context::<NoteLink>);
+    let card_link = note_link
+        .filter(|_| (selects || notes) && marked.is_none() && overlay.is_none())
+        .filter(|_| !selecting.holds_a_pin());
     let hand_pans = hand_tool && marked.is_none();
     let pan_cursor = hand_pans || pan_state.is_dragging() || pan_state.is_space_held();
     let extra = match marked {
         Some(draft) => Some(AreaMarking::cursor_class(draft)),
-        None => selecting.cursor_class().filter(|_| selects),
+        None => selecting.cursor_class().filter(|_| selects || notes),
     };
     let class = match extra.filter(|_| !pan_cursor) {
         Some(extra) => format!("{} {extra}", view.viewport_class(hand_pans)),
@@ -291,11 +309,20 @@ pub(super) fn ViewportPane(
                 let snap = effective_snap(snap_on, event.modifiers().alt());
                 let mouse = DrawPointer { camera: (view.camera)(), at, snap };
                 let primary = button == MouseButton::Primary;
+                if primary && note_link.is_some_and(NoteLink::holds_press) {
+                    // O foco fica no campo do texto que não coube.
+                    event.prevent_default();
+                    return;
+                }
                 if marking.is_some_and(|marking| marking.press(primary, mouse)) {
                     return;
                 }
                 if selects && button == MouseButton::Primary {
                     selecting.press(editing, mouse, event.modifiers().shift());
+                    return;
+                }
+                if notes && primary {
+                    selecting.press_note_tool(editing, mouse);
                     return;
                 }
                 if places && button == MouseButton::Primary {
@@ -342,7 +369,7 @@ pub(super) fn ViewportPane(
                     lamp.track(mouse);
                 } else if paints.is_some() {
                     painting.track(mouse, !pan.peek().is_dragging());
-                } else if selects {
+                } else if selects || notes {
                     selecting.track(editing, mouse, modifiers);
                 } else if draws.is_some() && opens {
                     drawing.aim(&active_walls(editing), mouse, false);
@@ -359,7 +386,7 @@ pub(super) fn ViewportPane(
                 if button == MouseButton::Primary {
                     painting.release(paints);
                 }
-                if selects && button == MouseButton::Primary {
+                if (selects || notes) && button == MouseButton::Primary {
                     selecting.release(editing);
                     return;
                 }
@@ -436,6 +463,9 @@ pub(super) fn ViewportPane(
                     pending,
                     marking: marked,
                 }
+            }
+            if let Some(link) = card_link {
+                NoteCardLayer { link, view }
             }
         }
     }

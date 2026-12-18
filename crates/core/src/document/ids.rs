@@ -156,6 +156,21 @@ document_id! {
     AreaId
 }
 
+document_id! {
+    /// Id de uma nota do mestre, único dentro do documento.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::NoteId;
+    /// use uuid::Uuid;
+    ///
+    /// let id = NoteId::from_uuid(Uuid::from_u128(5));
+    /// assert_eq!(id.as_uuid(), Uuid::from_u128(5));
+    /// ```
+    NoteId
+}
+
 impl LayerId {
     /// A camada que todo mapa novo e todo mapa migrado do schema 1 ganha. É
     /// constante porque a migração roda dentro do `serde`, sem parâmetro, e o
@@ -173,6 +188,10 @@ impl LayerId {
     /// A camada de Iluminação que todo mapa novo ganha por cima dos Objetos.
     /// Constante pelo mesmo motivo de [`LayerId::FIRST`].
     pub const FOURTH: Self = Self(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0004));
+
+    /// A camada de Notas que todo mapa novo ganha por cima da Iluminação.
+    /// Constante pelo mesmo motivo de [`LayerId::FIRST`].
+    pub const FIFTH: Self = Self(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0005));
 }
 
 #[cfg(test)]
@@ -208,6 +227,14 @@ mod tests {
         assert_eq!(
             LayerId::FOURTH.to_string(),
             "00000000-0000-7000-8000-000000000004"
+        );
+    }
+
+    #[test]
+    fn fifth_layer_id_is_the_fixed_v7_shaped_uuid() {
+        assert_eq!(
+            LayerId::FIFTH.to_string(),
+            "00000000-0000-7000-8000-000000000005"
         );
     }
 

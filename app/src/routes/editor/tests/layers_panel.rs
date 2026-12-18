@@ -144,6 +144,66 @@ fn create_objects_adds_objetos_2_as_an_objects_layer_and_ctrl_z_takes_it_out() {
 }
 
 #[test]
+fn create_notes_adds_notas_2_as_a_notes_layer_and_ctrl_z_takes_it_out() {
+    let mut dom = frame_after(Vec::new());
+    let ids: Arc<dyn IdSource> = Arc::new(SequentialIdSource::default());
+    dom.provide_root_context(ids);
+    let listeners = mount(&mut dom);
+    create_kind(&mut dom, &listeners, 4);
+    let html = dioxus_ssr::render(&dom);
+    let row = html
+        .split("<li ")
+        .find(|piece| piece.contains("title=\"Notas 2\""))
+        .expect("the new row");
+    assert!(row.contains(">Só do mestre</span>"), "{html}");
+    press(
+        &mut dom,
+        listeners.of("keydown")[0],
+        "z",
+        Modifiers::CONTROL,
+    );
+    assert_eq!(row_of(&dioxus_ssr::render(&dom), "Notas 2"), None);
+}
+
+#[test]
+fn rectangle_is_disabled_on_the_notes_layer_and_the_footer_says_why() {
+    let mut dom = frame_after(Vec::new());
+    let listeners = mount(&mut dom);
+    mouse(&dom, "click", listeners.with_attr("title", "Notas"));
+    dom.render_immediate_to_vec();
+    press(
+        &mut dom,
+        listeners.of("keydown")[0],
+        "r",
+        Modifiers::empty(),
+    );
+    let html = dioxus_ssr::render(&dom);
+    assert!(
+        button_of(&html, "Retângulo (R)").contains(" disabled"),
+        "{html}"
+    );
+    assert!(
+        html.contains(
+            "Pintura e formas só vão numa camada de chão. Escolha uma camada de chão ou crie uma com o +."
+        ),
+        "{html}"
+    );
+}
+
+#[test]
+fn the_notes_block_says_notes_only_go_on_a_notes_layer() {
+    let translator = Translator::pt_br().expect("the embedded pt-BR files load");
+    let block = LayerBlock::WrongKind {
+        name: LayerName::new("Chão").expect("valid name"),
+        needs: LayerKind::Notes,
+    };
+    assert_eq!(
+        blocked_hint(&translator, &block),
+        "Notas só vão numa camada de notas. Escolha uma camada de notas ou crie uma com o +."
+    );
+}
+
+#[test]
 fn the_objects_block_says_objects_only_go_on_an_objects_layer() {
     let translator = Translator::pt_br().expect("the embedded pt-BR files load");
     let block = LayerBlock::WrongKind {

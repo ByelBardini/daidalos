@@ -308,7 +308,7 @@ impl<'a> Surface<'a> {
             }
             LayerContent::Walls { walls } => walls::draw(self, walls, assets),
             LayerContent::Objects { objects } => objects::draw(self, objects, assets),
-            LayerContent::Lighting { .. } => {}
+            LayerContent::Lighting { .. } | LayerContent::Notes { .. } => {}
         }
     }
 

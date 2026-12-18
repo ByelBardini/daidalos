@@ -42,9 +42,9 @@ fn new_document_lighting_is_off_with_the_night_ambient() {
 }
 
 #[test]
-fn schema_6_opens_as_schema_9_switched_off_without_gaining_a_layer() {
+fn schema_6_opens_as_schema_10_switched_off_without_gaining_a_layer() {
     let migrated = read(SCHEMA_6_JSON).unwrap();
-    assert_eq!(migrated.schema_version().get(), 9);
+    assert_eq!(migrated.schema_version().get(), 10);
     assert!(!migrated.lighting().enabled);
     assert_eq!(migrated.layers().len(), 1);
     let barrel = &migrated.layers()[0].objects()[0];
@@ -52,10 +52,10 @@ fn schema_6_opens_as_schema_9_switched_off_without_gaining_a_layer() {
 }
 
 #[test]
-fn schema_10_is_refused_citing_it() {
-    let json = SCHEMA_6_JSON.replace(r#""schema_version":6"#, r#""schema_version":10"#);
+fn schema_11_is_refused_citing_it() {
+    let json = SCHEMA_6_JSON.replace(r#""schema_version":6"#, r#""schema_version":11"#);
     let refused = read(&json).unwrap_err().to_string();
-    assert!(refused.contains("must be <= 9, got 10"), "{refused}");
+    assert!(refused.contains("must be <= 10, got 11"), "{refused}");
 }
 
 #[test]

@@ -1,7 +1,7 @@
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::document::{AreaId, LayerId, LightId, ObjectId, ShapeId, WallId};
+use crate::document::{AreaId, LayerId, LightId, NoteId, ObjectId, ShapeId, WallId};
 
 /// Por que um comando foi recusado. Comando recusado não muda o documento.
 ///
@@ -64,13 +64,20 @@ pub enum CommandError {
         /// O id procurado.
         id: AreaId,
     },
+    /// Nenhuma nota da camada tem este id.
+    #[error("note {id} not found in the layer")]
+    NoteNotFound {
+        /// O id procurado.
+        id: NoteId,
+    },
     /// O comando é de outro tipo de camada (forma só no Chão, parede só nas
-    /// Paredes, objeto só nos Objetos, luz e área só na Iluminação).
+    /// Paredes, objeto só nos Objetos, luz e área só na Iluminação, nota só
+    /// nas Notas).
     #[error("layer {id} cannot take this edit: expected a {expected} layer")]
     WrongLayerKind {
         /// A camada recusada.
         id: LayerId,
-        /// O tipo que o comando pede: `floor`, `walls`, `objects` ou `lighting`.
+        /// O tipo que o comando pede: `floor`, `walls`, `objects`, `lighting` ou `notes`.
         expected: &'static str,
     },
     /// Posição de objeto repetida ou fora da camada de `len` objetos.
@@ -90,7 +97,7 @@ pub enum CommandError {
         /// O tamanho da lista em que a camada entra.
         len: usize,
     },
-    /// O id (de camada, forma, parede, abertura, objeto, luz ou área) já existe
+    /// O id (de camada, forma, parede, abertura, objeto, luz, área ou nota) já existe
     /// no documento.
     #[error("id {id} already exists in the map document")]
     DuplicateId {

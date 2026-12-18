@@ -9,6 +9,8 @@ mod autosave;
 mod export_events;
 mod layer_events;
 mod lighting_events;
+mod note_events;
+mod note_list;
 mod open_map;
 mod paint_events;
 mod save_notice;
@@ -28,6 +30,8 @@ use self::autosave::{LeavePrompt, MapSaving, use_leave_guard, use_map_saving, us
 use self::export_events::use_export_link;
 use self::layer_events::{active_opacity_percent, layer_rows, use_layer_events};
 use self::lighting_events::use_lighting_events;
+use self::note_events::NoteLink;
+use self::note_list::use_note_list;
 use self::paint_events::{paint_bar, paint_hint_key, paint_key};
 use self::save_notice::{SaveNotice, vertex_refusal_text};
 use self::stress::{StressState, use_scene_mode};
@@ -104,6 +108,10 @@ fn blocked_hint(translator: &Translator, block: &LayerBlock) -> String {
             name,
             needs: LayerKind::Lighting,
         } => ("editor-layer-blocked-lighting-only", name),
+        LayerBlock::WrongKind {
+            name,
+            needs: LayerKind::Notes,
+        } => ("editor-layer-blocked-notes-only", name),
         LayerBlock::Locked { name } => ("editor-layer-blocked-locked", name),
         LayerBlock::Hidden { name } => ("editor-layer-blocked-hidden", name),
     };
@@ -263,13 +271,15 @@ fn EditorFrame(
     let next_shape = use_signal(ShapeStyle::default);
     let next_wall = use_signal(WallStyle::default);
     let next_opening = use_signal(|| OpeningKind::Door);
+    let note_link = NoteLink::use_provide(editing);
     let drawing = DrawingState::use_new();
     let area = AreaToolState::use_new(editing, drawing);
-    let selecting = SelectionState::use_new();
+    let selecting = SelectionState::use_new(editing);
     let scatter = ScatterToolState::use_new(editing);
     let painting = PaintGestureState::use_new(editing);
     use_cancel_gestures_on_change((drawing, selecting, scatter, painting), active, editing);
     let selects = map.is_some() && editable && active() == EditorTool::Select;
+    let notes = map.is_some() && editable && active() == EditorTool::Note;
     let objects = ObjectToolState::use_new(editing);
     let places = map.is_some() && editable && active() == EditorTool::ObjectTool;
     let scatters = map.is_some() && editable && active() == EditorTool::Scatter;
@@ -330,6 +340,7 @@ fn EditorFrame(
         .or_else(|| paints.map(|tool| paint_bar(painting, tool)));
     let mode = use_scene_mode();
     let view = ViewState::use_new(mode);
+    let note_list = use_note_list(editing, active, view, stopped);
     let stress = StressState::use_new(mode);
     let leave = use_leave_guard(saving.clone());
     let export = use_export_link(editing, stopped);
@@ -347,11 +358,7 @@ fn EditorFrame(
             // Sem foco nada recebe o keydown: a moldura pega o foco ao montar e
             // em qualquer clique dentro dela (tabindex -1 fica fora do Tab).
             tabindex: "-1",
-            onmounted: |event| async move {
-                if let Err(error) = event.set_focus(true).await {
-                    tracing::warn!(?error, "editor frame did not take the focus");
-                }
-            },
+            onmounted: move |event| note_link.frame_mounted(&event),
             onkeydown: move |event| {
                 if export.takes_key(&event) {
                     tip_shown.set(false);
@@ -448,6 +455,7 @@ fn EditorFrame(
                 editing,
                 selecting,
                 selects,
+                notes,
                 objects,
                 places,
                 scatter,
@@ -465,6 +473,8 @@ fn EditorFrame(
                 on_layer_event,
                 lighting,
                 on_lighting,
+                notes: note_list.rows,
+                on_note_event: note_list.on_event,
                 objects: object_panel,
                 on_object_event,
             }

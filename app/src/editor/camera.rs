@@ -238,6 +238,11 @@ impl ViewportSize {
         }
         Ok(Self { width, height })
     }
+
+    /// Largura e altura em pixels.
+    pub(crate) const fn sides(self) -> (f32, f32) {
+        (self.width, self.height)
+    }
 }
 
 impl CellRange {

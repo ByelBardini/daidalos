@@ -1,11 +1,13 @@
 use serde::{Deserialize, Serialize};
 
 mod name;
+mod notes;
 
 use super::area_fill::AreaFill;
 use super::grid::Opacity;
 use super::ids::LayerId;
 use super::lighting::{LightArea, PointLight};
+use super::notes::Note;
 use super::placed_object::PlacedObject;
 use super::wall::Wall;
 
@@ -23,8 +25,8 @@ const OBJECTS_LAYER_NAME: &str = "Objetos";
 /// O nome da camada de Iluminação do mapa novo.
 const LIGHTING_LAYER_NAME: &str = "Iluminação";
 
-/// O que a camada guarda, pelo tipo dela: Chão, Paredes, Objetos e Iluminação;
-/// os outros tipos entram com as ferramentas deles (e outro schema).
+/// O que a camada guarda, pelo tipo dela: Chão, Paredes, Objetos, Iluminação e
+/// Notas; tipo novo é outro schema.
 ///
 /// # Examples
 ///
@@ -60,6 +62,11 @@ pub enum LayerContent {
         lights: Vec<PointLight>,
         /// As áreas, de baixo para cima (a de cima vale).
         areas: Vec<LightArea>,
+    },
+    /// Anotações do mestre, na ordem dos números dos pinos.
+    Notes {
+        /// As notas.
+        notes: Vec<Note>,
     },
 }
 
@@ -306,7 +313,8 @@ impl Layer {
             LayerContent::Floor { shapes } => shapes,
             LayerContent::Walls { .. }
             | LayerContent::Objects { .. }
-            | LayerContent::Lighting { .. } => &[],
+            | LayerContent::Lighting { .. }
+            | LayerContent::Notes { .. } => &[],
         }
     }
 
@@ -326,7 +334,8 @@ impl Layer {
             LayerContent::Walls { walls } => walls,
             LayerContent::Floor { .. }
             | LayerContent::Objects { .. }
-            | LayerContent::Lighting { .. } => &[],
+            | LayerContent::Lighting { .. }
+            | LayerContent::Notes { .. } => &[],
         }
     }
 
@@ -347,7 +356,8 @@ impl Layer {
             LayerContent::Objects { objects } => objects,
             LayerContent::Floor { .. }
             | LayerContent::Walls { .. }
-            | LayerContent::Lighting { .. } => &[],
+            | LayerContent::Lighting { .. }
+            | LayerContent::Notes { .. } => &[],
         }
     }
 
@@ -367,7 +377,8 @@ impl Layer {
             LayerContent::Lighting { lights, .. } => lights,
             LayerContent::Floor { .. }
             | LayerContent::Walls { .. }
-            | LayerContent::Objects { .. } => &[],
+            | LayerContent::Objects { .. }
+            | LayerContent::Notes { .. } => &[],
         }
     }
 
@@ -388,7 +399,8 @@ impl Layer {
             LayerContent::Lighting { areas, .. } => areas,
             LayerContent::Floor { .. }
             | LayerContent::Walls { .. }
-            | LayerContent::Objects { .. } => &[],
+            | LayerContent::Objects { .. }
+            | LayerContent::Notes { .. } => &[],
         }
     }
 }
@@ -417,7 +429,8 @@ impl Layer {
             LayerContent::Floor { shapes } => shapes,
             LayerContent::Walls { .. }
             | LayerContent::Objects { .. }
-            | LayerContent::Lighting { .. } => &mut self.no_shapes,
+            | LayerContent::Lighting { .. }
+            | LayerContent::Notes { .. } => &mut self.no_shapes,
         }
     }
 
@@ -426,7 +439,8 @@ impl Layer {
             LayerContent::Walls { walls } => Some(walls),
             LayerContent::Floor { .. }
             | LayerContent::Objects { .. }
-            | LayerContent::Lighting { .. } => None,
+            | LayerContent::Lighting { .. }
+            | LayerContent::Notes { .. } => None,
         }
     }
 
@@ -435,7 +449,8 @@ impl Layer {
             LayerContent::Objects { objects } => Some(objects),
             LayerContent::Floor { .. }
             | LayerContent::Walls { .. }
-            | LayerContent::Lighting { .. } => None,
+            | LayerContent::Lighting { .. }
+            | LayerContent::Notes { .. } => None,
         }
     }
 
@@ -444,7 +459,8 @@ impl Layer {
             LayerContent::Lighting { lights, .. } => Some(lights),
             LayerContent::Floor { .. }
             | LayerContent::Walls { .. }
-            | LayerContent::Objects { .. } => None,
+            | LayerContent::Objects { .. }
+            | LayerContent::Notes { .. } => None,
         }
     }
 
@@ -453,7 +469,8 @@ impl Layer {
             LayerContent::Lighting { areas, .. } => Some(areas),
             LayerContent::Floor { .. }
             | LayerContent::Walls { .. }
-            | LayerContent::Objects { .. } => None,
+            | LayerContent::Objects { .. }
+            | LayerContent::Notes { .. } => None,
         }
     }
 }

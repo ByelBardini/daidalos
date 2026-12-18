@@ -91,7 +91,8 @@ pub(super) fn ensure_floor(document: &mut MapDocument, id: LayerId) -> Result<()
         LayerContent::Floor { .. } => Ok(()),
         LayerContent::Walls { .. }
         | LayerContent::Objects { .. }
-        | LayerContent::Lighting { .. } => Err(CommandError::WrongLayerKind {
+        | LayerContent::Lighting { .. }
+        | LayerContent::Notes { .. } => Err(CommandError::WrongLayerKind {
             id,
             expected: "floor",
         }),

@@ -438,3 +438,11 @@ fn a_lighting_layer_row_is_labelled_iluminacao() {
     let html = render(vec![lights]);
     assert!(html.contains(">Iluminação<"), "{html}");
 }
+
+#[test]
+fn a_notes_layer_row_is_labelled_so_do_mestre() {
+    let mut notes = row(1, "Lembretes", true, false);
+    notes.kind = LayerKind::Notes;
+    let html = render(vec![notes]);
+    assert!(html.contains(">Só do mestre</span>"), "{html}");
+}

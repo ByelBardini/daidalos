@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use super::MapDocumentError;
-use crate::document::{AreaId, LightId};
+use crate::document::{AreaId, LightId, Note, NoteId};
 use crate::document::{Layer, ObjectId, OpeningId, PlacedObject, ShapeId, Wall, WallId};
 
 #[derive(Default)]
@@ -15,6 +15,7 @@ struct SeenIds {
     objects: HashSet<ObjectId>,
     lights: HashSet<LightId>,
     areas: HashSet<AreaId>,
+    notes: HashSet<NoteId>,
 }
 
 pub(super) fn check_unique_ids(layers: &[Layer]) -> Result<(), MapDocumentError> {
@@ -28,6 +29,7 @@ pub(super) fn check_unique_ids(layers: &[Layer]) -> Result<(), MapDocumentError>
         seen.check_walls(layer.walls())?;
         seen.check_objects(layer.objects())?;
         seen.check_lighting(layer)?;
+        seen.check_notes(layer.notes())?;
     }
     Ok(())
 }
@@ -58,6 +60,14 @@ impl SeenIds {
         let mut objects = objects.iter();
         match objects.find(|object| !self.objects.insert(object.id)) {
             Some(object) => Err(MapDocumentError::DuplicateObjectId { id: object.id }),
+            None => Ok(()),
+        }
+    }
+
+    fn check_notes(&mut self, notes: &[Note]) -> Result<(), MapDocumentError> {
+        let mut notes = notes.iter();
+        match notes.find(|note| !self.notes.insert(note.id)) {
+            Some(note) => Err(MapDocumentError::DuplicateNoteId { id: note.id }),
             None => Ok(()),
         }
     }

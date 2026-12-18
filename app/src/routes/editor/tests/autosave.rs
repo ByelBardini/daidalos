@@ -133,6 +133,7 @@ fn a_conflict_stops_the_editing_and_offers_to_reload() {
         button(&html, "Retângulo (R)").contains(" disabled"),
         "{html}"
     );
+    assert!(button(&html, "Nota (N)").contains(" disabled"), "{html}");
     assert!(html.contains(">Salvamento parado</span>"), "{html}");
     assert!(html.contains(">Recarregar o mapa<"), "{html}");
     assert!(
