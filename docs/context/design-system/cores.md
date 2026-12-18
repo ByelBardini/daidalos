@@ -41,6 +41,8 @@ Bloco-fonte do `:root` de `app/assets/theme.css`:
   /* Próprios do editor: musgo = auxiliar, nunca exportado */
   --color-guide: #8fb39a;            /* snap, guias, cotas, borda da área de exportação */
   --color-note: #a9d1b4;             /* notas do mestre */
+  --color-note-ink: #15120d;         /* contorno, ícone e selo do pino de nota */
+  --color-note-number: #f1eadb;      /* número do pino, sobre o selo */
   --color-selection: var(--color-primary);
   --color-map-paper: #d9cfb8;        /* papel claro sob a miniatura de um objeto */
 

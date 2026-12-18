@@ -16,6 +16,7 @@ Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a 
 | Pincel, Pintar célula e Borracha: valores das barras, `[` e `]` e os gestos puros | [`pintura.md`](editor/pintura.md) |
 | Ferramenta Objeto (próximo objeto, prévia, painel com os kits, roda, X/Y), a Dispersão e a Selecionar na camada de Objetos | [`objetos.md`](editor/objetos.md) |
 | Iluminação: painel e camada, luz no viewport, ferramentas Luz (I) e Área de luz (A), seleção de luzes e áreas | [`iluminacao.md`](editor/iluminacao.md) |
+| Notas do mestre: ferramenta Nota (N), pino selecionado, arrastar e apagar, a Selecionar na camada de Notas, o cartão da nota e o rascunho do texto | [`notas.md`](editor/notas.md) |
 | Autosave: `MapAutosave`, `MapSaveDriver`, avisos, só leitura, guarda da saída | [`salvamento.md`](editor/salvamento.md) |
 | Exportar em imagem: botão e Ctrl+E, opções e memória (`export_options.rs`), o diálogo `ExportDialog` e a faixa | [`exportacao.md`](editor/exportacao.md) |
 | Cena de carga `--stress-scene` e o medidor de fps | [`cena-de-carga.md`](editor/cena-de-carga.md) |
@@ -28,7 +29,7 @@ Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a 
 - O mundo é medido em células (unidade do mundo = 1 célula); a tela, em pixels a partir do canto superior esquerdo do viewport.
 - Zoom: `PixelsPerCell` do core, faixa **10..=400** px por célula; **100 % = 70 px** (`PixelsPerCell::DEFAULT`).
 - O desenho do mapa sai sempre do documento (`MapEditing::document()`); a edição passa só por `EditCommand` do core via `MapEditing::execute`, então tudo entra no undo/redo e sobe a `revision()` que o autosave vigia. Nunca mexa no `MapDocument` direto.
-- Ids de camada, forma, parede, abertura e objeto vêm do `Arc<dyn IdSource>` do contexto (`UuidV7IdSource`, posto pelo `main.rs`; nos testes, `SequentialIdSource`); sem ele, criar camada ou forma só loga.
+- Ids de camada, forma, parede, abertura, objeto, luz, área e nota vêm do `Arc<dyn IdSource>` do contexto (`UuidV7IdSource`, posto pelo `main.rs`; nos testes, `SequentialIdSource`); sem ele, criar camada ou forma só loga.
 - Lógica do editor nasce pura (sem UI) em `app/src/editor/` e é testada sem Dioxus; `routes/editor/` só liga sinais, eventos e componentes. Itens dos submódulos de `routes/editor/` são `pub(super)`.
-- Camada ativa travada, oculta ou ausente, ou salvamento parado: as ferramentas de forma, de pintura, de parede, de objeto e de luz ficam desabilitadas (cada uma só no seu tipo de camada), a seleção é limpa e o rodapé mostra o motivo.
+- Camada ativa travada, oculta ou ausente, ou salvamento parado: as ferramentas de forma, de pintura, de parede, de objeto, de luz e de nota ficam desabilitadas (cada uma só no seu tipo de camada), a seleção é limpa e o rodapé mostra o motivo.
 - **Shift+roda muda o tamanho** de toda ferramenta com tamanho que pode agir, sem zoom (para cima aumenta; com Ctrl a roda é do zoom): Pincel, Célula e Borracha (o passo de `[` e `]`), Dispersão, Luz e Área de luz com efeito "Luz" (raio ±0,5; o da luz em 0,5..=40). A rotina é `SizeStep::from_wheel` (`paint_settings.rs`) + `SizedTools` (`routes/editor/viewport_pane.rs`): ferramenta nova com tamanho entra ali. A roda sobre a barra não conta; a Objeto gira com Shift+roda; a Selecionar não muda o tamanho de nada. Testes em `routes::editor::tests::size_wheel`.

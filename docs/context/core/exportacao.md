@@ -5,6 +5,7 @@ Hub: [`../core.md`](../core.md). O módulo responde **o que** vira imagem e **de
 | Arquivo | Tipos públicos |
 | ------- | -------------- |
 | `src/export/mod.rs` | `export_image(&MapDocument, &ExportOptions, &impl RenderAssets, &mut impl ExportProgress, &mut impl Write) -> Result<ExportReport, ExportError>`, `ExportReport { missing_objects }`, `ExportError` |
+| `src/export/master.rs` (+ `master/`; testes em `master/tests.rs`) | `export_master_image` (assinatura de `export_image`), `master_image_size(&MapDocument, &ExportOptions) -> Result<ImageSize, ExportError>` |
 | `src/export/progress.rs` | `ExportProgress::report(percent) -> Flow`, `Flow::{Continue, Cancel}` |
 | `src/export/options.rs` | `ExportOptions { format, pixels_per_cell, layers, grid, lighting, area }`, `ImageFormat::{Png, Jpeg { quality }, Webp { quality }, WebpLossless}`, `AreaChoice::{Content, Marked}`, `Quality` (`new`, `get`, `DEFAULT` 90), `QualityError::OutOfRange { value }` |
 | `src/export/region.rs` | `export_region(&MapDocument, &ExportOptions) -> Result<ExportArea, RegionError>`, `RegionError::{Empty, NoMarkedArea, TooLarge { columns, rows }, OutOfCellRange(WorldError)}` |
@@ -29,6 +30,15 @@ Hub: [`../core.md`](../core.md). O módulo responde **o que** vira imagem e **de
 - Andamento: de 0 a 90 depois de cada faixa, 100 depois de escrito. `Flow::Cancel` só é ouvido nas faixas (`Cancelled`, nada escrito): quem pede para parar durante a codificação confere a própria bandeira antes de aproveitar o arquivo.
 - `ExportError::{Region, OverFormat { width, height, max_side }, OutOfMemory, Render, Cancelled, Encode { reason }, Write(io::Error)}`. `Write` leva o erro original do destino, com o `ErrorKind`.
 - PNG e JPG pelo `image`; WebP pelo `webp` (pronto na memória, depois escrito). PNG e WebP sem perdas guardam os pixels do render.
+
+## Imagem do mestre
+
+- `export_master_image` é a de `export_image` mais os pinos numerados sobre o mapa (acima da escuridão e do grid) e uma legenda numa coluna à direita. `export_image` nunca desenha nota.
+- Entram as notas das camadas de Notas **presentes em `options.layers`** com a posição dentro de `export_region` (borda inclusive); o número é o de `numbered_notes`, sem renumerar. Nota não amplia a região. Nenhuma nota: o arquivo é o de `export_image`, byte a byte, sem coluna.
+- Coluna de 8 células, fundo `#f1eadb`, texto `#2a241a`, fonte de 0,28 célula (mínimo 12 px): nome do mapa no alto e, por nota, o pino com o número e o texto quebrado por palavra (por caractere a que não cabe; `\n` mantido). Legenda mais alta que o mapa: a imagem cresce para baixo, com o pergaminho sob o mapa.
+- `master_image_size` não recusa `OverFormat` (o diálogo lê o `verdict`); `export_master_image` recusa pelo tamanho **com a legenda**, antes de reservar o buffer.
+- `master/legend.rs` mede e posiciona (`Mark`s em pixels da imagem final); `master/compose.rs` monta as faixas. Os pinos do mapa são desenhados no ladrilho do mapa, então o que passa da borda dele é cortado.
+- Referência: `tests/golden/imagem-do-mestre.png`, no mesmo `export_golden.rs`.
 
 ## WebP grande
 
