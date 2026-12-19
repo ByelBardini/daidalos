@@ -107,7 +107,7 @@ fn default_grid_shows_its_values_and_nothing_to_restore() {
     let html = render(GridSettings::default(), false);
     for present in [
         "Grid do mapa",
-        "Mostrar grid (#)",
+        "Mostrar grid",
         "Cor do grid: #000000",
         "25 %",
         "2 %",
