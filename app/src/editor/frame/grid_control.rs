@@ -5,6 +5,7 @@ use daidalos_core::document::GridSettings;
 use dioxus::prelude::*;
 
 use super::grid_popover::GridPopover;
+use crate::components::{Icon, IconName};
 use crate::i18n::use_translator;
 
 /// O foco volta à moldura, senão os atalhos morrem com o popover.
@@ -36,7 +37,7 @@ const FOCUS_FRAME: &str = "document.querySelector('.editor-frame')?.focus();";
 /// # let mut dom = VirtualDom::new(control);
 /// # dom.provide_root_context(Translator::pt_br().expect("pt-BR loads"));
 /// # dom.rebuild_in_place();
-/// # assert!(dioxus_ssr::render(&dom).contains(">grid</button>"));
+/// # assert!(dioxus_ssr::render(&dom).contains(">grid</span>"));
 /// ```
 #[component]
 pub fn GridControl(
@@ -72,7 +73,9 @@ pub fn GridControl(
                         open.set(true);
                     }
                 },
-                {translator.tr(label_key)}
+                Icon { name: IconName::GridLines }
+                span { {translator.tr(label_key)} }
+                span { class: "grid-control__chevron", Icon { name: IconName::ChevronDown } }
             }
             if let Some(settings) = shown {
                 GridPopover { settings, disabled, on_preview, on_change, on_close: close }
@@ -137,18 +140,25 @@ mod tests {
     #[test]
     fn the_button_tells_whether_the_grid_is_hidden() {
         let shown = render(Some(GridSettings::default()));
-        assert!(shown.contains(">grid</button>"), "{shown}");
+        assert!(shown.contains(">grid</span>"), "{shown}");
         assert!(shown.contains("aria-haspopup=\"dialog\""), "{shown}");
         assert!(shown.contains("aria-expanded=\"false\""), "{shown}");
         assert!(!shown.contains(" disabled"), "{shown}");
         let off = render(Some(hidden()));
-        assert!(off.contains(">grid oculto</button>"), "{off}");
+        assert!(off.contains(">grid oculto</span>"), "{off}");
+    }
+
+    #[test]
+    fn the_button_draws_the_grid_icon_and_the_opening_arrow() {
+        let html = render(Some(GridSettings::default()));
+        assert_eq!(html.matches("<svg").count(), 2, "{html}");
+        assert!(html.contains("grid-control__chevron"), "{html}");
     }
 
     #[test]
     fn without_a_map_the_button_is_disabled() {
         let html = render(None);
-        assert!(html.contains(">grid</button>"), "{html}");
+        assert!(html.contains(">grid</span>"), "{html}");
         assert!(html.contains(" disabled"), "{html}");
     }
 

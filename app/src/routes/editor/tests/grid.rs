@@ -174,11 +174,11 @@ fn hash_hides_and_shows_the_grid_one_undo_step_each() {
     screen.key("#", Modifiers::empty());
     let hidden = screen.grid_path();
     assert!(hidden.contains("d=\"\""), "{hidden}");
-    assert!(screen.html().contains(">grid oculto</button>"));
+    assert!(screen.html().contains(">grid oculto</span>"));
 
     screen.key("#", Modifiers::empty());
     assert_eq!(screen.grid_path(), shown);
-    assert!(screen.html().contains(">grid</button>"));
+    assert!(screen.html().contains(">grid</span>"));
 
     screen.key("z", Modifiers::CONTROL);
     assert!(!screen.document().grid().visible);
@@ -261,7 +261,7 @@ fn without_a_map_the_button_is_disabled_and_hash_does_nothing() {
     let before = screen.html();
     let button = before
         .split("<button")
-        .find(|piece| piece.contains(">grid</button>"))
+        .find(|piece| piece.contains(">grid</span>"))
         .expect("the grid button");
     assert!(button.contains(" disabled"), "{button}");
 

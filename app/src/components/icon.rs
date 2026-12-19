@@ -123,11 +123,13 @@ pub enum IconName {
     ToFront,
     /// Enviar para trás (Lucide `send-to-back`).
     ToBack,
+    /// O grid do mapa, no rodapé (Lucide `grid-3x3`).
+    GridLines,
 }
 
 impl IconName {
     /// Todos os ícones, na ordem da barra de ferramentas e depois os de ação.
-    pub const ALL: [Self; 45] = [
+    pub const ALL: [Self; 46] = [
         Self::Select,
         Self::PaintCell,
         Self::TextureBrush,
@@ -173,6 +175,7 @@ impl IconName {
         Self::Copy,
         Self::ToFront,
         Self::ToBack,
+        Self::GridLines,
     ];
 
     fn strokes(self) -> &'static [IconStroke] {
@@ -222,6 +225,7 @@ impl IconName {
             Self::Copy => COPY,
             Self::ToFront => TO_FRONT,
             Self::ToBack => TO_BACK,
+            Self::GridLines => GRID_LINES,
         }
     }
 }
@@ -423,6 +427,10 @@ const TO_BACK: &[IconStroke] = &[
     outline("M3 3h8v8H3Z"),
     outline("M13 13h8v8h-8Z"),
     outline("M7 14v1a2 2 0 0 0 2 2h1M14 7h1a2 2 0 0 1 2 2v1"),
+];
+const GRID_LINES: &[IconStroke] = &[
+    outline("M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"),
+    outline("M3 9h18M3 15h18M9 3v18M15 3v18"),
 ];
 
 /// Ícone de interface: traço em `currentColor`, escondido do leitor de tela

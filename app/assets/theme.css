@@ -1645,19 +1645,39 @@ kbd {
 }
 
 .grid-control__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 24px;
   padding: 0 8px;
-  background: none;
-  border: 1px solid transparent;
+  background: var(--color-muted);
+  border: 1px solid var(--color-input);
   border-radius: var(--radius);
   font: inherit;
-  color: var(--color-muted-foreground);
+  color: var(--color-foreground);
   cursor: pointer;
 }
 
+.grid-control__button .icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* A seta aponta para cima, de onde o popover sai, e vira com ele aberto. */
+.grid-control__chevron {
+  display: inline-flex;
+  color: var(--color-muted-foreground);
+  transform: rotate(180deg);
+}
+
+.grid-control__button[aria-expanded='true'] .grid-control__chevron {
+  transform: none;
+}
+
+.grid-control__button:hover:enabled,
 .grid-control__button[aria-expanded='true'] {
   color: var(--color-primary);
-  border-color: var(--color-input);
+  border-color: var(--color-primary);
 }
 
 .grid-control__button:disabled {
