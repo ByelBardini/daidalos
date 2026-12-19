@@ -1459,6 +1459,81 @@ kbd {
   border-left: 2px solid var(--color-input);
 }
 
+/* Tags dos objetos (editor/frame/objects_panel/tags.rs) */
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag-chip {
+  height: 24px;
+  padding: 0 8px;
+  background: none;
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  color: var(--color-label);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tag-chip:focus-visible,
+.object-cell__more:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-primary);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.tag-chip[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.object-cell {
+  position: relative;
+  min-width: 0;
+}
+
+.object-cell .object-tile {
+  width: 100%;
+}
+
+.object-cell__more {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: var(--color-card);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  color: var(--color-label);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.object-cell:hover .object-cell__more,
+.object-cell:focus-within .object-cell__more {
+  opacity: 1;
+}
+
+.object-cell .menu {
+  position: absolute;
+  top: 24px;
+  right: 0;
+  z-index: 5;
+  min-width: 130px;
+}
+
+/* Na primeira coluna o menu abre para a direita, senão sai do painel. */
+.object-cell:nth-child(3n + 1) .menu {
+  right: auto;
+  left: 0;
+}
+
 /* Conjuntos da Dispersão (editor/frame/objects_panel/scatter_sets.rs) */
 .scatter-set {
   display: flex;
@@ -2731,7 +2806,7 @@ kbd {
   cursor: default;
 }
 
-/* Tags de um mapa (routes/library/tags_dialog.rs) */
+/* Tags de um mapa ou de um objeto (components/tags_dialog.rs) */
 .tag-picker {
   display: flex;
   flex-direction: column;

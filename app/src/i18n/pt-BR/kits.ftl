@@ -86,6 +86,8 @@ kits-manifest-pixels = px_por_celula precisa ir de 10 a 1000, e veio { $value }
 kits-manifest-cells = o tamanho em { $field } precisa ir de 0,1 a 40 células por lado
 kits-manifest-color = a cor em { $field } precisa estar no formato #rrggbb
 kits-manifest-radius = o raio da luz em { $field } precisa ir de 0,5 a 40
+kits-manifest-tag = cada tag em { $field } precisa ter de 1 a 40 caracteres
+kits-manifest-tags = { $field } aceita no máximo 20 tags
 
 ## Importação que não gravou o kit
 

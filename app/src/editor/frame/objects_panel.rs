@@ -8,6 +8,7 @@ mod import;
 mod kits;
 mod scatter_sets;
 mod shelf_combobox;
+mod tags;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -18,13 +19,14 @@ use daidalos_core::document::{ContentHash, ObjectRef};
 use dioxus::prelude::*;
 
 use self::catalog::{
-    Shelf, UploadTile, matches_search, missing_count, pack_of, pack_thumbnail, upload_tiles,
+    Shelf, UploadTile, missing_count, pack_of, pack_ref, pack_thumbnail, upload_tiles,
 };
 pub use self::choice::ObjectChoice;
 use self::import::ImportSection;
 use self::scatter_sets::ScatterSetPicker;
 pub use self::scatter_sets::{ScatterSetEvent, ScatterSetsProblem, ScatterSetsView};
 use self::shelf_combobox::ShelfCombobox;
+use self::tags::{TagCell, TagChips, TagEditor, TagSearch, TagsNotice, use_tag_board};
 use crate::components::{FormMessage, FormMessageTone, KitJob, SearchField};
 use crate::editor::ObjectImports;
 use crate::i18n::{MessageArg, use_translator};
@@ -69,8 +71,8 @@ pub struct ObjectsPanelState {
 }
 
 /// O painel Objetos. Lê do contexto o `Arc<dyn ObjectStore>`, o
-/// `Arc<dyn TextureFilePicker>` e, se há, os estados do `KitHost`; sem ele o
-/// painel não mostra kits.
+/// `Arc<dyn TextureFilePicker>` e, se há, os estados do `KitHost` (sem ele o
+/// painel não mostra kits) e o `Arc<dyn AssetTagStore>` (sem ele, nem tags).
 ///
 /// # Examples
 ///
@@ -105,11 +107,19 @@ pub fn ObjectsPanel(
         thumbnails.forget();
         on_event.call(ObjectsPanelEvent::Imported);
     };
+    let board = use_tag_board();
+    let search = board.search(kits.list());
+    let placeholder = if board.hosted() {
+        "object-search-tags-placeholder"
+    } else {
+        "object-search-placeholder"
+    };
     let open = kits.open(shelf());
     let searching = !query.read().trim().is_empty();
     rsx! {
         div { class: "objects-panel",
             p { class: "objects-title", {translator.tr("object-panel-title")} }
+            TagsNotice {}
             if let Some(view) = state.sets {
                 ScatterSetPicker {
                     view,
@@ -117,7 +127,9 @@ pub fn ObjectsPanel(
                     on_event: move |event| on_event.call(ObjectsPanelEvent::Sets(event)),
                 }
             }
-            Filters { query, shelf, open: open.clone(), kits: kits.names() }
+            Filters { query, shelf, open: open.clone(), kits: kits.names(), placeholder,
+                TagChips { search: search.clone(), uploads: uploads(), query }
+            }
             if let Some(kit) = kits.opened(&open).filter(|_| !searching) {
                 kits::KitShelf {
                     tiles: kits.tiles_of(kit),
@@ -132,7 +144,8 @@ pub fn ObjectsPanel(
                     query: query(),
                     shelf: open,
                     uploads: uploads(),
-                    found: kits.found(&query.read()),
+                    found: kits.found(&query.read(), &search),
+                    search: search.clone(),
                     chosen: state.chosen,
                     on_event,
                 }
@@ -147,12 +160,20 @@ pub fn ObjectsPanel(
             } else {
                 ImportSection { on_imported: imported }
             }
+            TagEditor { search, uploads: uploads() }
         }
     }
 }
 
 #[component]
-fn Filters(query: Signal<String>, shelf: Signal<Shelf>, open: Shelf, kits: Vec<String>) -> Element {
+fn Filters(
+    query: Signal<String>,
+    shelf: Signal<Shelf>,
+    open: Shelf,
+    kits: Vec<String>,
+    placeholder: &'static str,
+    children: Element,
+) -> Element {
     let translator = use_translator();
     let mut query = query;
     let mut shelf = shelf;
@@ -161,13 +182,14 @@ fn Filters(query: Signal<String>, shelf: Signal<Shelf>, open: Shelf, kits: Vec<S
         div { onkeydown: |event| event.stop_propagation(),
             SearchField {
                 value: query(),
-                placeholder: translator.tr("object-search-placeholder"),
+                placeholder: translator.tr(placeholder),
                 aria_label: translator.tr("object-search"),
                 clear_label: translator.tr("object-search-clear"),
                 oninput: move |text| query.set(text),
                 on_clear: move |()| query.set(String::new()),
             }
         }
+        {children}
         ShelfCombobox { open, kits, on_pick: move |picked| shelf.set(picked) }
     }
 }
@@ -180,16 +202,23 @@ fn Shelves(
     shelf: Shelf,
     uploads: Vec<UploadTile>,
     found: Vec<kits::FoundInKit>,
+    search: TagSearch,
     chosen: Vec<ObjectRef>,
     on_event: EventHandler<ObjectsPanelEvent>,
 ) -> Element {
     let translator = use_translator();
     let searching = !query.trim().is_empty();
     let mut pack = pack_of(&shelf, searching);
-    pack.retain(|object| matches_search(&translator.tr(object.name_key), &query));
+    pack.retain(|object| {
+        let name = translator.tr(object.name_key);
+        search.matches(pack_ref(object).as_ref(), &name, &query)
+    });
     let pack: Vec<&'static str> = pack.iter().map(|object| object.id).collect();
     let mut mine = uploads;
-    mine.retain(|tile| matches_search(&tile.object.name, &query));
+    mine.retain(|tile| {
+        let hash = tile.object.hash.clone();
+        search.matches(Some(&ObjectRef::Upload { hash }), &tile.object.name, &query)
+    });
     let nothing = searching && pack.is_empty() && found.is_empty() && mine.is_empty();
     rsx! {
         if nothing {
@@ -262,15 +291,17 @@ fn Tile(
     on_event: EventHandler<ObjectsPanelEvent>,
 ) -> Element {
     rsx! {
-        button {
-            class: "object-tile",
-            r#type: "button",
-            title: "{name}",
-            aria_label: "{name}",
-            aria_pressed: pressed.to_string(),
-            onclick: move |_| on_event.call(ObjectsPanelEvent::Pick(choice.clone())),
-            img { class: "object-tile__image", src: uri, alt: "" }
-            span { class: "object-tile__name", "{name}" }
+        TagCell { name: name.clone(), asset: choice.asset.clone(),
+            button {
+                class: "object-tile",
+                r#type: "button",
+                title: "{name}",
+                aria_label: "{name}",
+                aria_pressed: pressed.to_string(),
+                onclick: move |_| on_event.call(ObjectsPanelEvent::Pick(choice.clone())),
+                img { class: "object-tile__image", src: uri, alt: "" }
+                span { class: "object-tile__name", "{name}" }
+            }
         }
     }
 }

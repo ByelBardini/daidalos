@@ -1,10 +1,11 @@
 //! Leitura e validação do `kit.json`, o arquivo opcional na raiz da pasta de um kit.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use daidalos_core::document::{
     Color, ColorError, LightRadius, LightSource, LightingError, ObjectError, ObjectSize,
 };
+use daidalos_core::library::{MAX_TAGS_PER_MAP, TagName, TagNameError};
 use serde::Deserialize;
 use thiserror::Error;
 
@@ -67,6 +68,24 @@ pub enum ManifestProblem {
         at: String,
         /// A recusa do core.
         source: LightingError,
+    },
+    /// Tag vazia ou longa demais.
+    #[error("kit.json {at}: {source}, in {value:?}")]
+    Tag {
+        /// O campo.
+        at: String,
+        /// A tag recusada, como chegou.
+        value: String,
+        /// A recusa do core.
+        source: TagNameError,
+    },
+    /// Mais tags num objeto do que um asset aceita.
+    #[error("kit.json {at} must have at most {MAX_TAGS_PER_MAP} tags, got {count}")]
+    TooManyTags {
+        /// O campo.
+        at: String,
+        /// Quantas sobraram depois de unir as repetidas.
+        count: usize,
     },
 }
 
@@ -139,6 +158,8 @@ pub struct KitObjectRules {
     pub light: Option<LightSource>,
     /// Se o objeto nasce fazendo sombra.
     pub blocks_light: bool,
+    /// Tags de fábrica, sem repetidas (sem caixa), na ordem do arquivo.
+    pub tags: Vec<TagName>,
 }
 
 /// Um `kit.json` lido e validado por inteiro. As chaves dos mapas são os
@@ -184,6 +205,8 @@ struct RawObjectRules {
     luz: Option<RawLight>,
     #[serde(default)]
     bloqueia_luz: bool,
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -277,7 +300,28 @@ fn checked_object(at: &str, raw: RawObjectRules) -> Result<KitObjectRules, Manif
         cells: cells.transpose()?,
         light: light.transpose()?,
         blocks_light: raw.bloqueia_luz,
+        tags: checked_tags(&format!("{at}.tags"), raw.tags)?,
     })
+}
+
+/// Repetidas (sem caixa) viram a primeira grafia, e só então o limite é contado.
+fn checked_tags(at: &str, raw: Vec<String>) -> Result<Vec<TagName>, ManifestProblem> {
+    let mut seen = BTreeSet::new();
+    let mut tags = Vec::new();
+    for value in raw {
+        let tag = TagName::new(&value).map_err(|source| {
+            let at = at.to_owned();
+            ManifestProblem::Tag { at, value, source }
+        })?;
+        if seen.insert(tag.folded()) {
+            tags.push(tag);
+        }
+    }
+    if tags.len() > MAX_TAGS_PER_MAP {
+        let (at, count) = (at.to_owned(), tags.len());
+        return Err(ManifestProblem::TooManyTags { at, count });
+    }
+    Ok(tags)
 }
 
 fn checked_light(at: &str, raw: RawLight) -> Result<LightSource, ManifestProblem> {

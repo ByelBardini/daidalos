@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use daidalos_core::document::{Color, ContentHash, LightSource, ObjectSize};
+use daidalos_core::library::TagName;
 
 use super::*;
 use crate::services::{LocalObjectStore, ObjectPack, ObjectStore};
@@ -54,6 +55,7 @@ fn kit(name: &str) -> Kit {
                 size: ObjectSize::new(0.5, 1.5).expect("in range"),
                 light: Some(LightSource::DEFAULT),
                 blocks_light: false,
+                tags: vec![TagName::new("Fogo").expect("valid tag")],
             },
             KitObject {
                 hash: hash("cd"),
@@ -62,6 +64,7 @@ fn kit(name: &str) -> Kit {
                 size: ObjectSize::new(2.0, 2.0).expect("in range"),
                 light: None,
                 blocks_light: true,
+                tags: Vec::new(),
             },
         ],
         textures: vec![KitTexture {
@@ -216,5 +219,30 @@ fn memory_store_matches_the_file_store() {
         assert_eq!(store.list(), Ok(vec![kit("Gelo"), kit("LAVA")]));
         store.remove("gelo").expect("writable");
         assert_eq!(store.list(), Ok(vec![kit("LAVA")]));
+    }
+}
+
+#[test]
+fn index_written_before_tags_opens_with_no_tags() {
+    let data = TempData::new("untagged");
+    let store = data.store();
+    store.save(kit("Gelo")).expect("writable");
+    let text = std::fs::read_to_string(data.index()).expect("written");
+    let mut index: serde_json::Value = serde_json::from_str(&text).expect("valid json");
+    strip_key(&mut index, "tags");
+    std::fs::write(data.index(), index.to_string()).expect("writable");
+    let kits = store.list().expect("old index opens");
+    assert!(kits[0].objects.iter().all(|object| object.tags.is_empty()));
+    assert_eq!(kits[0].objects.len(), 2);
+}
+
+fn strip_key(value: &mut serde_json::Value, key: &str) {
+    match value {
+        serde_json::Value::Object(fields) => {
+            fields.remove(key);
+            fields.values_mut().for_each(|field| strip_key(field, key));
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(|item| strip_key(item, key)),
+        _ => {}
     }
 }

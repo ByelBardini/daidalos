@@ -13,11 +13,12 @@ use daidalos_app::launch_options::{LaunchOptions, SceneMode};
 use daidalos_app::routes::library::UpdateHost;
 use daidalos_app::routes::{EditorScreen, LibraryBoot, LibraryPorts, Route};
 use daidalos_app::services::{
-    ExplorerFileRevealer, FileRevealer, IdSource, InMemoryKitStore, InMemoryObjectStore,
-    InMemoryScatterSetStore, InMemoryTextureStore, InMemoryThumbnailStore, KitStore,
-    LocalExportSink, LocalKitStore, LocalLibraryOpener, LocalObjectStore, LocalScatterSetStore,
-    LocalTextureStore, LocalThumbnailStore, NativeFilePicker, NativeFolderPicker, NativeSavePicker,
-    ObjectStore, ScatterSetStore, SystemWallClock, TextureFilePicker, TextureStore, ThumbnailStore,
+    AssetTagStore, ExplorerFileRevealer, FileRevealer, IdSource, InMemoryAssetTagStore,
+    InMemoryKitStore, InMemoryObjectStore, InMemoryScatterSetStore, InMemoryTextureStore,
+    InMemoryThumbnailStore, KitStore, LocalAssetTagStore, LocalExportSink, LocalKitStore,
+    LocalLibraryOpener, LocalObjectStore, LocalScatterSetStore, LocalTextureStore,
+    LocalThumbnailStore, NativeFilePicker, NativeFolderPicker, NativeSavePicker, ObjectStore,
+    ScatterSetStore, SystemWallClock, TextureFilePicker, TextureStore, ThumbnailStore,
     UuidV7IdSource, app_update_source, use_desktop_window_chrome,
 };
 use daidalos_app::state::{
@@ -45,6 +46,7 @@ fn main() {
         .with_context(id_source())
         .with_context(kits)
         .with_context(scatter_set_store())
+        .with_context(asset_tag_store())
         // As telas pedem as portas sem `Send`; é a mesma instância que vai à thread dos kits.
         .with_context_provider(move || {
             let store: Arc<dyn TextureStore> = textures.clone();
@@ -107,6 +109,18 @@ fn scatter_set_store() -> Arc<dyn ScatterSetStore> {
         Err(error) => {
             tracing::warn!(%error, "scatter sets unavailable; sets last only this run");
             Arc::new(InMemoryScatterSetStore::default())
+        }
+    }
+}
+
+/// As tags dos objetos, nas duas cenas. Sem pasta de dados elas duram só esta
+/// execução.
+fn asset_tag_store() -> Arc<dyn AssetTagStore> {
+    match LocalAssetTagStore::in_data_dir() {
+        Ok(store) => Arc::new(store),
+        Err(error) => {
+            tracing::warn!(%error, "asset tags unavailable; tags last only this run");
+            Arc::new(InMemoryAssetTagStore::default())
         }
     }
 }

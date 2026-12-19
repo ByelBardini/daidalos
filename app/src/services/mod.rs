@@ -30,14 +30,15 @@ pub use local_library::{
     LocalMaps, LocalTags, LocalTrash, PurgeReport, library_path,
 };
 pub use objects::{
-    InMemoryKitFolder, InMemoryKitStore, InMemoryObjectStore, InMemoryScatterSetStore, Kit,
-    KitAssetKind, KitFolder, KitFolderError, KitImportError, KitImportPorts, KitManifest,
-    KitObject, KitObjectRules, KitPixelsPerCell, KitPlan, KitProgress, KitStore, KitStoreError,
-    KitSummary, KitTexture, LocalKitFolder, LocalKitStore, LocalObjectStore, LocalScatterSetStore,
+    AssetTagStore, AssetTagStoreError, AssetTags, InMemoryAssetTagStore, InMemoryKitFolder,
+    InMemoryKitStore, InMemoryObjectStore, InMemoryScatterSetStore, Kit, KitAssetKind, KitFolder,
+    KitFolderError, KitImportError, KitImportPorts, KitManifest, KitObject, KitObjectRules,
+    KitPixelsPerCell, KitPlan, KitProgress, KitStore, KitStoreError, KitSummary, KitTexture,
+    LocalAssetTagStore, LocalKitFolder, LocalKitStore, LocalObjectStore, LocalScatterSetStore,
     MAX_KIT_IMAGES, MAX_UPLOAD_WIDTH, MIN_UPLOAD_WIDTH, ManifestProblem, ObjectPack, ObjectStore,
     ObjectStoreError, ObjectTheme, OriginalPixels, PackObject, PlannedAsset, ScatterSet,
     ScatterSetError, ScatterSetName, ScatterSetStore, ScatterSetStoreError, SetBrush, SetObject,
-    SkipReason, SkippedFile, UploadedObject, import_kit,
+    SkipReason, SkippedFile, TagCount, UploadedObject, import_kit,
 };
 pub use openings::OpeningPack;
 pub use textures::{

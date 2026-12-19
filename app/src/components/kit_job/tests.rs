@@ -272,6 +272,33 @@ fn every_manifest_problem_has_its_own_text() {
             "o raio da luz em pilar.png precisa ir de 0,5 a 40",
         ),
     ];
+    assert_refusals(cases);
+}
+
+#[test]
+fn every_tag_problem_has_its_own_text() {
+    use daidalos_core::library::TagName;
+    let at = || "pilar.png".to_owned();
+    let source = TagName::new("").expect_err("blank tag");
+    let blank = ManifestProblem::Tag {
+        at: at(),
+        value: String::new(),
+        source,
+    };
+    let crowded = ManifestProblem::TooManyTags {
+        at: at(),
+        count: 21,
+    };
+    assert_refusals([
+        (
+            blank,
+            "cada tag em pilar.png precisa ter de 1 a 40 caracteres",
+        ),
+        (crowded, "pilar.png aceita no máximo 20 tags"),
+    ]);
+}
+
+fn assert_refusals(cases: impl IntoIterator<Item = (ManifestProblem, &'static str)>) {
     for (problem, text) in cases {
         let done = KitSummary {
             manifest_problem: Some(problem),

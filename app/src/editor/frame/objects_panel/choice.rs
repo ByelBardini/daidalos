@@ -86,6 +86,7 @@ impl ObjectChoice {
     ///     size: ObjectSize::new(1.0, 1.0)?,
     ///     light: None,
     ///     blocks_light: true,
+    ///     tags: vec![],
     /// };
     /// assert!(ObjectChoice::of_kit(&pillar).blocks_light);
     /// # Ok::<(), Box<dyn std::error::Error>>(())

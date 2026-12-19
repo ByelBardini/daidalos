@@ -6,6 +6,7 @@ mod kits;
 mod pack;
 mod scatter_sets;
 mod store;
+mod tags;
 
 pub use kits::{
     InMemoryKitFolder, InMemoryKitStore, Kit, KitAssetKind, KitFolder, KitFolderError,
@@ -22,4 +23,8 @@ pub use scatter_sets::{
 pub use store::{
     InMemoryObjectStore, LocalObjectStore, MAX_UPLOAD_WIDTH, MIN_UPLOAD_WIDTH, ObjectStore,
     ObjectStoreError, UploadedObject,
+};
+pub use tags::{
+    AssetTagStore, AssetTagStoreError, AssetTags, InMemoryAssetTagStore, LocalAssetTagStore,
+    TagCount,
 };

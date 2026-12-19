@@ -25,6 +25,7 @@ fn scattered_from_kit(light: Option<LightSource>, blocks_light: bool) -> Vec<Pla
         size: ObjectSize::new(1.0, 1.0).expect("valid size"),
         light,
         blocks_light,
+        tags: Vec::new(),
     }));
     painting.begin(point(1.0, 5.0), 7);
     painting.extend(point(8.0, 5.0));

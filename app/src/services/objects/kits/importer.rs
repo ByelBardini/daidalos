@@ -417,6 +417,7 @@ impl<'a> KitDraft<'a> {
             size,
             light: entry.light,
             blocks_light: entry.blocks_light,
+            tags: entry.tags.clone(),
         })
     }
 
