@@ -205,8 +205,9 @@ pub(super) fn use_cancel_gestures_on_change(
 /// Dispersão, Luz e Área de luz (`sized_area`), Shift+roda muda o tamanho. Com `scatters` (a Dispersão), o
 /// arraste esquerdo espalha os marcados de `scatter` e sair do viewport desiste.
 /// Com `lights` (a ferramenta Luz), o clique esquerdo põe a luz de `lamp`.
-/// Com `paints` (Pincel, Célula ou Borracha numa camada de Chão), o arraste
-/// esquerdo pinta por `painting`: soltar ou sair do viewport grava o traço.
+/// Com `paints` (Pincel ou Célula numa camada de Chão, Borracha em qualquer
+/// camada que aceite edição), o arraste esquerdo pinta ou apaga por
+/// `painting`: soltar ou sair do viewport grava o traço.
 /// Com `overlay`, o estado da leitura no lugar do mapa; `notice` (o aviso do
 /// salvamento) fica no topo, por cima do mapa, e `style_bar` (a barra de
 /// estilo) flutua centrada no topo, abaixo do aviso.
@@ -262,6 +263,7 @@ pub(super) fn ViewportPane(
         None => view.viewport_class(hand_pans).to_owned(),
     };
     let (document, selection) = selecting.shown(editing, document);
+    let document = painting.previewed(document, paints);
     let sized = SizedTools {
         paints,
         painting,

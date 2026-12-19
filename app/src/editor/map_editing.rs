@@ -408,8 +408,8 @@ impl MapEditing {
     }
 
     /// Por que a ferramenta não pode agir na camada ativa; `None` quando pode.
-    /// Sem camada, travada e oculta vencem o tipo errado; Selecionar e Mão só
-    /// sofrem as três primeiras.
+    /// Sem camada, travada e oculta vencem o tipo errado; Selecionar, Mão e
+    /// Borracha (age em qualquer camada) só sofrem as três primeiras.
     ///
     /// # Examples
     ///
@@ -431,7 +431,7 @@ impl MapEditing {
         if let Some(block) = self.active_layer_block() {
             return Some(block);
         }
-        let needs = LayerKind::needed_by(tool)?;
+        let needs = LayerKind::needed_by(tool).filter(|_| tool != EditorTool::Eraser)?;
         let layer = self.active_layer_ref()?;
         (LayerKind::of(layer) != needs).then(|| LayerBlock::WrongKind {
             name: layer.name().clone(),

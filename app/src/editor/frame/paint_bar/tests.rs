@@ -6,6 +6,7 @@ use daidalos_core::document::{
 };
 
 use super::*;
+use crate::editor::map_editing::LayerKind;
 use crate::i18n::Translator;
 use crate::routes::library::fixtures::dom_events::{Listeners, mount, mouse, rerender, type_text};
 
@@ -248,10 +249,66 @@ fn picking_a_color_emits_the_new_paint() {
 }
 
 #[test]
-fn the_item_eraser_has_its_own_status_hint() {
-    let hint = mode_hint_key(EditorTool::Eraser, &item_eraser());
-    assert_eq!(hint, Some("editor-tool-eraser-item-hint"));
-    assert_eq!(mode_hint_key(EditorTool::Brush, &item_eraser()), None);
+fn each_layer_has_its_own_eraser_hint() {
     let piece = PaintSettings::default();
-    assert_eq!(mode_hint_key(EditorTool::Eraser, &piece), None);
+    let marker = Some("editor-tool-eraser-marker-hint");
+    let cases = [
+        (LayerKind::Floor, None, Some("editor-tool-eraser-item-hint")),
+        (
+            LayerKind::Walls,
+            Some("editor-tool-eraser-wall-hint"),
+            Some("editor-tool-eraser-wall-item-hint"),
+        ),
+        (LayerKind::Objects, marker, marker),
+        (LayerKind::Lighting, marker, marker),
+        (LayerKind::Notes, marker, marker),
+    ];
+    for (layer, by_piece, by_item) in cases {
+        let eraser = EditorTool::Eraser;
+        assert_eq!(mode_hint_key(eraser, layer, &piece), by_piece, "{layer:?}");
+        assert_eq!(
+            mode_hint_key(eraser, layer, &item_eraser()),
+            by_item,
+            "{layer:?}"
+        );
+        assert_eq!(mode_hint_key(EditorTool::Brush, layer, &piece), None);
+    }
+}
+
+#[component]
+fn OnLayer(layer: LayerKind) -> Element {
+    rsx! {
+        PaintBar {
+            tool: PaintTool::Eraser,
+            settings: PaintSettings::default(),
+            layer,
+            on_change: |_| {},
+        }
+    }
+}
+
+#[test]
+fn the_eraser_bar_shows_only_what_the_layer_uses() {
+    let cases = [
+        (LayerKind::Floor, true, true),
+        (LayerKind::Walls, true, false),
+        (LayerKind::Objects, false, false),
+        (LayerKind::Lighting, false, false),
+        (LayerKind::Notes, false, false),
+    ];
+    for (layer, modes, softness) in cases {
+        let mut dom = VirtualDom::new_with_props(OnLayer, OnLayerProps { layer });
+        dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.contains("style-bar__title\">Borracha"), "{layer:?}");
+        assert_eq!(html.contains("role=\"radiogroup\""), modes, "{layer:?}");
+        assert_eq!(html.contains("aria-label=\"Largura\""), modes, "{layer:?}");
+        assert_eq!(
+            html.contains("aria-label=\"Desfoque\""),
+            softness,
+            "{layer:?}"
+        );
+        assert_eq!(html.contains("style-bar__divider"), modes, "{layer:?}");
+    }
 }

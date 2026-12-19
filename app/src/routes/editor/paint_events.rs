@@ -51,17 +51,18 @@ pub(super) fn paint_bar(painting: PaintGestureState, tool: PaintTool) -> Element
         PaintBar {
             tool,
             settings: painting.settings(),
+            layer: painting.layer_kind(),
             on_change: move |next| painting.set_settings(next),
         }
     }
 }
 
-/// A dica do rodapé da borracha em "Item inteiro".
+/// A dica do rodapé da borracha, que muda com a camada e o modo.
 pub(super) fn paint_hint_key(
     painting: PaintGestureState,
     active: EditorTool,
 ) -> Option<&'static str> {
-    mode_hint_key(active, &painting.settings())
+    mode_hint_key(active, painting.layer_kind(), &painting.settings())
 }
 
 #[cfg(test)]

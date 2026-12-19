@@ -146,6 +146,7 @@ mod autosave;
 mod clipboard;
 mod closing;
 mod drawing;
+mod erasing;
 mod export;
 mod export_area;
 mod grid;
