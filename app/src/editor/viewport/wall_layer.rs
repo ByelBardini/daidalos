@@ -1,17 +1,20 @@
 //! As camadas de Paredes no viewport: cada parede vira os trechos sem os vãos
-//! (`wall_pieces` do core) como `polyline`, com a porta e a janela em vetor no
-//! vão. Mesmo culling do Chão; toda posição de tela sai da [`Camera`].
+//! (`wall_pieces` do core) como `polyline`, com o sprite da porta e da janela
+//! no vão. Mesmo culling do Chão; toda posição de tela sai da [`Camera`].
+
+mod openings;
 
 use std::fmt::Write as _;
 
-use daidalos_core::document::{
-    LayerId, MapDocument, Opening, OpeningId, OpeningKind, Wall, WallId, WallSegment,
-};
-use daidalos_core::geometry::{WorldPoint, WorldRect, wall_pieces};
+use daidalos_core::document::{LayerId, MapDocument, OpeningSprite, Wall, WallId};
+use daidalos_core::geometry::{WorldPoint, WorldRect, opening_layout, wall_pieces};
 use dioxus::prelude::*;
 
+use openings::{MapOpening, SpriteDef, opening_svg};
+pub use openings::{OpeningSvg, SliceSvg};
+
 use super::texture_defs::TextureDefs;
-use crate::editor::camera::{Camera, CameraError, ScreenPoint, ViewportSize};
+use crate::editor::camera::{Camera, CameraError, ViewportSize};
 use crate::editor::map_editing::LayerKind;
 
 /// Espessura mínima da parede na tela: abaixo disso ela some.
@@ -24,6 +27,8 @@ pub struct WallLayerSvg {
     pub id: LayerId,
     /// A opacidade da camada, de 0 a 1.
     pub opacity: f32,
+    /// Os sprites que nenhuma camada de baixo definiu: saem no `<defs>` daqui.
+    pub sprites: Vec<OpeningSprite>,
     /// As paredes que tocam a vista, de baixo para cima.
     pub walls: Vec<WallSvg>,
 }
@@ -37,7 +42,7 @@ pub struct WallSvg {
     pub pieces: Vec<String>,
     /// `#rrggbb` ou `url(#padrão)`.
     pub paint: String,
-    /// A cor lisa da parede, para o contorno da porta e da janela.
+    /// A cor lisa da parede, para os batentes da porta e da janela.
     pub edge: String,
     /// A espessura em pixels (mínimo 0,5).
     pub width: f32,
@@ -45,21 +50,6 @@ pub struct WallSvg {
     pub texture_missing: bool,
     /// As portas e janelas.
     pub openings: Vec<OpeningSvg>,
-}
-
-/// Uma porta ou janela na tela: um retângulo no vão, girado como o segmento.
-#[derive(Debug, Clone, PartialEq)]
-pub struct OpeningSvg {
-    /// A abertura (a chave do `rsx!`).
-    pub id: OpeningId,
-    /// Porta ou janela.
-    pub kind: OpeningKind,
-    /// O centro do vão, em pixels.
-    pub center: ScreenPoint,
-    /// O comprimento do vão, em pixels.
-    pub length: f32,
-    /// O ângulo do segmento, em graus.
-    pub angle: f32,
 }
 
 /// As camadas de Paredes **visíveis** na tela, de baixo para cima, cada uma só
@@ -103,6 +93,7 @@ pub(super) fn wall_layers(
     defs: &mut TextureDefs<'_>,
 ) -> Result<Vec<WallLayerSvg>, CameraError> {
     let mut layers = Vec::new();
+    let mut defined = Vec::new();
     let visible = document
         .layers()
         .iter()
@@ -117,6 +108,7 @@ pub(super) fn wall_layers(
         layers.push(WallLayerSvg {
             id: layer.id(),
             opacity: layer.opacity().get(),
+            sprites: undefined_sprites(&walls, &mut defined),
             walls,
         });
     }
@@ -136,7 +128,25 @@ fn touches_view(wall: &Wall, view: WorldRect) -> Result<bool, CameraError> {
     });
     let min = WorldPoint::new(left - half, top - half)?;
     let max = WorldPoint::new(right + half, bottom + half)?;
-    Ok(WorldRect::from_corners(min, max).intersects(view))
+    let body = WorldRect::from_corners(min, max);
+    let drawn = wall
+        .openings()
+        .iter()
+        .filter_map(|opening| opening_layout(wall, opening))
+        .fold(body, |acc, layout| acc.union(layout.bounds));
+    Ok(drawn.intersects(view))
+}
+
+/// Os sprites de `walls` fora de `defined`, que passa a contê-los.
+fn undefined_sprites(walls: &[WallSvg], defined: &mut Vec<OpeningSprite>) -> Vec<OpeningSprite> {
+    let mut found = Vec::new();
+    for opening in walls.iter().flat_map(|wall| &wall.openings) {
+        if !defined.contains(&opening.sprite) {
+            defined.push(opening.sprite);
+            found.push(opening.sprite);
+        }
+    }
+    found
 }
 
 fn wall_svg(
@@ -149,12 +159,11 @@ fn wall_svg(
         .iter()
         .map(|piece| piece_points(camera, piece))
         .collect::<Result<_, _>>()?;
-    let segments: Vec<WallSegment> = wall.segments().collect();
     let mut openings = Vec::new();
     for opening in wall.openings() {
         // A `Wall` garante o índice; sem o segmento não há onde desenhar.
-        if let Some(segment) = segments.get(opening.segment) {
-            openings.push(opening_svg(camera, *segment, opening)?);
+        if let Some(layout) = opening_layout(wall, opening) {
+            openings.push(opening_svg(camera, opening, &layout)?);
         }
     }
     Ok(WallSvg {
@@ -179,24 +188,6 @@ fn piece_points(camera: Camera, piece: &[WorldPoint]) -> Result<String, CameraEr
     Ok(text)
 }
 
-fn opening_svg(
-    camera: Camera,
-    segment: WallSegment,
-    opening: &Opening,
-) -> Result<OpeningSvg, CameraError> {
-    let dx = segment.end.x() - segment.start.x();
-    let dy = segment.end.y() - segment.start.y();
-    let along = opening.center.get();
-    let center = segment.start.offset(dx * along, dy * along)?;
-    Ok(OpeningSvg {
-        id: opening.id,
-        kind: opening.kind,
-        center: camera.world_to_screen(center)?,
-        length: opening.width.get() * camera.zoom().get(),
-        angle: dy.atan2(dx).to_degrees(),
-    })
-}
-
 /// O `g.map-layer` de uma camada de Paredes.
 #[component]
 pub(super) fn WallGroup(layer: WallLayerSvg) -> Element {
@@ -204,6 +195,13 @@ pub(super) fn WallGroup(layer: WallLayerSvg) -> Element {
         g {
             class: "map-layer",
             opacity: "{layer.opacity}",
+            if !layer.sprites.is_empty() {
+                defs {
+                    for sprite in layer.sprites {
+                        SpriteDef { key: "{sprite:?}", sprite }
+                    }
+                }
+            }
             for wall in layer.walls {
                 MapWall { key: "{wall.id}", wall }
             }
@@ -229,31 +227,7 @@ fn MapWall(wall: WallSvg) -> Element {
             }
         }
         for opening in wall.openings {
-            MapOpening { key: "{opening.id}", opening, height: width, edge: wall.edge.clone() }
-        }
-    }
-}
-
-/// A porta é a folha fechada no vão; a janela, o vidro com a linha central.
-#[component]
-fn MapOpening(opening: OpeningSvg, height: f32, edge: String) -> Element {
-    let (cx, cy) = (opening.center.x(), opening.center.y());
-    let (x, y) = (cx - opening.length / 2.0, cy - height / 2.0);
-    let end = x + opening.length;
-    let turn = format!("rotate({} {cx} {cy})", opening.angle);
-    let class = match opening.kind {
-        OpeningKind::Door => "wall-door",
-        OpeningKind::Window => "wall-window",
-    };
-    rsx! {
-        g {
-            class,
-            transform: turn,
-            stroke: edge,
-            rect { x: "{x}", y: "{y}", width: "{opening.length}", height: "{height}" }
-            if opening.kind == OpeningKind::Window {
-                line { x1: "{x}", y1: "{cy}", x2: "{end}", y2: "{cy}" }
-            }
+            MapOpening { key: "{opening.id}", opening, edge: wall.edge.clone() }
         }
     }
 }

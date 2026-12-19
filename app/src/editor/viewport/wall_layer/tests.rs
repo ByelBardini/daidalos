@@ -3,8 +3,9 @@ use std::sync::Arc;
 
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{
-    Color, ContentHash, DocumentName, GridSettings, Layer, LayerName, Opacity, OpeningSprite,
-    OpeningWidth, Paint, SegmentFraction, TextureId, TextureRef, TextureScale, WallThickness,
+    Color, ContentHash, DocumentName, GridSettings, Layer, LayerName, Opacity, Opening, OpeningId,
+    OpeningKind, OpeningSprite, OpeningWidth, Paint, SegmentFraction, TextureId, TextureRef,
+    TextureScale, WallThickness,
 };
 use daidalos_core::geometry::PixelsPerCell;
 use uuid::Uuid;
@@ -31,7 +32,7 @@ fn opening(kind: OpeningKind) -> Opening {
         segment: 0,
         center: SegmentFraction::MIDDLE,
         width: OpeningWidth::DEFAULT,
-        sprite: OpeningSprite::DoorWood,
+        sprite: OpeningSprite::default_for(kind),
         open: false,
         flip_x: false,
         flip_y: false,
@@ -110,41 +111,127 @@ fn straight_wall_is_a_mitered_polyline_of_the_thickness_in_pixels() {
     assert!(html.contains("stroke-linejoin=\"miter\""), "{html}");
 }
 
+/// As fatias na ordem em que saem: `(matrix, viewBox)`.
+fn slices_of(html: &str) -> Vec<(&str, &str)> {
+    fn attribute<'a>(chunk: &'a str, name: &str) -> &'a str {
+        let value = &chunk[chunk.find(name).unwrap() + name.len()..];
+        &value[..value.find('"').unwrap()]
+    }
+    html.split("<g transform=\"matrix(")
+        .skip(1)
+        .map(|chunk| {
+            let matrix = &chunk[..chunk.find(')').unwrap()];
+            (matrix, attribute(chunk, "viewBox=\""))
+        })
+        .collect()
+}
+
 #[test]
-fn door_splits_the_wall_and_fills_the_gap_with_a_leaf() {
+fn closed_door_is_three_slices_of_the_sprite_between_two_jambs() {
     let html = render(solid(vec![opening(OpeningKind::Door)]));
     assert_eq!(html.matches("<polyline").count(), 2, "{html}");
     assert!(html.contains("class=\"wall-door\""), "{html}");
-    assert!(
-        html.contains("<rect x=\"245\" y=\"133\" width=\"70\" height=\"14\""),
+    assert!(html.contains("href=\"data:image/png;base64,"), "{html}");
+    assert_eq!(
+        slices_of(&html),
+        [
+            ("17.500 0.000 0.000 39.200 245.000 120.400", "0 0 70 160"),
+            ("35.000 0.000 0.000 39.200 262.500 120.400", "70 0 140 160"),
+            ("17.500 0.000 0.000 39.200 297.500 120.400", "210 0 70 160"),
+        ],
         "{html}"
     );
-    assert!(!html.contains("<line"), "{html}");
+    for jamb in [
+        "245.0,129.5 250.6,129.5 250.6,150.5 245.0,150.5",
+        "315.0,129.5 309.4,129.5 309.4,150.5 315.0,150.5",
+    ] {
+        let polygon = format!("<polygon points=\"{jamb}\" fill=\"#5b564d\"");
+        assert!(html.contains(&polygon), "{html}");
+    }
 }
 
 #[test]
-fn window_is_a_glass_rect_with_a_center_line() {
+fn window_uses_its_own_sprite_inside_the_window_group() {
     let html = render(solid(vec![opening(OpeningKind::Window)]));
     assert!(html.contains("class=\"wall-window\""), "{html}");
-    assert!(
-        html.contains("<line x1=\"245\" y1=\"140\" x2=\"315\" y2=\"140\""),
+    assert!(html.contains("id=\"opening-sprite-WindowGlass\""), "{html}");
+    let uses = html.matches("href=\"#opening-sprite-WindowGlass\"").count();
+    assert_eq!(uses, 3, "{html}");
+}
+
+#[test]
+fn open_mirrored_door_swings_from_the_other_end_to_the_other_side() {
+    let door = Opening {
+        open: true,
+        flip_x: true,
+        flip_y: true,
+        ..opening(OpeningKind::Door)
+    };
+    let html = render(solid(vec![door]));
+    assert_eq!(
+        slices_of(&html)[0],
+        ("0.000 -17.500 39.200 0.000 295.400 140.000", "0 0 70 160"),
         "{html}"
     );
 }
 
 #[test]
-fn opening_turns_with_its_segment() {
+fn two_equal_doors_in_two_layers_share_one_definition() {
+    let mut map = map_with(solid(vec![opening(OpeningKind::Door)]));
+    let other = LayerId::from_uuid(Uuid::from_u128(6));
+    let layer = Layer::walls_layer(other, LayerName::new("Outras").unwrap());
+    EditCommand::AddLayer { layer, index: 2 }
+        .apply(&mut map)
+        .unwrap();
+    let door = Opening {
+        id: OpeningId::from_uuid(Uuid::from_u128(10)),
+        ..opening(OpeningKind::Door)
+    };
     let wall = Wall::new(
-        WallId::from_uuid(Uuid::from_u128(1)),
-        vec![point(2.0, 1.0), point(2.0, 5.0)],
+        WallId::from_uuid(Uuid::from_u128(2)),
+        vec![point(1.0, 5.0), point(7.0, 5.0)],
         false,
         WallThickness::DEFAULT,
         Paint::Solid(STONE),
-        vec![opening(OpeningKind::Door)],
+        vec![door],
     )
     .unwrap();
-    let html = render(wall);
-    assert!(html.contains("transform=\"rotate(90 140 210)\""), "{html}");
+    EditCommand::AddWall { layer: other, wall }
+        .apply(&mut map)
+        .unwrap();
+    let html = render_with(map, None);
+    assert_eq!(html.matches("data:image/png").count(), 1, "{html}");
+    let defined = "<defs><image id=\"opening-sprite-DoorWood\"";
+    assert!(html.contains(defined), "{html}");
+    let uses = html.matches("href=\"#opening-sprite-DoorWood\"").count();
+    assert_eq!(uses, 6, "{html}");
+}
+
+/// Parede acima da vista: só a folha aberta, de 4 células, chega nela.
+fn wall_above_the_view(open: bool) -> Wall {
+    let door = Opening {
+        width: OpeningWidth::new(4.0).unwrap(),
+        open,
+        ..opening(OpeningKind::Door)
+    };
+    Wall::new(
+        WallId::from_uuid(Uuid::from_u128(1)),
+        vec![point(1.0, -2.0), point(7.0, -2.0)],
+        false,
+        WallThickness::DEFAULT,
+        Paint::Solid(STONE),
+        vec![door],
+    )
+    .unwrap()
+}
+
+#[test]
+fn culling_keeps_a_wall_whose_open_leaf_alone_is_in_view() {
+    assert_eq!(
+        only_walls(&map_with(wall_above_the_view(false))),
+        Vec::new()
+    );
+    assert_eq!(only_walls(&map_with(wall_above_the_view(true))).len(), 1);
 }
 
 fn textured(texture: TextureRef) -> Wall {

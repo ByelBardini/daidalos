@@ -1,13 +1,14 @@
 //! A abertura selecionada, sem UI: as duas pontas (que mudam a largura), o
-//! meio (que desliza pela parede e troca de segmento ou parede) e a troca
-//! Porta ↔ Janela. Quem valida o encaixe é o core.
+//! meio (que desliza pela parede e troca de segmento ou parede) e as mudanças
+//! da barra (tipo, desenho, aberta e espelhos). Quem valida o encaixe é o core.
 
 use daidalos_core::document::{
-    Opening, OpeningId, OpeningKind, OpeningWidth, SegmentFraction, Wall, WallId, WallSegment,
+    Opening, OpeningId, OpeningWidth, SegmentFraction, Wall, WallId, WallSegment,
 };
 use daidalos_core::geometry::{WorldPoint, nearest_segment};
 
 use crate::editor::camera::{Camera, ScreenPoint};
+use crate::editor::opening_placing::OpeningEdit;
 use crate::editor::wall_selection::{WALL_REACH_PX, WallSelection};
 
 /// Até onde o meio arrastado pega outro segmento, em células.
@@ -274,15 +275,16 @@ impl OpeningDrag {
     }
 }
 
-/// A parede com a abertura `id` virando `kind`; sem a abertura ou já desse
-/// tipo, `None`.
+/// A parede com a mudança `edit` na abertura `id`; sem a abertura ou sem nada
+/// a mudar, `None`.
 #[must_use]
-pub fn with_kind(walls: &[Wall], id: OpeningId, kind: OpeningKind) -> Option<Wall> {
+pub fn with_edit(walls: &[Wall], id: OpeningId, edit: OpeningEdit) -> Option<Wall> {
     let (wall, opening) = find(walls, id)?;
-    if opening.kind == kind {
+    let next = edit.applied(opening);
+    if next == *opening {
         return None;
     }
-    wall.with_opening_replaced(id, opening.with_kind(kind)).ok()
+    wall.with_opening_replaced(id, next).ok()
 }
 
 #[cfg(test)]

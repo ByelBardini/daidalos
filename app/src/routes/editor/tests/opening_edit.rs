@@ -1,6 +1,6 @@
 //! A abertura selecionada pela moldura: alças, largura, deslizar e a barra.
 
-use daidalos_core::document::{LayerId, Opening, OpeningKind};
+use daidalos_core::document::{LayerId, Opening, OpeningKind, OpeningSprite};
 use dioxus::core::ElementId;
 use dioxus::html::Modifiers;
 use dioxus::prelude::*;
@@ -8,7 +8,7 @@ use dioxus::prelude::*;
 use super::drawing::{Hand, Snapshot, click, drag, pan_one_cell, pointer, watched_frame};
 use super::map_editing::press;
 use super::walls::press_key;
-use crate::routes::library::fixtures::dom_events::{Listeners, mouse};
+use crate::routes::library::fixtures::dom_events::{Listeners, mouse, rerender};
 
 struct Scene {
     dom: VirtualDom,
@@ -133,4 +133,44 @@ fn the_bar_turns_the_door_into_a_window_in_one_step() {
     assert!(scene.html().contains(marked), "{}", scene.html());
     scene.undo();
     assert_eq!(scene.door().kind, OpeningKind::Door);
+}
+
+#[test]
+fn x_and_y_turn_the_selected_door_one_step_each() {
+    let mut scene = scene();
+    click(&mut scene.dom, scene.viewport, (420.0, 140.0));
+    press(&mut scene.dom, scene.frame, "x", Modifiers::empty());
+    press(&mut scene.dom, scene.frame, "y", Modifiers::empty());
+    assert!(scene.door().flip_x && scene.door().flip_y);
+    scene.undo();
+    assert!(scene.door().flip_x && !scene.door().flip_y);
+    scene.undo();
+    assert!(!scene.door().flip_x);
+}
+
+#[test]
+fn x_without_a_selected_opening_changes_nothing() {
+    let mut scene = scene();
+    press(&mut scene.dom, scene.frame, "x", Modifiers::empty());
+    assert!(!scene.door().flip_x);
+}
+
+#[test]
+fn the_bar_buttons_change_the_selected_door_one_step_each() {
+    let mut scene = scene();
+    let bar = scene.at("mousedown", (420.0, 140.0));
+    scene.at("mouseup", (420.0, 140.0));
+    for label in ["Trocar o lado da dobradiça (X)", "Porta dupla", "Aberta"] {
+        mouse(&scene.dom, "click", bar.with_attr("aria-label", label));
+        rerender(&mut scene.dom);
+    }
+    let door = scene.door();
+    assert_eq!(door.sprite, OpeningSprite::DoorDouble);
+    assert!(door.open && door.flip_x, "{door:?}");
+    scene.undo();
+    assert!(!scene.door().open);
+    scene.undo();
+    assert_eq!(scene.door().sprite, OpeningSprite::DoorWood);
+    scene.undo();
+    assert!(!scene.door().flip_x);
 }

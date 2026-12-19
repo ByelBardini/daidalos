@@ -27,7 +27,7 @@ mod viewport_pane;
 
 use std::rc::Rc;
 
-use daidalos_core::document::{MapDocument, OpeningKind};
+use daidalos_core::document::MapDocument;
 use dioxus::prelude::*;
 
 use self::autosave::{LeavePrompt, MapSaving, use_leave_guard, use_map_saving, use_opened_map};
@@ -45,7 +45,7 @@ use self::save_notice::{SaveNotice, vertex_refusal_text};
 use self::status_hint::blocked_hint;
 use self::status_hint::status_hint;
 use self::stress::{StressState, use_scene_mode};
-use self::style_dock::{NextStyle, Selected, style_bar, use_selection_style};
+use self::style_dock::{NextStyle, Selected, next_opening_key, style_bar, use_selection_style};
 use self::view_state::{MapLook, ViewState};
 use self::viewport_pane::{
     AreaToolState, DrawingState, LightToolState, ObjectToolState, PaintGestureState,
@@ -61,6 +61,7 @@ use crate::editor::frame::{
 use crate::editor::history_keys::{HistoryAction, history_action};
 use crate::editor::map_editing::{LayerKind, MapEditing};
 use crate::editor::navigation_keys::navigation_action;
+use crate::editor::opening_placing::OpeningChoice;
 use crate::editor::pan_gesture::is_pan_key;
 use crate::editor::selection_gesture::selection_key;
 use crate::editor::tool::EditorTool;
@@ -236,7 +237,7 @@ fn EditorFrame(
     let mut snap_on = use_signal(|| true);
     let next_shape = use_signal(ShapeStyle::default);
     let next_wall = use_signal(WallStyle::default);
-    let next_opening = use_signal(|| OpeningKind::Door);
+    let next_opening = use_signal(OpeningChoice::default);
     let note_link = NoteLink::use_provide(editing);
     let drawing = DrawingState::use_new();
     let area = AreaToolState::use_new(editing, drawing);
@@ -280,7 +281,7 @@ fn EditorFrame(
     let selection_hint = selected.as_ref().map(|shown| shown.hint_key(group.whole));
     let hint = status_hint(&translator, stopped, block.as_ref(), selection_hint).or_else(|| {
         let opens = active() == EditorTool::OpeningTool;
-        opens.then(|| drawing.opening_hint(&translator, next_opening()))
+        opens.then(|| drawing.opening_hint(&translator, next_opening().kind()))
     });
     let hint = hint.or_else(|| {
         let empty = scatters && scatter.nothing_chosen();
@@ -389,6 +390,12 @@ fn EditorFrame(
                     tip_shown.set(false);
                     return;
                 }
+                let opens = editable && active() == EditorTool::OpeningTool;
+                let next = opens.then_some(next_opening);
+                if next_opening_key(next, &event.key(), event.modifiers()) {
+                    tip_shown.set(false);
+                    return;
+                }
                 if let Some(used) = drawing.key(&event.key()) {
                     // Enter não pode apertar o botão em foco; Backspace não volta.
                     event.prevent_default();
@@ -430,7 +437,7 @@ fn EditorFrame(
             ViewportPane {
                 view,
                 scene: stress.scene.clone(),
-                document: map,
+                document: drawing.previewed(map, editing, next_opening()),
                 look,
                 overlay,
                 notice,

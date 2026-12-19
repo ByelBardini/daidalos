@@ -52,7 +52,7 @@ pub use shape_layer::{LayerSvg, ScreenShape, ShapeSvg, SvgStroke, layer_shapes};
 use stress_layer::StressLayer;
 pub use stress_layer::{visible_objects, wall_path, wall_stroke_width};
 pub use texture_defs::{PaintSvg, PatternSvg, TextureDataCache, TextureDefs};
-pub use wall_layer::{OpeningSvg, WallLayerSvg, WallSvg, wall_layer};
+pub use wall_layer::{OpeningSvg, SliceSvg, WallLayerSvg, WallSvg, wall_layer};
 
 /// Espessura mínima da linha do grid na tela: abaixo disso ela some.
 const MIN_GRID_STROKE_PX: f32 = 0.5;

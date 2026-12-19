@@ -1,9 +1,10 @@
 //! A porta e a janela na moldura: o arraste sobre a parede vira `ReplaceWalls`
 //! na camada de Paredes e o Ctrl+Z a tira.
 
-use daidalos_core::document::{LayerId, Opening, OpeningKind};
+use daidalos_core::document::{LayerId, Opening, OpeningKind, OpeningSprite};
 use dioxus::core::ElementId;
 use dioxus::html::Modifiers;
+use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 
 use super::drawing::{Hand, Snapshot, click, drag, pan_one_cell, pointer, watched_frame};
@@ -119,4 +120,42 @@ fn floor_layer_has_no_opening_gesture() {
     let html = dioxus_ssr::render(&dom);
     assert!(!html.contains("Próxima abertura"), "{html}");
     assert!(!html.contains("draft-opening"), "{html}");
+}
+
+#[test]
+fn the_bar_choice_and_x_and_y_reach_the_placed_opening() {
+    let mut scene = scene();
+    for label in ["Grade de ferro", "Aberta"] {
+        let button = scene.bar.with_attr("aria-label", label);
+        mouse(&scene.dom, "click", button);
+        rerender(&mut scene.dom);
+    }
+    press(&mut scene.dom, scene.frame, "x", Modifiers::empty());
+    press(&mut scene.dom, scene.frame, "y", Modifiers::empty());
+    click(&mut scene.dom, scene.viewport, (350.0, 140.0));
+    let placed = &scene.openings()[0];
+    assert_eq!(placed.sprite, OpeningSprite::DoorGrate);
+    assert!(placed.open && placed.flip_x && placed.flip_y, "{placed:?}");
+}
+
+#[test]
+fn the_preview_draws_the_chosen_sprite_without_touching_the_map() {
+    let mut scene = scene();
+    let drawn = "opening-sprite-DoorGrate";
+    let button = scene.bar.with_attr("aria-label", "Grade de ferro");
+    mouse(&scene.dom, "click", button);
+    rerender(&mut scene.dom);
+    // Sem resize o viewport só desenha o que toca a célula da origem: leva a
+    // origem a (1, 1), o começo da parede.
+    let pan = [(140.0, 140.0), (0.0, 0.0)];
+    let right = Hand {
+        button: MouseButton::Secondary,
+        modifiers: Modifiers::empty(),
+    };
+    drag(&mut scene.dom, scene.viewport, right, pan);
+    let away = scene.send("mousemove", (280.0, 400.0));
+    assert!(!away.contains(drawn), "{away}");
+    let html = scene.send("mousemove", (280.0, 10.0));
+    assert!(html.contains(drawn), "{html}");
+    assert_eq!(scene.openings(), Vec::new());
 }

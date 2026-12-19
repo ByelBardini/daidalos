@@ -232,6 +232,17 @@ editor-opening-next = Próxima abertura
 editor-opening-kind = Tipo da abertura
 editor-opening-door = Porta
 editor-opening-window = Janela
+editor-opening-open = Aberta
+editor-opening-flip-hinge = Trocar o lado da dobradiça (X)
+editor-opening-flip-side = Trocar o lado de abrir (Y)
+editor-opening-sprites = Desenho da abertura
+editor-opening-sprite-door-wood = Porta de madeira
+editor-opening-sprite-door-reinforced = Porta reforçada
+editor-opening-sprite-door-double = Porta dupla
+editor-opening-sprite-door-grate = Grade de ferro
+editor-opening-sprite-window-glass = Janela de vidro
+editor-opening-sprite-window-bars = Janela com grades
+editor-opening-sprite-window-shutter = Janela com venezianas
 editor-opening-width = { $cells ->
     [1] 1 célula
    *[other] { $cells } células
@@ -274,7 +285,7 @@ editor-opening-selection-count = { $count ->
     [one] 1 abertura selecionada
    *[other] { $count } aberturas selecionadas
 }
-editor-opening-selection-hint = Arraste uma ponta para mudar a largura · arraste o meio para deslizar · Del apaga · Ctrl+C copia
+editor-opening-selection-hint = Arraste uma ponta para mudar a largura · arraste o meio para deslizar · X e Y viram · Del apaga · Ctrl+C copia
 editor-light-selection-count = { $count ->
     [one] 1 luz selecionada
    *[other] { $count } luzes selecionadas

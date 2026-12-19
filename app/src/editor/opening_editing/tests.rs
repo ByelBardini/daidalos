@@ -1,8 +1,9 @@
-use daidalos_core::document::{Color, OpeningSprite, Paint, WallThickness};
+use daidalos_core::document::{Color, OpeningKind, OpeningSprite, Paint, WallThickness};
 use daidalos_core::geometry::PixelsPerCell;
 use uuid::Uuid;
 
 use super::*;
+use crate::editor::object_placing::Mirror;
 
 fn point(x: f32, y: f32) -> WorldPoint {
     WorldPoint::new(x, y).expect("finite")
@@ -130,7 +131,41 @@ fn only_a_single_opening_is_handled_and_its_kind_swaps() {
     assert!(handled_opening(&walls, &selected).is_some());
     selected.walls.push(walls[0].id());
     assert_eq!(handled_opening(&walls, &selected), None);
-    let window = with_kind(&walls, id(1), OpeningKind::Window).expect("swaps");
+    let window = with_edit(&walls, id(1), OpeningEdit::Kind(OpeningKind::Window)).expect("swaps");
     assert_eq!(window.openings()[0].kind, OpeningKind::Window);
-    assert_eq!(with_kind(&walls, id(1), OpeningKind::Door), None);
+    assert_eq!(
+        with_edit(&walls, id(1), OpeningEdit::Kind(OpeningKind::Door)),
+        None
+    );
+}
+
+#[test]
+fn switching_the_kind_takes_the_new_default_sprite_and_closes() {
+    let decorated = Opening {
+        sprite: OpeningSprite::DoorGrate,
+        open: true,
+        flip_x: true,
+        ..door(1, 2.0, 1.0)
+    };
+    let walls = one_door(vec![decorated]);
+    let changed =
+        with_edit(&walls, id(1), OpeningEdit::Kind(OpeningKind::Window)).expect("changed");
+    let got = &changed.openings()[0];
+    assert_eq!((got.sprite, got.open), (OpeningSprite::WindowGlass, false));
+    assert!(got.flip_x);
+}
+
+#[test]
+fn flip_open_and_sprite_change_the_selected_door_but_not_a_window_sprite() {
+    let walls = one_door(vec![door(1, 2.0, 1.0)]);
+    let flip = OpeningEdit::Flip(Mirror::Vertical);
+    let flipped = with_edit(&walls, id(1), flip).expect("flips");
+    assert!(flipped.openings()[0].flip_y);
+    let open = with_edit(&walls, id(1), OpeningEdit::Open(true)).expect("opens");
+    assert!(open.openings()[0].open);
+    let grate = OpeningEdit::Sprite(OpeningSprite::DoorGrate);
+    let grated = with_edit(&walls, id(1), grate).expect("redraws");
+    assert_eq!(grated.openings()[0].sprite, OpeningSprite::DoorGrate);
+    let foreign = OpeningEdit::Sprite(OpeningSprite::WindowBars);
+    assert_eq!(with_edit(&walls, id(1), foreign), None);
 }

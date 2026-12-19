@@ -1,14 +1,14 @@
 use daidalos_core::commands::{EditCommand, History};
 use daidalos_core::document::{
     AreaFill, Color, DocumentName, LayerId, ObjectAssetId, ObjectId, ObjectScale, ObjectSize,
-    PlacedObject, Rotation, ShapeId, ShapeStroke, StrokeWidth, TextureId, TextureScale, Wall,
-    WallId, WallThickness,
+    Opening, OpeningId, OpeningSprite, OpeningWidth, PlacedObject, Rotation, SegmentFraction,
+    ShapeId, ShapeStroke, StrokeWidth, TextureId, TextureScale, Wall, WallId, WallThickness,
 };
 use daidalos_core::geometry::{ShapeGeometry, WorldPoint};
 use uuid::Uuid;
 
 use super::*;
-use crate::services::{InMemoryObjectStore, InMemoryTextureStore};
+use crate::services::{InMemoryObjectStore, InMemoryTextureStore, OpeningPack};
 
 fn point(x: f32, y: f32) -> WorldPoint {
     WorldPoint::new(x, y).expect("inside the world")
@@ -162,4 +162,43 @@ fn pack_object_is_delivered_and_the_absent_ones_are_none() {
     assert_eq!(assets.object(&builtin_object("barril")), Some(barrel));
     assert_eq!(assets.object(&missing_object), None);
     assert_eq!(assets.texture(&missing_texture), None);
+}
+
+fn opening(number: u128, sprite: OpeningSprite, center: f32) -> Opening {
+    Opening {
+        id: OpeningId::from_uuid(Uuid::from_u128(number)),
+        kind: sprite.kind(),
+        segment: 0,
+        center: SegmentFraction::new(center).expect("inside the segment"),
+        width: OpeningWidth::DEFAULT,
+        sprite,
+        open: false,
+        flip_x: false,
+        flip_y: false,
+    }
+}
+
+#[test]
+fn sprite_of_each_opening_of_the_map_is_delivered_and_no_other() {
+    let wall = Wall::new(
+        WallId::from_uuid(Uuid::from_u128(2)),
+        vec![point(0.0, 0.0), point(6.0, 0.0)],
+        false,
+        WallThickness::DEFAULT,
+        paint(builtin_texture("pedra-lisa")),
+        vec![
+            opening(3, OpeningSprite::DoorReinforced, 0.25),
+            opening(4, OpeningSprite::WindowBars, 0.75),
+        ],
+    )
+    .expect("two openings that fit");
+    let mut map = empty_map();
+    let layer = LayerId::SECOND;
+    run(&mut map, EditCommand::AddWall { layer, wall });
+    let assets = load(&map, &InMemoryTextureStore::default());
+    for sprite in [OpeningSprite::DoorReinforced, OpeningSprite::WindowBars] {
+        let expected = OpeningPack::bytes(sprite);
+        assert_eq!(assets.opening_sprite(sprite), Some(expected), "{sprite:?}");
+    }
+    assert_eq!(assets.opening_sprite(OpeningSprite::DoorWood), None);
 }
