@@ -283,7 +283,7 @@ fn a_cancelled_save_dialog_changes_nothing() {
     let sink = Arc::new(InMemoryExportSink::default());
     let fixture = Fixture::new(vec![None], sink);
     let mut chosen = options();
-    chosen.grid = false;
+    chosen.format = ImageFormat::WebpLossless;
     fixture.driver.start(&room("Cripta", 2.0), chosen, "Cripta");
     assert_eq!(fixture.status(), ExportStatus::Idle);
     assert_eq!(fixture.executor.held(), 0);
@@ -298,7 +298,7 @@ fn the_chosen_options_are_remembered_for_the_next_export() {
     fixture.driver.start(&room("Cripta", 2.0), chosen, "Cripta");
     let memory = *fixture.memory.peek();
     assert_eq!(memory.format, FormatChoice::Webp);
-    assert!(memory.lossless && !memory.grid && !memory.lighting);
+    assert!(memory.lossless && !memory.lighting);
 }
 
 #[test]

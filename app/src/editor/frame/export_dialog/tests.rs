@@ -8,7 +8,7 @@ use daidalos_core::geometry::{CellCoord, PixelsPerCell};
 
 use super::*;
 use crate::editor::export_options::FormatChoice;
-use crate::editor::export_options::fixtures::{add_notes, check_box, room_map, run};
+use crate::editor::export_options::fixtures::{add_notes, check_box, hide_grid, room_map, run};
 use crate::i18n::Translator;
 use crate::i18n::recording::RecordingSubscriber;
 use crate::routes::library::fixtures::dom_events::{Listeners, mount, mouse, rerender, type_text};
@@ -436,4 +436,37 @@ fn the_legend_over_the_webp_limit_blocks_the_export() {
     let html = dioxus_ssr::render(&dom);
     assert!(html.contains("O WebP vai até 16.383 px de lado."), "{html}");
     assert!(disabled(&html, "Exportar…"), "{html}");
+}
+
+/// Se a caixa "Grid" sai marcada no HTML.
+fn grid_box_checked(map: MapDocument) -> bool {
+    let html = render(map);
+    let end = html.find(">Grid</label>").expect("the grid box");
+    let start = html[..end].rfind("<input").expect("the input opens");
+    html[start..end].contains(" checked=true")
+}
+
+#[test]
+fn the_grid_box_opens_as_the_map_grid() {
+    let map = room_map(10, 6);
+    assert!(grid_box_checked(map.clone()));
+    assert!(!grid_box_checked(hide_grid(&map)));
+}
+#[test]
+fn checking_the_grid_box_over_a_hidden_grid_exports_the_grid() {
+    let map = hide_grid(&room_map(10, 6));
+    let (mut dom, log) = dialog(map, ExportMemory::default(), false);
+    let listeners = mount(&mut dom);
+    for target in listeners.of("change") {
+        check_box(&dom, target);
+    }
+    let listeners = rerender(&mut dom).and(listeners);
+    let confirm = listeners.with_attr("class", "primary-button primary-button--inline");
+    mouse(&dom, "click", confirm);
+    let events = log.0.take();
+    let grid = events.iter().find_map(|event| match event {
+        ExportDialogEvent::Export(options) => Some(options.grid),
+        _ => None,
+    });
+    assert_eq!(grid, Some(true), "{events:?}");
 }
