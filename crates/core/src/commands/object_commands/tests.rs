@@ -28,6 +28,8 @@ fn object(n: u128) -> PlacedObject {
         flip_y: false,
         light: None,
         blocks_light: false,
+        tint: None,
+        group: None,
     }
 }
 

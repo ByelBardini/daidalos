@@ -1,7 +1,7 @@
 use uuid::Uuid;
 
 use super::*;
-use crate::document::{Color, OpeningKind, OpeningWidth, SegmentFraction};
+use crate::document::{Color, GroupId, OpeningKind, OpeningWidth, SegmentFraction};
 
 fn point(x: f32, y: f32) -> WorldPoint {
     WorldPoint::new(x, y).unwrap()
@@ -224,4 +224,28 @@ fn wall_json_that_breaks_a_rule_fails_to_read() {
     assert!(serde_json::from_str::<Wall>(&json).is_err());
     let json = WALL_JSON.replace("[6.0,0.0]", "[0.0,0.0]");
     assert!(serde_json::from_str::<Wall>(&json).is_err());
+}
+
+fn group() -> GroupId {
+    GroupId::from_uuid(Uuid::from_u128(9))
+}
+
+#[test]
+fn grouped_wall_round_trips_through_json() {
+    let wall = build(line(6.0), false, vec![])
+        .unwrap()
+        .with_group(Some(group()));
+    let json = serde_json::to_string(&wall).unwrap();
+    assert!(
+        json.contains(r#""group":"00000000-0000-0000-0000-000000000009""#),
+        "{json}"
+    );
+    assert_eq!(serde_json::from_str::<Wall>(&json).unwrap(), wall);
+}
+
+#[test]
+fn ungrouped_wall_writes_no_group_field() {
+    let wall = build(line(6.0), false, vec![]).unwrap();
+    let json = serde_json::to_string(&wall).unwrap();
+    assert!(!json.contains("group"), "{json}");
 }

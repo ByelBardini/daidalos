@@ -30,6 +30,10 @@ pub(crate) struct NoteDraft {
 
 /// O que fazer com um rascunho na hora de gravá-lo.
 #[derive(Debug, Clone, PartialEq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "o passo vive só até o comando entrar no histórico; boxar não paga a indireção"
+)]
 pub(crate) enum DraftStep {
     /// Texto igual ao do documento, ou a nota já não existe.
     Nothing,

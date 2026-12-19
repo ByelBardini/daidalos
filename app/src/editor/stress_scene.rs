@@ -161,6 +161,8 @@ fn pack_object(index: usize, asset: &PackObject, cell: CellCoord) -> PlacedObjec
         flip_y: false,
         light: None,
         blocks_light: asset.blocks_light(),
+        tint: None,
+        group: None,
     }
 }
 

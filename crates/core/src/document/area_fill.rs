@@ -6,7 +6,7 @@ mod stroke;
 use super::brush::BrushPath;
 use super::color::Color;
 use super::floor_geometry::FloorGeometry;
-use super::ids::ShapeId;
+use super::ids::{GroupId, ShapeId};
 use super::paint::Paint;
 use crate::geometry::WorldRect;
 
@@ -43,6 +43,8 @@ pub struct AreaFill {
     stroke: Option<ShapeStroke>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     erasures: Vec<BrushPath>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    group: Option<GroupId>,
 }
 
 /// Item lido: aceita a pintura do schema 4 e a cor solta do schema 3
@@ -57,6 +59,8 @@ struct AreaFillRepr {
     stroke: Option<StrokeInput>,
     #[serde(default)]
     erasures: Vec<BrushPath>,
+    #[serde(default)]
+    group: Option<GroupId>,
 }
 
 #[derive(Deserialize)]
@@ -90,6 +94,7 @@ impl From<AreaFillRepr> for AreaFill {
                 FillInput::SchemaThree(color) => Paint::Solid(color),
             }),
             erasures: repr.erasures,
+            group: repr.group,
             stroke: repr.stroke.map(|input| match input {
                 StrokeInput::Paint(stroke) => stroke,
                 StrokeInput::SchemaThree(old) => ShapeStroke {
@@ -131,6 +136,7 @@ impl AreaFill {
             fill,
             stroke,
             erasures: Vec::new(),
+            group: None,
         }
     }
 
@@ -151,6 +157,51 @@ impl AreaFill {
     #[must_use]
     pub const fn id(&self) -> ShapeId {
         self.id
+    }
+
+    /// O grupo do item, se está em um.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::{AreaFill, ShapeId};
+    /// use daidalos_core::geometry::{ShapeGeometry, WorldPoint};
+    /// use uuid::Uuid;
+    ///
+    /// let circle = ShapeGeometry::ellipse(WorldPoint::new(0.0, 0.0)?, 1.0, 1.0)?;
+    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle, None, None);
+    /// assert_eq!(fill.group(), None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub const fn group(&self) -> Option<GroupId> {
+        self.group
+    }
+
+    /// O mesmo item dentro do grupo, ou fora de qualquer um (`None`). Toda
+    /// outra edição mantém o grupo.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::{AreaFill, ShapeId};
+    /// use daidalos_core::geometry::{ShapeGeometry, WorldPoint};
+    /// use uuid::Uuid;
+    ///
+    /// let circle = ShapeGeometry::ellipse(WorldPoint::new(0.0, 0.0)?, 1.0, 1.0)?;
+    /// let fill = AreaFill::new(ShapeId::from_uuid(Uuid::nil()), circle, None, None);
+    /// use daidalos_core::document::GroupId;
+    ///
+    /// let group = Some(GroupId::from_uuid(Uuid::from_u128(1)));
+    /// assert_eq!(fill.with_group(group).group(), group);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn with_group(&self, group: Option<GroupId>) -> Self {
+        Self {
+            group,
+            ..self.clone()
+        }
     }
 
     /// O que o item cobre, antes dos recortes.

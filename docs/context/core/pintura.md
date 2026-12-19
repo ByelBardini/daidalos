@@ -1,6 +1,6 @@
 # core: traço, células e item de chão
 
-O item da camada de Chão (`AreaFill`, schema 8) e os valores da pintura dele (hub: [`../core.md`](../core.md)).
+O item da camada de Chão (`AreaFill`, schema 11) e os valores da pintura dele (hub: [`../core.md`](../core.md)).
 
 ## Tipos
 
@@ -32,6 +32,7 @@ O item da camada de Chão (`AreaFill`, schema 8) e os valores da pintura dele (h
 `src/document/area_fill.rs` (testes em `area_fill/tests.rs`), com `area_fill/stroke.rs` e `area_fill/erasure.rs`. `LayerContent::Floor { shapes }`: forma, traço e células na mesma lista, na ordem de pintura.
 
 - `new(id, geometry: impl Into<FloorGeometry>, fill: Option<Paint>, stroke: Option<ShapeStroke>)`, os dois `None` valem; traço e células usam `fill` e não têm contorno (o construtor não impõe). Getters `id`, `geometry`, `fill`, `stroke`, `erasures`, `bounds` (sem contorno e sem descontar recorte).
+- `group()` / `with_group(Option<GroupId>)` (schema 11, `"group"` só quando há); toda cópia abaixo mantém o grupo.
 - Cópias, que mantêm os recortes: `with_style(fill, stroke)`, `with_geometry(geometry)` (recortes ficam onde estão), `erased(BrushPath)` (mais um) e `moved_to(ShapeGeometry) -> Result<Self, WorldError>` (os pontos dos recortes vão pelo mapa afim da caixa antiga para a nova, o `AffineMap` de `geometry/shape.rs`; a largura não muda).
 - `touched_by(&BrushPath)`: amostra o caminho a passo `<= min(largura/4, 0.25)`; verdadeiro se uma amostra fica a `<= largura/2` da geometria (contorno soma meia espessura). Não olha os recortes já feitos.
 - `paints(point)`: `geometry.contains(point)` e nenhum recorte a `<= core_width/2` do ponto.

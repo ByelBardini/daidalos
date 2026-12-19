@@ -4,7 +4,7 @@ Os valores da camada de Objetos. No documento vivem em `LayerContent::Objects` (
 
 | Arquivo | Tipos públicos |
 | ------- | -------------- |
-| `src/document/placed_object.rs` (testes em `placed_object/tests.rs`) | `PlacedObject { id, asset, position, size, rotation, scale, flip_x, flip_y, light: Option<LightSource>, blocks_light }` (campos públicos; `oriented_box()`, `bounds()`, `contains(point)`), `ObjectSize` (`new`, `width`, `height`), `Rotation` (`new`, `degrees`, `Default` 0), `ObjectScale` (`new`, `get`, `DEFAULT` 1), `ObjectError::{InvalidAssetId, SizeOutOfRange, RotationNotFinite, ScaleOutOfRange}` |
+| `src/document/placed_object.rs` (testes em `placed_object/tests.rs`) | `PlacedObject { id, asset, position, size, rotation, scale, flip_x, flip_y, light: Option<LightSource>, blocks_light, tint: Option<Tint>, group: Option<GroupId> }` (campos públicos; `oriented_box()`, `bounds()`, `contains(point)`), `ObjectSize` (`new`, `width`, `height`), `Rotation` (`new`, `degrees`, `Default` 0), `ObjectScale` (`new`, `get`, `DEFAULT` 1), `ObjectError::{InvalidAssetId, SizeOutOfRange, RotationNotFinite, ScaleOutOfRange}` |
 | `src/document/object_ref.rs` | `ObjectRef::{Builtin { id }, Upload { hash: ContentHash }}` (`kind` snake_case), `ObjectAssetId` (`new`, `as_str`) |
 | `src/document/ids.rs` | `ObjectId` |
 | `src/geometry/oriented_box.rs` | `OrientedBox` (`new(center, half_width, half_height, degrees)`, `corners`, `contains`, `bounds`) |
@@ -50,3 +50,9 @@ JSON (desconhecido recusado; só `light` e `blocks_light` têm padrão, `null` e
 
 - Ordem de conferência: camada (`LayerNotFound`) → tipo (`WrongLayerKind { expected: "objects" }`) → trava (`LayerLocked`, inversos incluídos) → ids (`ObjectNotFound`; `DuplicateId` para id repetido na lista ou no documento) → posições (`IndexOutOfRange`; no `ArrangeObjects`, `ObjectPositionOutOfRange` para posição repetida ou fora da camada). Recusado, o documento não muda.
 - `AddLayer` também recusa (`DuplicateId`) camada que traz id de objeto, de luz ou de área já usado.
+
+## Tinta e grupo (schema 11)
+
+- `Tint { color, strength }` (`document/tint.rs`): multiplica cada canal por `1 − s + s × cor/255`, arredonda, e não toca a transparência. `TintStrength` em `0.01..=1.0` (`tint strength must be 0.01..=1.0, got <v>`); sem tinta é `None`, nunca 0. Render e viewport usam `factors()`/`apply` daqui, sem outra conta.
+- `GroupId` (`document/ids.rs`): grupo sem árvore; os membros levam o mesmo id. Em `PlacedObject` é o campo público `group`; em `AreaFill` e `Wall`, `group()`/`with_group`.
+- JSON: `"tint":{"color":"#4a7fd0","strength":0.6}` e `"group":"<uuid>"`, escritos só quando existem.

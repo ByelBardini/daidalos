@@ -12,13 +12,14 @@ Hub: [`../core.md`](../core.md).
 | `TagName` | 1..=40 `char` depois do trim; `folded()` (minúsculas) é a chave da unicidade, igual ao índice `lower(name)` do Postgres | `tag name must have 1..=40 characters after trimming, got <n>` | texto |
 | Tags por mapa | `MAX_TAGS_PER_MAP` = 20 | (quem aplica: api/server) | — |
 | Profundidade de pasta | `MAX_FOLDER_DEPTH` = 16 níveis (filha da raiz = 1) | `folder depth must be <= 16, got <depth>` (`FolderMoveError::TooDeep`) | — |
-| `SchemaVersion` | `1..=CURRENT` (hoje 9) na leitura | `map document schema_version must be <= 9, got <v>` (futura) · `… must be 1..=9, got 0` · `map document schema_version 1 has no layers` · `map document schema_version 2 needs layers` | número; escreve sempre `CURRENT` |
+| `SchemaVersion` | `1..=CURRENT` (hoje 11) na leitura | `map document schema_version must be <= 11, got <v>` (futura) · `… must be 1..=11, got 0` · `map document schema_version 1 has no layers` · `map document schema_version 2 needs layers` | número; escreve sempre `CURRENT` |
 | `LayerName` | 1..=80 `char` depois do trim das pontas | `layer name must have 1..=80 characters after trimming, got <n>` | texto |
 | `TextureId` | 1..=40 `char` de `a-z`, `0-9`, `-` | `texture id must be 1..=40 chars of a-z, 0-9 or '-', got "<texto>"` | texto |
 | `ContentHash` | 64 dígitos hex (sha-256); maiúsculos viram minúsculos | `content hash must be 64 hex digits (sha-256), got "<texto>"` | texto |
 | `TextureScale` | `0.25..=8.0` células por ladrilho; padrão 2 (`NaN` recusado) | `texture scale must be 0.25..=8.0 cells per tile, got <v>` | número |
 | `StrokeWidth` | `(0.0, 1.0]` célula; padrão 0,1 | `stroke width must be (0.0, 1.0] cells, got <v>` (`NaN` recusado) | número |
 | `LayerId`, `ShapeId` | `Uuid`; únicos no documento (forma: no documento inteiro, não só na camada) | `map document has duplicate layer id <id>` · `map document has duplicate shape id <id>` | texto `"00000000-0000-7000-8000-000000000001"` |
+| `TintStrength` | `0.01..=1.0`; o 0 não existe (sem tinta é `None`) | `tint strength must be 0.01..=1.0, got <v>` (`NaN` recusado) | número |
 | `WallThickness` | `(0.0, 1.0]` célula; padrão 0,2 | `wall thickness must be (0.0, 1.0] cells, got <v>` (`NaN` recusado) | número |
 | `OpeningWidth` | `0.5..=4.0` células; padrão 1 | `opening width must be 0.5..=4.0 cells, got <v>` | número |
 | `SegmentFraction` | `0.0..=1.0` do comprimento do segmento | `segment fraction must be 0.0..=1.0, got <v>` | número |

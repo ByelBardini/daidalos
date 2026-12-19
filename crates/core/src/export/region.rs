@@ -221,6 +221,8 @@ mod tests {
             flip_y: false,
             light: None,
             blocks_light: false,
+            tint: None,
+            group: None,
         };
         let layer = map.layer_mut(LayerId::THIRD).unwrap();
         layer.objects_mut().unwrap().push(object);

@@ -49,6 +49,8 @@ pub(super) fn crate_box(center: (f32, f32), size: (f32, f32), degrees: f32) -> P
         flip_y: false,
         light: None,
         blocks_light: true,
+        tint: None,
+        group: None,
     }
 }
 

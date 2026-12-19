@@ -81,6 +81,8 @@ fn add_objects(map: &mut MapDocument, assets: Vec<ObjectRef>) {
             flip_y: false,
             light: None,
             blocks_light: false,
+            tint: None,
+            group: None,
         })
         .collect();
     let layer = LayerId::THIRD;

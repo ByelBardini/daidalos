@@ -32,6 +32,8 @@ fn object(n: u128, asset: ObjectRef, x: f32, y: f32) -> PlacedObject {
         flip_y: false,
         light: None,
         blocks_light: false,
+        tint: None,
+        group: None,
     }
 }
 

@@ -187,6 +187,8 @@ impl ObjectPlacing {
             flip_y: self.flip_y,
             light: choice.light,
             blocks_light: choice.blocks_light,
+            tint: None,
+            group: None,
         })
     }
 }

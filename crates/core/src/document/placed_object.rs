@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use super::{LightSource, ObjectId, ObjectRef};
+use super::{GroupId, LightSource, ObjectId, ObjectRef, Tint};
 use crate::geometry::{OrientedBox, WorldPoint, WorldRect};
 
 /// Um objeto colocado no mapa. `position` é o centro; `size` é o tamanho na
@@ -28,6 +28,8 @@ use crate::geometry::{OrientedBox, WorldPoint, WorldRect};
 ///     flip_y: false,
 ///     light: None,
 ///     blocks_light: false,
+///     tint: None,
+///     group: None,
 /// };
 /// assert!(table.contains(WorldPoint::new(4.0, 4.9)?));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -57,6 +59,12 @@ pub struct PlacedObject {
     /// Se a caixa girada do objeto faz sombra.
     #[serde(default)]
     pub blocks_light: bool,
+    /// A cor multiplicada sobre a imagem; `None` é sem tinta.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tint: Option<Tint>,
+    /// O grupo do objeto, se está em um.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<GroupId>,
 }
 
 /// Largura e altura de um objeto na escala 1, cada uma em `0.1..=40` células.
@@ -173,6 +181,8 @@ impl PlacedObject {
     /// #     flip_y: false,
     /// #     light: None,
     /// #     blocks_light: false,
+    /// #     tint: None,
+    /// #     group: None,
     /// # };
     /// // objeto 2 × 1 sem giro, centrado na origem
     /// assert_eq!(object.oriented_box().corners()[0], WorldPoint::new(-1.0, -0.5)?);
@@ -207,6 +217,8 @@ impl PlacedObject {
     /// #     flip_y: false,
     /// #     light: None,
     /// #     blocks_light: false,
+    /// #     tint: None,
+    /// #     group: None,
     /// # };
     /// assert_eq!(object.bounds().width(), 2.0);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -234,6 +246,8 @@ impl PlacedObject {
     /// #     flip_y: false,
     /// #     light: None,
     /// #     blocks_light: false,
+    /// #     tint: None,
+    /// #     group: None,
     /// # };
     /// assert!(object.contains(WorldPoint::new(0.9, 0.0)?));
     /// # Ok::<(), Box<dyn std::error::Error>>(())

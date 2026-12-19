@@ -32,6 +32,8 @@ fn object(n: u128, at: (f32, f32), size: (f32, f32)) -> PlacedObject {
         flip_y: false,
         light: None,
         blocks_light: false,
+        tint: None,
+        group: None,
     }
 }
 

@@ -39,7 +39,7 @@ fn new_document_has_the_empty_notes_layer_on_top() {
 }
 
 #[test]
-fn schema_9_json_opens_as_10_with_the_same_four_layers() {
+fn schema_9_json_opens_as_11_with_the_same_four_layers() {
     let migrated = read(SCHEMA_9_JSON).unwrap();
     let ids: Vec<_> = migrated.layers().iter().map(Layer::id).collect();
     let four = [
@@ -49,7 +49,7 @@ fn schema_9_json_opens_as_10_with_the_same_four_layers() {
         LayerId::FOURTH,
     ];
     assert_eq!(ids, four);
-    let expected = SCHEMA_9_JSON.replace(r#""schema_version":9"#, r#""schema_version":10"#);
+    let expected = SCHEMA_9_JSON.replace(r#""schema_version":9"#, r#""schema_version":11"#);
     assert_eq!(serde_json::to_string(&migrated).unwrap(), expected);
 }
 

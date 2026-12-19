@@ -162,6 +162,8 @@ fn turned_table() -> Result<EditCommand, Box<dyn Error>> {
         flip_y: false,
         light: None,
         blocks_light: false,
+        tint: None,
+        group: None,
     };
     Ok(EditCommand::AddObjects {
         layer: LayerId::THIRD,

@@ -228,6 +228,8 @@ fn barrel_without_image() -> PlacedObject {
         flip_y: false,
         light: None,
         blocks_light: false,
+        tint: None,
+        group: None,
     }
 }
 
