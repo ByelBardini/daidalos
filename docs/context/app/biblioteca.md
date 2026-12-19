@@ -75,6 +75,24 @@ Máquina pura: sem async, I/O nem relógio, e sem texto (o de cada aviso e rótu
 - `restore` com `restored_to: Root` → `RestoredToRoot` com o `name` e o `origin` do `TrashItem`.
 - Apagar a tag aberta ou mandar à lixeira a pasta aberta → `open(Folder(None))` em vez de reler um lugar que sumiu.
 
+## Miniaturas (`state/thumbnails.rs`, `state/thumbnail_driver.rs`)
+
+O `LibraryBoot` põe no contexto **os dois**, e roda o `run` numa tarefa que vive com a biblioteca aberta: o `Signal<Thumbnails>` (a grade o lê para redesenhar) e o `ThumbnailDriver` (a rota pede, a lixeira consulta); sem eles os cartões ficam no fundo + grid. A `LibraryRoute` chama `request(&view.maps)` num `use_effect` a cada vista `Ready`. O cache em arquivos (`ThumbnailStore`) está descrito em [`../app.md`](../app.md).
+
+- `Thumbnails` (puro, vai num `Signal<Thumbnails>`): `image(&MapId) -> Option<&str>` (`data:image/png;base64,…`), a fila, o que está sendo desenhado e os `(id, versão)` de que desistiu nesta execução.
+- `ThumbnailDriver::new(ThumbnailPorts { repository, store, textures, objects, executor }, Signal<Thumbnails>)`, `Clone`:
+  - `request(&[MapSummary])`: mostra a guardada (mesmo velha) e enfileira quem não tem a versão atual; pedido repetido não duplica.
+  - `run()`: laço sem fim, um mapa por vez (`get_map`, `PackRenderAssets::load` na thread da interface, `render_preview` e `store.save` no `ExportExecutor`); um segundo `run` simultâneo volta na hora.
+  - `cached(&MapId) -> Option<String>`: a última conhecida, sem gerar nem escrever no `Signal` (lixeira).
+- O desenho: maior lado 400 px, camadas visíveis fora as de Notas, o grid como o mapa o mostra, luz ligada, a área marcada se houver (senão o conteúdo).
+
+| Como terminou | Imagem | Tenta de novo? |
+| ------------- | ------ | -------------- |
+| desenhou (mesmo sem conseguir gravar, com `warn`) | a nova | na próxima versão |
+| mapa sem o que desenhar (`RegionError::Empty`) | nenhuma (a antiga sai da tela) | na próxima versão |
+| `get_map` falhou ou o desenho falhou ou morreu (`warn`) | a que havia | na próxima versão |
+| `get_map` → `NotFound` | a que havia | sim, no próximo pedido |
+
 ## Tela (`app/src/routes/library/`, `daidalos_app::routes::library`)
 
 Guiada só pela `LibraryView`; a rota `/` é a `LibraryRoute` (abaixo). Todo texto no `pt-BR/library.ftl` (chaves `library-*`).
@@ -84,7 +102,7 @@ Guiada só pela `LibraryView`; a rota `/` é a `LibraryRoute` (abaixo). Todo tex
 - `SidePanel` (`side_panel.rs`): árvore `role="tree"` com a raiz "Biblioteca" (`root_map_count`) e as pastas em pré-ordem (`--depth`, `aria-level`, `aria-expanded` só com filhas, `aria-current="page"` na aberta). O caminho até a pasta aberta fica aberto sozinho; o resto, fechado até alguém abrir (seta ou →). Teclado pelo `aria-activedescendant` (o foco fica na lista): ↑/↓ andam, → abre, ← fecha, Enter abre o lugar. Tags com contagem (`role="link"`, clique e Enter) ou "As tags aparecem aqui quando você marcar um mapa."; Lixeira embaixo (contagem só dentro dela) e, acima dela, "Kits" (`side_panel/kits_item.rs`, clique e Enter → `/kits`): o item só existe com o `KitsLink` no contexto, posto pela `LibraryRoute` (`use_kits_link`) e, como item aberto, pelo `KitsSidePanel` da rota `/kits` (o mesmo painel, em que pastas, tags e lixeira abrem o lugar e voltam a `/`); não é um `LibraryPlace`. Nome em `span.side-item__name` numa linha, cortado com "…", nome inteiro no `title`.
 - Área (`mod.rs`): cabeçalho (título = pasta, "Biblioteca", a tag, "Resultados para “x”" ou "Lixeira"; contagem "5 mapas · 2 pastas", "3 mapas em toda a biblioteca", "11 mapas com esta tag"; ações: Nova pasta + Novo mapa na pasta e na busca, Renomear/Apagar tag na tag), o aviso, `LibraryTools` (`SearchField` + `select` de ordem) e o conteúdo. A lixeira pronta é a `TrashView` inteira (sem busca nem ordem; ver ["Lixeira"](biblioteca-acoes.md#lixeira-trash_viewrs)).
 - `map_grid.rs`: `LibraryGrid` é uma grade só (`ul.map-grid`), sem títulos de seção: as subpastas primeiro (só na vista de pasta), em `FolderTile` do tamanho do mapa (`li.map-tile.folder-tile`: capa 4:3 com o ícone de pasta grande, nome, "7 mapas · 1 pasta" pelo `library-meta-folder` e o "…"; recebe o item arrastado), depois os `MapTile`: miniatura, nome, pasta na busca e na tag ("Campanha de Ravenloft / Castelo Ravenloft"; na raiz, "Biblioteca"), "editado há 12 minutos" com a data completa no `title`, tags unidas por " · " (caixa alta pelo CSS) e o "…" (`aria-label` "Ações de <nome>", abre o menu; o Enter nele não abre o mapa). Duplo clique e Enter abrem o cartão, de mapa ou de pasta. Os cartões têm `id` `library-map-<id>`/`library-folder-<id>` (o foco volta a eles quando o menu ou o renomear fecham).
-- `MapThumbnail { preview: MapPreview, id: MapId }` (`map_thumbnail.rs`, público): `svg` 160 × 120 `aria-hidden` com `rect` do fundo e um `pattern` de 16 unidades (`id` "map-grid-<id do mapa>"); cor, opacidade e pontilhado do `GridSettings`, espessura `thumbnail_stroke_width` (a do documento × 16, no mínimo 1), `stroke-dasharray` pelo `grid_dash_array` do viewport. Grid invisível → só o fundo.
+- `MapThumbnail { preview: MapPreview, id: MapId, image: Option<String>, fill_box: bool }` (`map_thumbnail.rs`, público; os dois últimos com padrão). Com `image` (a `LibraryGrid` a tira do `Signal<Thumbnails>` de cada mapa): `img.map-tile__thumb` `aria-hidden` com a imagem inteira (`object-fit: contain`) sobre a cor de fundo do `preview`, tudo em `style` no elemento; `fill_box` (lixeira) acrescenta largura e altura 100% sem moldura. A lixeira usa `cached` uma vez por linha, sem gerar. Sem `image`: `svg` 160 × 120 `aria-hidden` com `rect` do fundo e um `pattern` de 16 unidades (`id` "map-grid-<id do mapa>"); cor, opacidade e pontilhado do `GridSettings`, espessura `thumbnail_stroke_width` (a do documento × 16, no mínimo 1), `stroke-dasharray` pelo `grid_dash_array` do viewport. Grid invisível → só o fundo.
 
 | Estado | Texto |
 | ------ | ----- |

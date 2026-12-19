@@ -175,7 +175,7 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 ### Navegação
 - Pan (botão do meio, espaço + arrastar), zoom com roda do mouse centrado no cursor
 - "Enquadrar tudo" e "ir para a origem"
-- Minimapa (desejável)
+- Minimapa no canto inferior direito: o mapa sem grid nem notas e o retângulo da vista; clicar ou arrastar leva a vista ao ponto; `M` e o botão do rodapé o escondem até fechar o app
 
 ### Ferramentas
 | Ferramenta | Comportamento |
@@ -203,7 +203,7 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 - **Undo/redo** com padrão de comando (histórico de pelo menos 200 passos por sessão)
 
 ### Atalhos (iniciais)
-`V` selecionar · `B` pincel · `G` preenchimento · `W` parede · `D` porta/janela · `O` objeto · `E` borracha · `Ctrl+Z` / `Ctrl+Y` · `Ctrl+C` / `Ctrl+V` / `Ctrl+D` · `Ctrl+G` agrupar · `Del` apagar · `#` mostrar/ocultar grid
+`V` selecionar · `B` pincel · `G` preenchimento · `W` parede · `D` porta/janela · `O` objeto · `E` borracha · `Ctrl+Z` / `Ctrl+Y` · `Ctrl+C` / `Ctrl+V` / `Ctrl+D` · `Ctrl+G` agrupar · `Del` apagar · `#` mostrar/ocultar grid · `M` mostrar/ocultar minimapa
 
 ### Salvamento
 - **Autosave** no banco local com debounce (~2 s depois da última alteração), ao sair do mapa e ao fechar o app; se não der para gravar, o app pergunta antes de sair
@@ -215,7 +215,7 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 ## 6. Bibliotecas
 
 ### Biblioteca de mapas
-- Lista em grade com **miniaturas** (hoje só o fundo e o grid do mapa; o conteúdo vem com o renderizador do core)
+- Lista em grade com **miniaturas** do mapa como sairia na exportação (área marcada ou todo o conteúdo, camadas visíveis e exportáveis, iluminação e grid, sem as notas do mestre), inteiras no cartão; enquanto não há uma, o fundo e o grid
 - **Pastas** (aninhadas) e **tags**, com busca por nome e tag
 - Ações: abrir, renomear, mover, **duplicar como modelo**, apagar (vai para a lixeira)
 - **Lixeira** de 30 dias, expurgada quando o app abre
