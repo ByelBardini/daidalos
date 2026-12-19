@@ -27,7 +27,7 @@ Regras e ligação em [`selecao.md`](selecao.md) ("Paredes e aberturas").
 
 - Puro em `app/src/editor/vertex_editing.rs`: `handled_wall` (só com **uma** parede selecionada e nenhuma abertura), `vertex_under` (6 px de tela), `VertexDrag` (guarda a última parede válida), `split_at` (a até 6 px do meio divide no meio), `without_vertex`, `VertexRefusal`.
 - Arrastar um vértice (snap = interruptor XOR Alt) → um `ReplaceWalls`. Além do que o core aceita, a prévia trava no último ponto válido e soltar **não** emite comando: o rodapé avisa. Esc no arraste desiste só dele.
-- Duplo clique no segmento divide; clicar um vértice e Del o remove (sem vértice clicado, Del apaga a parede).
+- Duplo clique no segmento divide (parede agrupada: o primeiro só a isola, [`selecao.md`](selecao.md)); clicar um vértice e Del o remove (sem vértice clicado, Del apaga a parede).
 - Ligação: `viewport_pane/vertex_gesture.rs` (`VertexPointer`), chamado pelo `WallPointer`. O aviso (`save_notice::vertex_refusal_text`, `editor-vertex-*`) vai a `StatusBar { hint, warn }` e vale enquanto a revisão do documento não muda e há seleção.
 - Testes: `editor::vertex_editing`, `routes::editor::tests::vertices`.
 

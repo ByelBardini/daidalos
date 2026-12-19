@@ -67,6 +67,22 @@ document_id! {
 }
 
 document_id! {
+    /// Id de um grupo de objetos, formas ou paredes. Ao contrário dos outros,
+    /// repete-se de propósito: os membros de um grupo levam o mesmo.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::GroupId;
+    /// use uuid::Uuid;
+    ///
+    /// let group = GroupId::from_uuid(Uuid::from_u128(1));
+    /// assert_eq!(group, GroupId::from_uuid(Uuid::from_u128(1)));
+    /// ```
+    GroupId
+}
+
+document_id! {
     /// Id de uma forma, único dentro do documento (não só na camada).
     ///
     /// # Examples

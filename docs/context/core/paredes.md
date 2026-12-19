@@ -32,5 +32,6 @@ Funções puras `impl Wall`: nenhuma muta `self`, todas passam por `Wall::new` (
 - `with_point_removed(i)`: junta os segmentos vizinhos (na fechada, tirar o ponto 0 funde o fechamento com o segmento 0) e reindexa as aberturas. Tirar a ponta de uma aberta apaga o segmento dela: com abertura nele → `OpeningOnRemovedSegment`. Pontos de menos → o `WallError` de `Wall::new`.
 - `with_opening_added(o)`, `with_opening_replaced(id, o)`, `with_opening_removed(id)`; id inexistente → `opening <id> not found in wall <id>`; sobreposição e encaixe vêm de `Wall::new`.
 - `with_style(thickness, paint)`.
+- `group()` / `with_group(Option<GroupId>)`: o grupo (schema 11, campo `"group"` só quando há). Todas as edições acima o mantêm.
 - `OpeningSpan::from_drag(wall, segment, start, end, snap)` → `slot_along` da geometria; `into_opening(id, kind)` monta a `Opening`.
 - Erros: `WallEditError` (`Wall(WallError)`, `Point(WorldError)`, `PointOutOfRange`, `SegmentOutOfRange`, `OpeningNotFound`, `OpeningCrossesNewPoint`, `OpeningOnRemovedSegment`).

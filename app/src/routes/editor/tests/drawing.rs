@@ -35,6 +35,10 @@ impl PartialEq for Snapshot {
 }
 
 impl Snapshot {
+    pub(super) fn keep(&self, document: Option<MapDocument>) {
+        self.0.replace(document);
+    }
+
     pub(super) fn document(&self) -> MapDocument {
         self.0.borrow().clone().expect("the frame rendered")
     }

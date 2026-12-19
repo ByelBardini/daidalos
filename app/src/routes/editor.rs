@@ -6,8 +6,10 @@
 //! medidor de fps.
 
 mod autosave;
+mod clipboard_events;
 mod export_events;
 mod grid_events;
+mod group_events;
 mod layer_events;
 mod lighting_events;
 mod note_events;
@@ -29,8 +31,10 @@ use daidalos_core::document::{MapDocument, OpeningKind};
 use dioxus::prelude::*;
 
 use self::autosave::{LeavePrompt, MapSaving, use_leave_guard, use_map_saving, use_opened_map};
+use self::clipboard_events::{ClipboardTargets, use_clipboard};
 use self::export_events::use_export_link;
 use self::grid_events::use_grid_link;
+use self::group_events::use_grouping;
 use self::layer_events::{active_opacity_percent, layer_rows, use_layer_events};
 use self::lighting_events::use_lighting_events;
 use self::note_events::NoteLink;
@@ -163,7 +167,9 @@ fn unavailable_tools(editing: Signal<Option<MapEditing>>, stopped: bool) -> Vec<
 /// (a flag `--stress-scene`), desenha a cena de carga a 25 % e mostra o fps
 /// no rodapé. O botão "grid" do rodapé muda cor, opacidade, espessura, traço e
 /// visibilidade do grid por comando (o arraste só mostra a prévia), e `#` o
-/// mostra ou oculta. "Exportar" e Ctrl+E abrem o diálogo de exportar o mapa; a faixa
+/// mostra ou oculta. Ctrl+C, X, V e D copiam, recortam, colam no cursor (ou no
+/// centro da vista) e duplicam a seleção, e Ctrl+G
+/// e Ctrl+Shift+G agrupam e desagrupam. "Exportar" e Ctrl+E abrem o diálogo de exportar o mapa; a faixa
 /// da exportação fica acima do rodapé.
 ///
 /// # Examples
@@ -269,7 +275,9 @@ fn EditorFrame(
         .as_ref()
         .and_then(Selected::of)
         .filter(|_| !stopped);
-    let selection_hint = selected.as_ref().map(Selected::hint_key);
+    let grouping = use_grouping(editing, editable);
+    let group = grouping.controls();
+    let selection_hint = selected.as_ref().map(|shown| shown.hint_key(group.whole));
     let hint = status_hint(&translator, stopped, block.as_ref(), selection_hint).or_else(|| {
         let opens = active() == EditorTool::OpeningTool;
         opens.then(|| drawing.opening_hint(&translator, next_opening()))
@@ -292,6 +300,7 @@ fn EditorFrame(
     let commit = area.use_commit(active, commit);
     let on_drawn = (map.is_some() && editable).then_some(commit);
     let next = on_drawn.and_then(|_| NextStyle::of(active(), next_shape, next_wall, next_opening));
+    let selected = selected.map(|shown| (shown, group));
     let style_bar = style_bar(&translator, selected, on_selection_style, next)
         .or_else(|| places.then(|| objects.bar(&translator)))
         .or_else(|| scatters.then(|| scatter.bar()))
@@ -300,6 +309,16 @@ fn EditorFrame(
         .or_else(|| paints.map(|tool| paint_bar(painting, tool)));
     let mode = use_scene_mode();
     let view = ViewState::use_new(mode);
+    let clipboard = use_clipboard(&ClipboardTargets {
+        editing,
+        view,
+        snap_on,
+        active,
+        note_link,
+    });
+    let not_pasted = clipboard.refusal_text(&translator);
+    let warn = warn || not_pasted.is_some();
+    let hint = not_pasted.or(hint);
     let note_list = use_note_list(editing, active, view, stopped);
     let stress = StressState::use_new(mode);
     let leave = use_leave_guard(saving.clone());
@@ -322,6 +341,7 @@ fn EditorFrame(
             // em qualquer clique dentro dela (tabindex -1 fica fora do Tab).
             tabindex: "-1",
             onmounted: move |event| note_link.frame_mounted(&event),
+            onmousedown: move |_| clipboard.dismiss(),
             onkeydown: move |event| {
                 if export.takes_key(&event) || grid.takes_key(&event) {
                     tip_shown.set(false);
@@ -347,6 +367,10 @@ fn EditorFrame(
                     return;
                 }
                 if event.key() == Key::Escape && scatter.cancel() {
+                    return;
+                }
+                if clipboard.takes_key(&event, stopped) || grouping.takes_key(&event) {
+                    tip_shown.set(false);
                     return;
                 }
                 if let Some(key) = selection_key(&event.key())

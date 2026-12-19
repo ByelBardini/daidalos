@@ -5,6 +5,7 @@ use daidalos_core::document::{LayerId, ObjectId, PlacedObject};
 use dioxus::prelude::{Key, Modifiers};
 
 use super::{ObjectLayerSelection, shifted};
+use crate::editor::clipboard::regrouped;
 use crate::editor::object_placing::Mirror;
 use crate::services::IdSource;
 
@@ -153,10 +154,13 @@ fn duplicated(
     layer: ObjectLayerSelection<'_>,
     ids: &dyn IdSource,
 ) -> ObjectEdit {
+    let old: Vec<_> = layer.chosen().map(|object| object.group).collect();
     let objects: Vec<PlacedObject> = layer
         .chosen()
-        .map(|object| PlacedObject {
+        .zip(regrouped(&old, ids))
+        .map(|(object, group)| PlacedObject {
             id: ids.object_id(),
+            group,
             ..shifted(object, (COPY_OFFSET, COPY_OFFSET))
         })
         .collect();

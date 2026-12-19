@@ -30,6 +30,7 @@ use crate::i18n::{MessageArg, Translator, use_translator};
 use crate::services::IdSource;
 
 use self::objects::{ObjectStyle, object_selection_bar, use_object_style};
+use super::group_events::GroupControls;
 use super::viewport_pane::apply_lighting_action;
 
 /// O que está selecionado na camada ativa: formas, paredes, só aberturas,
@@ -77,9 +78,12 @@ impl Selected {
         (!chosen.openings.is_empty()).then_some(Self::Openings)
     }
 
-    /// A chave Fluent da dica do rodapé.
-    pub(super) const fn hint_key(&self) -> &'static str {
+    /// A chave Fluent da dica do rodapé; `group` é a seleção ser um grupo.
+    pub(super) const fn hint_key(&self, group: bool) -> &'static str {
         match self {
+            Self::Shapes(_) | Self::Walls(_) | Self::Objects(_) if group => {
+                "editor-group-selection-hint"
+            }
             Self::Lighting { lights, .. } if lights.is_empty() => "editor-area-selection-hint",
             Self::Lighting { .. } => "editor-light-selection-hint",
             Self::Shapes(_) => "editor-selection-hint",
@@ -176,41 +180,40 @@ impl SelectionStyle {
 
 /// A barra de estilo: a da seleção ("2 formas selecionadas"), se houver;
 /// senão, a de `next` (a ferramenta desenha numa camada que a aceita): a da
-/// próxima forma (sem título) ou a da próxima parede, guardada no sinal.
+/// próxima forma (sem título) ou a da próxima parede, guardada no sinal. Com a
+/// seleção vai o botão de grupo dela.
 pub(super) fn style_bar(
     translator: &Translator,
-    selected: Option<Selected>,
+    selected: Option<(Selected, GroupControls)>,
     on_selection: SelectionStyle,
     next: Option<NextStyle>,
 ) -> Option<Element> {
-    match selected {
-        Some(Selected::Shapes(shapes)) => {
-            return Some(shape_selection_bar(translator, shapes, on_selection.shapes));
-        }
-        Some(Selected::Walls(walls)) => {
-            return Some(wall_selection_bar(translator, walls, on_selection.walls));
-        }
-        Some(Selected::Opening(opening)) => {
-            return Some(opening_selection_bar(
-                translator,
-                &opening,
-                on_selection.opening,
-            ));
-        }
-        Some(Selected::Openings | Selected::Note) => return None,
-        Some(Selected::Objects(objects)) => {
-            return object_selection_bar(translator, &objects, on_selection.objects);
-        }
-        Some(Selected::Lighting { lights, areas }) => {
-            return lighting_bar(translator, &lights, &areas, on_selection.lighting);
-        }
-        None => {}
+    if let Some((shown, group)) = selected {
+        return selection_bar(translator, shown, on_selection, group);
     }
     Some(match next? {
         NextStyle::Shape(next_shape) => next_shape_bar(next_shape),
         NextStyle::Wall(next_wall) => next_wall_bar(translator, next_wall),
         NextStyle::Opening(next_kind) => next_opening_bar(translator, next_kind),
     })
+}
+
+fn selection_bar(
+    translator: &Translator,
+    selected: Selected,
+    on: SelectionStyle,
+    group: GroupControls,
+) -> Option<Element> {
+    match selected {
+        Selected::Shapes(shapes) => Some(shape_selection_bar(translator, shapes, on.shapes, group)),
+        Selected::Walls(walls) => Some(wall_selection_bar(translator, walls, on.walls, group)),
+        Selected::Opening(opening) => Some(opening_selection_bar(translator, &opening, on.opening)),
+        Selected::Openings | Selected::Note => None,
+        Selected::Objects(objects) => object_selection_bar(translator, &objects, on.objects, group),
+        Selected::Lighting { lights, areas } => {
+            lighting_bar(translator, &lights, &areas, on.lighting)
+        }
+    }
 }
 
 fn counted(translator: &Translator, key: &str, count: usize) -> String {
@@ -222,16 +225,18 @@ fn shape_selection_bar(
     translator: &Translator,
     selection: SelectedShapes,
     on_change: EventHandler<StyleEdit>,
+    group: GroupControls,
 ) -> Element {
     let title = counted(translator, "editor-selection-count", selection.ids.len());
     let (style, mixed) = (selection.style, selection.mixed);
-    rsx! { StyleBar { title, style, mixed, on_change } }
+    rsx! { StyleBar { title, style, mixed, on_change, group_button: group.button } }
 }
 
 fn wall_selection_bar(
     translator: &Translator,
     selection: SelectedWalls,
     on_change: EventHandler<WallStyleEdit>,
+    group: GroupControls,
 ) -> Element {
     let title = counted(
         translator,
@@ -245,6 +250,7 @@ fn wall_selection_bar(
             mixed_thickness: selection.mixed_thickness,
             mixed_paint: selection.mixed_paint,
             on_change,
+            group_button: group.button,
         }
     }
 }

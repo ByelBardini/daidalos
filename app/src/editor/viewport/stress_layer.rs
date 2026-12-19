@@ -13,7 +13,7 @@ use dioxus::prelude::*;
 use super::narrow_to_f32;
 use super::object_layer::{
     ObjectDataCache, ObjectDefs, ObjectGroup, ObjectImage, ObjectImageDef, ObjectLayerSvg,
-    object_svg,
+    TintFilter, TintFilterDef, object_svg,
 };
 use super::shape_layer::visible_world;
 use crate::editor::camera::{Camera, CameraError, CellRange, ViewportSize};
@@ -55,13 +55,16 @@ pub fn visible_objects(
         .collect())
 }
 
-/// Os objetos visíveis na tela e as imagens que o `<defs>` precisa para eles.
+/// A camada da cena e o que o `<defs>` precisa para ela.
+type DrawnObjects = (ObjectLayerSvg, Vec<ObjectImage>, Vec<TintFilter>);
+
+/// Os objetos visíveis na tela, com as imagens e os filtros deles.
 fn drawn_objects(
     camera: Camera,
     size: ViewportSize,
     scene: &StressScene,
     cache: &ObjectDataCache,
-) -> Result<(ObjectLayerSvg, Vec<ObjectImage>), CameraError> {
+) -> Result<DrawnObjects, CameraError> {
     let mut defs = ObjectDefs::new(None, cache);
     let objects = visible_objects(camera, size, scene)?
         .into_iter()
@@ -72,7 +75,8 @@ fn drawn_objects(
         opacity: 1.0,
         objects,
     };
-    Ok((layer, defs.into_images()))
+    let (images, filters) = defs.into_parts();
+    Ok((layer, images, filters))
 }
 
 /// O caminho de todas as paredes que tocam as células visíveis: um `M…L…`
@@ -179,10 +183,13 @@ pub(super) fn StressLayer(camera: Camera, size: ViewportSize, scene: Rc<StressSc
     let walls = wall_path(camera, size, &scene).unwrap_or_default();
     rsx! {
         g { class: "stress-scene",
-            if let Some((layer, images)) = drawn {
+            if let Some((layer, images, filters)) = drawn {
                 defs {
                     for image in images {
                         ObjectImageDef { key: "{image.id}", image }
+                    }
+                    for filter in filters {
+                        TintFilterDef { key: "{filter.id}", filter }
                     }
                 }
                 ObjectGroup { layer }
@@ -354,5 +361,20 @@ mod tests {
         assert_eq!(html.matches("id=\"obj-b-barril\"").count(), 1);
         assert!(html.contains("href=\"data:image/png;base64,"));
         assert!(!html.contains("data-object-missing"));
+    }
+
+    #[test]
+    fn viewport_filters_the_tinted_objects_of_the_scene() {
+        let props = ViewportProps::builder()
+            .camera(camera_at(0.0, 0.0, 17.5))
+            .size(screen_956_by_718())
+            .grid(GridSettings::default())
+            .scene(Some(Rc::new(StressScene::generate(7))))
+            .build();
+        let mut dom = VirtualDom::new_with_props(Viewport, props);
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.contains("<filter id=\"tint-"), "{html}");
+        assert!(html.contains("filter=\"url(#tint-"), "{html}");
     }
 }

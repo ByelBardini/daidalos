@@ -4,6 +4,7 @@ A cena sintética que mede o viewport SVG sob carga. O spike da spec §3: protoc
 
 - `app/src/launch_options.rs`: `LaunchOptions::parse(args)` recebe os argumentos do `main.rs` (o primeiro, o nome do programa, fica de fora). `--stress-scene` → `SceneMode::Stress`; qualquer outro → `LaunchOptionsError::UnknownArgument` ("unknown argument `--x`, expected one of: --stress-scene"), e o `main` sai com código 2 antes da janela. O `main` põe o `SceneMode` no contexto (`with_context`); o `EditorScreen` lê com `try_consume_context` (sem ele, `Normal`), então `VirtualDom::new(EditorScreen)` continua valendo.
 - `app/src/editor/stress_scene.rs`: `StressScene::generate(seed)` com PRNG próprio (Park–Miller, sem crate): 3.000 `PlacedObject` do set inicial (os 63 do `ObjectPack` em rodízio, no tamanho do pacote, centro de célula em `0..200`, giro de 37° em 37°, escala 1, sem espelho, `blocks_light` o do catálogo) e 300 `StressWall { corners }` (2 a 4 cantos em `0..=200`, trechos ortogonais de 2 a 6 células). Mesma semente, mesma cena. `STRESS_SCENE_SEED = 7`; as paredes são as mesmas do spike.
+- Tinta: 1 em cada 10 objetos (300 dos 3.000, pelo índice, sem gastar sorteio), com 4 cores em rodízio a 60 %.
 - Luz: 100 `PointLight` em centro de célula (sorteados depois das paredes), com as 7 luzes do catálogo em rodízio. `lit_document()` devolve um `MapDocument` com a iluminação ligada (ambiente de noite) e as luzes, paredes e objetos. O `Viewport` usa esse documento só no `g.lighting`, nos contornos e nos marcadores; o desenho continua no `g.stress-scene`.
 - Chão pintado (`stress_scene/painting.rs`, sorteado depois das luzes, então o resto não muda): 400 itens na camada de Chão, 3 traços para cada trecho de células. 300 traços (40 pontos em quartos de célula, 1 a 4 de largura, metade com desfoque 0,6), 100 trechos de 5×8 células e 100 recortes de 4 células (50 em traços, 50 em trechos, metade suaves); 2/3 com textura do pacote, 1/3 em cor lisa. `painted_document()` devolve um documento só com o chão, que o `Viewport` desenha com `MapLayers` por baixo do `g.stress-scene`.
 - `app/src/editor/viewport/stress_layer.rs` (submódulo do viewport, reexportado por ele): `visible_objects` (os objetos cuja caixa toca a vista), `wall_path` (as paredes cuja caixa toca as células visíveis, `M…L…` pelos cantos), `wall_stroke_width` (0,25 célula × zoom). Os objetos saem pelo mesmo caminho das camadas de Objetos (`object_layer`: `<image>` uma vez no `<defs>`, um `<use>` por objeto). O `Viewport` desenha `g.stress-scene` entre o fundo e o grid só com `scene: Some(Rc<StressScene>)`.
@@ -31,6 +32,17 @@ O pan a 25 % fica abaixo da régua também com a iluminação desligada. Número
 ## Carga com chão pintado (2026-12-10): reprovada no pan a 25 %
 
 Sem a pintura o pan a 25 % passa na régua; com ela, não (mediana 19 a 20 ms, p95 29 a 34 ms). Números e causa provável em [`spike-svg.md`](spike-svg.md), seção "Com chão pintado". Nada foi otimizado.
+
+## Carga com objetos tingidos (2026-12-19)
+
+Mesma máquina, build `dx --release`, entrada pelo CDP (`Input.dispatchMouseEvent`, botão do meio), viewport 956×720, pintura e iluminação ligadas; medida pela troca do `d` do grid, 10 s por linha, 2 execuções. "Sem filtro" é a mesma tela com `use[filter]{filter:none !important}` injetado. Mediana / p95 em ms (atualizações/s).
+
+| Cenário | Com tinta | Sem filtro |
+| ------- | --------- | ---------- |
+| pan a 25 % (~165–180 objetos, ~20 tingidos) | 8,5–9,5 / 13,9–15,0 (101–114) | 8,3–9,5 / 13,6–14,7 (106–118) |
+| pan a 14 % (~320–545 objetos, ~40–60 tingidos) | 18,1–20,7 / 26,9–30,6 (49–55) | 18,2–19,9 / 26,8–28,2 (51–57) |
+
+A 25 % passa de 60 atualizações/s. No zoom mínimo fica abaixo de 60 com e sem o filtro; a tinta custa no máximo uns poucos quadros. Não comparar com as tabelas anteriores: o roteiro de entrada é outro.
 
 ## Testes
 

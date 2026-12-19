@@ -1,8 +1,8 @@
 use uuid::Uuid;
 
 use super::*;
-use crate::document::{BrushWidth, Softness};
-use crate::geometry::{ShapeGeometry, WorldPoint};
+use crate::document::{BrushWidth, GroupId, Softness};
+use crate::geometry::{ShapeGeometry, WorldPoint, WorldRect};
 
 #[test]
 fn zero_width_refuses_citing_it() {
@@ -258,4 +258,55 @@ fn soft_erasure_removes_only_its_core() {
     let soft = item(rect((0.0, 0.0), (4.0, 4.0))).erased(path(&[(2.0, 2.0)], 2.0, 1.0));
     assert!(!soft.paints(point(2.5, 2.0)));
     assert!(soft.paints(point(2.75, 2.0)));
+}
+
+fn group() -> GroupId {
+    GroupId::from_uuid(Uuid::from_u128(9))
+}
+
+#[test]
+fn grouped_shape_round_trips_through_json() {
+    let fill = item(rect((0.0, 0.0), (2.0, 2.0))).with_group(Some(group()));
+    let json = serde_json::to_string(&fill).unwrap();
+    assert!(
+        json.contains(r#""group":"00000000-0000-0000-0000-000000000009""#),
+        "{json}"
+    );
+    assert_eq!(serde_json::from_str::<AreaFill>(&json).unwrap(), fill);
+}
+
+#[test]
+fn ungrouped_shape_writes_no_group_field() {
+    let json = serde_json::to_string(&item(rect((0.0, 0.0), (2.0, 2.0)))).unwrap();
+    assert!(!json.contains("group"), "{json}");
+}
+
+#[test]
+fn every_edit_of_a_grouped_shape_keeps_the_group() {
+    let fill = item(rect((0.0, 0.0), (2.0, 2.0))).with_group(Some(group()));
+    let dab = vec![WorldPoint::new(1.0, 1.0).unwrap()];
+    let dab = BrushPath::new(dab, BrushWidth::DEFAULT, Softness::DEFAULT).unwrap();
+    let edited = [
+        ("with_style", fill.with_style(Some(solid(1, 2, 3)), None)),
+        (
+            "with_geometry",
+            fill.with_geometry(rect((0.0, 0.0), (3.0, 3.0))),
+        ),
+        (
+            "moved_to",
+            fill.moved_to(rect((0.0, 0.0), (4.0, 4.0))).unwrap(),
+        ),
+        ("erased", fill.erased(dab)),
+    ];
+    for (name, edited) in edited {
+        assert_eq!(edited.group(), Some(group()), "{name}");
+    }
+}
+
+#[test]
+fn shape_leaves_its_group_with_none() {
+    let fill = item(rect((0.0, 0.0), (2.0, 2.0)))
+        .with_group(Some(group()))
+        .with_group(None);
+    assert_eq!(fill, item(rect((0.0, 0.0), (2.0, 2.0))));
 }

@@ -380,3 +380,13 @@ fn measure_paint_preview() {
     });
     println!("600 points: brush item {item:.3} ms, eraser preview {preview:.2} ms");
 }
+
+#[test]
+fn one_in_ten_objects_is_tinted() {
+    let scene = StressScene::generate(7);
+    let tinted = scene
+        .objects()
+        .iter()
+        .filter(|object| object.tint.is_some());
+    assert_eq!(tinted.count(), 300);
+}

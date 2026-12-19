@@ -85,6 +85,8 @@ fn barrel() -> PlacedObject {
         flip_y: false,
         light: None,
         blocks_light: false,
+        tint: None,
+        group: None,
     }
 }
 

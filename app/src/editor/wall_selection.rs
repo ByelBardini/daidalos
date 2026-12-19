@@ -7,6 +7,7 @@ use daidalos_core::document::{LayerId, Opening, OpeningId, Wall, WallId};
 use daidalos_core::geometry::{WorldError, WorldPoint, WorldRect, nearest_segment};
 
 use crate::editor::frame::{WallStyle, WallStyleEdit};
+use crate::editor::grouping::{clicked, whole};
 use crate::editor::selection_gesture::moved_delta;
 
 /// Folga do clique além da meia espessura, em pixels de tela.
@@ -53,17 +54,18 @@ impl WallSelection {
         }
     }
 
-    fn toggled(&self, pick: WallPick) -> Self {
-        let mut next = self.clone();
+    /// A seleção depois do clique em `pick`; `None` quando ela não muda. A
+    /// parede agrupada leva o grupo; a abertura vai sozinha.
+    fn clicked_on(&self, walls: &[Wall], pick: WallPick, shift: bool) -> Option<Self> {
+        if !shift && self.contains(pick) {
+            return None;
+        }
+        let mut next = if shift { self.clone() } else { Self::default() };
         match pick {
-            WallPick::Wall(id) => toggle(&mut next.walls, id),
+            WallPick::Wall(id) => next.walls = clicked(walls, &next.walls, id, shift)?,
             WallPick::Opening(id) => toggle(&mut next.openings, id),
         }
-        next
-    }
-
-    fn only(pick: WallPick) -> Self {
-        Self::default().toggled(pick)
+        Some(next)
     }
 }
 
@@ -211,11 +213,7 @@ impl WallGesture {
             };
             return (boxing, cleared);
         };
-        let next = if shift {
-            Some(selected.toggled(pick))
-        } else {
-            (!selected.contains(pick)).then(|| WallSelection::only(pick))
-        };
+        let next = selected.clicked_on(walls, pick, shift);
         let stays = next.as_ref().unwrap_or(selected).contains(pick);
         let gesture = match pick {
             WallPick::Wall(_) if stays => Self::Moving {
@@ -318,6 +316,7 @@ fn boxed(
             next.walls.push(wall.id());
         }
     }
+    next.walls = whole(walls, next.walls);
     Some(next)
 }
 

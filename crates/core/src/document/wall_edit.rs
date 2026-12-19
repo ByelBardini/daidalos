@@ -274,15 +274,15 @@ impl Wall {
         thickness: WallThickness,
         paint: Paint,
     ) -> Result<Self, WallEditError> {
-        Self::new(
+        let styled = Self::new(
             self.id(),
             self.points().to_vec(),
             self.is_closed(),
             thickness,
             paint,
             self.openings().to_vec(),
-        )
-        .map_err(WallEditError::from)
+        )?;
+        Ok(styled.with_group(self.group()))
     }
 
     fn rebuilt(
@@ -290,15 +290,15 @@ impl Wall {
         points: Vec<WorldPoint>,
         openings: Vec<Opening>,
     ) -> Result<Self, WallEditError> {
-        Self::new(
+        let rebuilt = Self::new(
             self.id(),
             points,
             self.is_closed(),
             self.thickness(),
             self.paint().clone(),
             openings,
-        )
-        .map_err(WallEditError::from)
+        )?;
+        Ok(rebuilt.with_group(self.group()))
     }
 
     /// Valida o formato dos pontos novos e leva cada abertura para onde

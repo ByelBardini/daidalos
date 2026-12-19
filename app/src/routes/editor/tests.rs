@@ -142,11 +142,14 @@ fn select_tool_viewport_has_no_hand_cursor() {
 
 mod area_tool;
 mod autosave;
+mod clipboard;
 mod closing;
 mod drawing;
 mod export;
 mod export_area;
 mod grid;
+mod group_keys;
+mod grouping;
 mod layers_panel;
 mod light_selection;
 mod light_tool;
@@ -156,6 +159,7 @@ mod note_leaving;
 mod note_tool;
 mod notes_panel;
 mod object_selection;
+mod object_tint;
 mod objects;
 mod opening_edit;
 mod openings;

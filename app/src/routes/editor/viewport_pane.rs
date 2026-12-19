@@ -44,7 +44,9 @@ pub(super) use drawing::{DrawingState, Drawn, use_drawn_commit};
 pub(super) use export_area_gesture::AreaMarking;
 pub(super) use light_gesture::LightToolState;
 pub(super) use light_selection::apply_lighting_action;
-pub(super) use object_gesture::{ObjectToolState, apply_object_action, apply_object_light};
+pub(super) use object_gesture::{
+    ObjectToolState, apply_object_action, apply_object_light, apply_object_tint,
+};
 pub(super) use paint_gesture::PaintGestureState;
 pub(super) use scatter_gesture::ScatterToolState;
 pub(super) use selection::SelectionState;

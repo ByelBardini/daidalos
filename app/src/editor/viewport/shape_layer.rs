@@ -15,7 +15,7 @@ use dioxus::prelude::*;
 use super::narrow_to_f32;
 use super::object_layer::{
     ObjectDataCache, ObjectDefs, ObjectGroup, ObjectImage, ObjectImageDef, ObjectLayerSvg,
-    object_layers,
+    TintFilter, TintFilterDef, object_layers,
 };
 use super::paint_marks::{ItemOutline, ItemShape, item_outline};
 use super::paint_masks::{MaskSvg, item_box, item_mask};
@@ -159,6 +159,7 @@ struct DrawnMap {
     layers: Vec<DrawnLayer>,
     patterns: Vec<PatternSvg>,
     images: Vec<ObjectImage>,
+    filters: Vec<TintFilter>,
 }
 
 /// As camadas na ordem do documento, os padrões usados (sem repetir, de Chão e
@@ -183,10 +184,12 @@ fn drawn_map(
     layers.extend(drawn.map(DrawnLayer::Walls));
     layers.extend(objects.into_iter().map(DrawnLayer::Objects));
     layers.sort_by_key(|layer| position_in(document, layer));
+    let (images, filters) = defs.objects.into_parts();
     Ok(DrawnMap {
         layers,
         patterns: defs.textures.into_patterns(),
-        images: defs.objects.into_images(),
+        images,
+        filters,
     })
 }
 
@@ -350,12 +353,14 @@ pub(super) fn MapLayers(
         layers,
         patterns,
         images,
+        filters,
     } = drawn.unwrap_or_else(|error| {
         tracing::warn!(%error, "map layers outside the representable world");
         DrawnMap {
             layers: Vec::new(),
             patterns: Vec::new(),
             images: Vec::new(),
+            filters: Vec::new(),
         }
     });
     rsx! {
@@ -366,6 +371,9 @@ pub(super) fn MapLayers(
                 }
                 for image in images {
                     ObjectImageDef { key: "{image.id}", image }
+                }
+                for filter in filters {
+                    TintFilterDef { key: "{filter.id}", filter }
                 }
             }
         }

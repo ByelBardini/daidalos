@@ -1,7 +1,7 @@
 use uuid::Uuid;
 
 use super::*;
-use crate::document::ObjectAssetId;
+use crate::document::{Color, GroupId, ObjectAssetId, Tint, TintStrength};
 
 const JSON: &str = r#"{"id":"00000000-0000-0000-0000-000000000007","asset":{"kind":"builtin","id":"mesa"},"position":[4.0,5.0],"size":{"width":2.0,"height":1.0},"rotation":90.0,"scale":1.0,"flip_x":true,"flip_y":false,"light":null,"blocks_light":false}"#;
 
@@ -24,6 +24,8 @@ fn table(degrees: f32, scale: f32) -> PlacedObject {
         flip_y: false,
         light: None,
         blocks_light: false,
+        tint: None,
+        group: None,
     }
 }
 
@@ -120,4 +122,20 @@ fn bounds_of_a_rotated_object_swap_width_and_height() {
     assert!((bounds.height() - 2.0).abs() < 1e-4);
     assert!((bounds.min().x() - 3.5).abs() < 1e-4);
     assert!((bounds.min().y() - 4.0).abs() < 1e-4);
+}
+
+#[test]
+fn tinted_and_grouped_object_round_trips_in_json() {
+    let object = PlacedObject {
+        tint: Some(Tint {
+            color: Color::rgb(0x4a, 0x7f, 0xd0),
+            strength: TintStrength::new(0.6).unwrap(),
+        }),
+        group: Some(GroupId::from_uuid(Uuid::from_u128(9))),
+        ..table(90.0, 1.0)
+    };
+    let json = serde_json::to_string(&object).unwrap();
+    let tail = r##""tint":{"color":"#4a7fd0","strength":0.6},"group":"00000000-0000-0000-0000-000000000009"}"##;
+    assert!(json.ends_with(tail), "{json}");
+    assert_eq!(serde_json::from_str::<PlacedObject>(&json).unwrap(), object);
 }

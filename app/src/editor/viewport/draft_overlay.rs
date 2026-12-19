@@ -16,7 +16,8 @@ use dioxus::prelude::*;
 use super::ScreenShape;
 use super::light_markers::MARKER_RADIUS_PX;
 use super::object_layer::{
-    ObjectDataCache, ObjectDefs, ObjectImage, ObjectImageDef, ObjectSvg, object_svg,
+    ObjectDataCache, ObjectDefs, ObjectImage, ObjectImageDef, ObjectSvg, TintFilter, TintFilterDef,
+    object_svg,
 };
 use super::shape_layer::{polygon_points, screen_shape};
 use crate::editor::camera::{Camera, CameraError, ScreenPoint};
@@ -254,14 +255,26 @@ fn DraftObject(camera: Camera, object: PlacedObject) -> Element {
     let store = use_hook(try_consume_context::<Arc<dyn ObjectStore>>);
     let cache = use_hook(ObjectDataCache::default);
     let mut defs = ObjectDefs::new(store.as_deref(), &cache);
-    let Ok(ObjectSvg::Placed { transform, .. }) = object_svg(camera, &object, &mut defs) else {
+    let Ok(ObjectSvg::Placed {
+        transform, filter, ..
+    }) = object_svg(camera, &object, &mut defs)
+    else {
         return rsx! {};
     };
-    let Some(image) = defs.into_images().pop() else {
+    let (mut images, mut filters) = defs.into_parts();
+    let Some(image) = images.pop() else {
         return rsx! {};
     };
+    prefix_filters(&mut filters);
     let href = image.href.to_string();
     rsx! {
+        if !filters.is_empty() {
+            defs {
+                for filter in filters {
+                    TintFilterDef { key: "{filter.id}", filter }
+                }
+            }
+        }
         image {
             class: "draft-object",
             href,
@@ -269,6 +282,7 @@ fn DraftObject(camera: Camera, object: PlacedObject) -> Element {
             height: "1",
             "preserveAspectRatio": "none",
             transform,
+            "filter": filter.map(|filter| draft_url(&filter)),
             opacity: "0.5",
         }
     }
@@ -287,27 +301,52 @@ fn DraftLight(camera: Camera, light: PointLight) -> Element {
     }
 }
 
-/// Os `<use>` da prévia e as imagens que eles pedem, com ids próprios para não
-/// repetir os do mapa. Imagem ausente fica fora da prévia.
+fn draft_url(filter: &str) -> String {
+    format!("url(#draft-{filter})")
+}
+
+fn prefix_filters(filters: &mut [TintFilter]) {
+    for filter in filters {
+        filter.id = format!("draft-{}", filter.id);
+    }
+}
+
+/// Um `<use>` da prévia.
+struct DraftUse {
+    href: String,
+    transform: String,
+    filter: Option<String>,
+}
+
+/// Os `<use>` da prévia e as definições que eles pedem, com ids próprios para
+/// não repetir os do mapa. Imagem ausente fica fora da prévia.
 fn scattered_uses(
     camera: Camera,
     objects: &[PlacedObject],
     mut defs: ObjectDefs<'_>,
-) -> (Vec<ObjectImage>, Vec<(String, String)>) {
+) -> (Vec<ObjectImage>, Vec<TintFilter>, Vec<DraftUse>) {
     let uses = objects
         .iter()
         .filter_map(|object| match object_svg(camera, object, &mut defs) {
             Ok(ObjectSvg::Placed {
-                image, transform, ..
-            }) => Some((format!("#draft-{image}"), transform)),
+                image,
+                transform,
+                filter,
+                ..
+            }) => Some(DraftUse {
+                href: format!("#draft-{image}"),
+                transform,
+                filter: filter.map(|filter| draft_url(&filter)),
+            }),
             _ => None,
         })
         .collect();
-    let mut images = defs.into_images();
+    let (mut images, mut filters) = defs.into_parts();
     for image in &mut images {
         image.id = format!("draft-{}", image.id);
     }
-    (images, uses)
+    prefix_filters(&mut filters);
+    (images, filters, uses)
 }
 
 #[component]
@@ -320,7 +359,7 @@ fn DraftScatter(
     let store = use_hook(try_consume_context::<Arc<dyn ObjectStore>>);
     let cache = use_hook(ObjectDataCache::default);
     let defs = ObjectDefs::new(store.as_deref(), &cache);
-    let (images, uses) = scattered_uses(camera, &objects, defs);
+    let (images, filters, uses) = scattered_uses(camera, &objects, defs);
     let brush = center.and_then(|at| camera.world_to_screen(at).ok());
     let reach = radius * camera.zoom().get();
     rsx! {
@@ -328,10 +367,13 @@ fn DraftScatter(
             for image in images {
                 ObjectImageDef { key: "{image.id}", image }
             }
+            for filter in filters {
+                TintFilterDef { key: "{filter.id}", filter }
+            }
         }
         g { class: "draft-scatter", opacity: "0.5",
-            for (index, (href, transform)) in uses.into_iter().enumerate() {
-                r#use { key: "{index}", href, transform }
+            for (index, DraftUse { href, transform, filter }) in uses.into_iter().enumerate() {
+                r#use { key: "{index}", href, transform, "filter": filter }
             }
         }
         if let Some(at) = brush {

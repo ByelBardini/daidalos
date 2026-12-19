@@ -280,6 +280,8 @@ impl ScatterPainting {
             flip_y: false,
             light: choice.light,
             blocks_light: choice.blocks_light,
+            tint: None,
+            group: None,
         })
     }
 }

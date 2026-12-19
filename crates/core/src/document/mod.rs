@@ -18,6 +18,7 @@ mod opening;
 mod paint;
 mod placed_object;
 mod texture_ref;
+mod tint;
 mod wall;
 mod wall_edit;
 
@@ -29,7 +30,7 @@ pub use floor_geometry::{CellSet, CellSetError, FloorGeometry};
 pub use grid::{
     GridError, GridLineStyle, GridSettings, GridThickness, MAP_BACKGROUND_DEFAULT, Opacity,
 };
-pub use ids::{AreaId, LayerId, LightId, NoteId, ObjectId, OpeningId, ShapeId, WallId};
+pub use ids::{AreaId, GroupId, LayerId, LightId, NoteId, ObjectId, OpeningId, ShapeId, WallId};
 pub use layer::{Layer, LayerContent, LayerName, LayerNameError};
 pub use lighting::{
     Ambient, AreaEffect, Darkness, LightArea, LightIntensity, LightRadius, LightSoftness,
@@ -49,5 +50,6 @@ pub use opening::{
 pub use paint::Paint;
 pub use placed_object::{ObjectError, ObjectScale, ObjectSize, PlacedObject, Rotation};
 pub use texture_ref::{ContentHash, TextureError, TextureId, TextureRef, TextureScale};
+pub use tint::{Tint, TintStrength, TintStrengthError};
 pub use wall::{Wall, WallError, WallSegment, WallThickness, WallThicknessError};
 pub use wall_edit::{OpeningSpan, WallEditError};

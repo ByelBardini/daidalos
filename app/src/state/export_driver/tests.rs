@@ -350,6 +350,8 @@ fn objects_without_an_image_are_counted_when_done() {
         flip_y: false,
         light: None,
         blocks_light: false,
+        tint: None,
+        group: None,
     };
     let layer = LayerId::THIRD;
     let objects = vec![object];

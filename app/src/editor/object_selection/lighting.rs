@@ -126,6 +126,8 @@ mod tests {
             flip_y: false,
             light,
             blocks_light,
+            tint: None,
+            group: None,
         }
     }
 

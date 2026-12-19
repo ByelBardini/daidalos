@@ -108,8 +108,9 @@ impl WallStyle {
     }
 }
 
-/// A barra da parede: o título, as 4 espessuras e a amostra da pintura. Os
-/// cliques nela não chegam ao viewport.
+/// A barra da parede: o título, as 4 espessuras, a amostra da pintura e, na
+/// seleção, `group_button` (Agrupar ou Desagrupar). Os cliques nela não chegam
+/// ao viewport.
 ///
 /// # Examples
 ///
@@ -137,6 +138,7 @@ pub fn WallStyleBar(
     /// A seleção mistura pinturas.
     #[props(default)]
     mixed_paint: bool,
+    group_button: Option<Element>,
 ) -> Element {
     let translator = use_translator();
     let mut open = use_signal(|| false);
@@ -170,6 +172,7 @@ pub fn WallStyleBar(
                     on_paint: move |paint| on_change.call(WallStyleEdit::Paint(paint)),
                 }
             }
+            {group_button}
         }
     }
 }

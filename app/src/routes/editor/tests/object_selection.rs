@@ -239,6 +239,8 @@ fn with_absent_upload(asset: ObjectRef) -> MapEditing {
         flip_y: false,
         light: None,
         blocks_light: false,
+        tint: None,
+        group: None,
     };
     let command = EditCommand::AddObjects {
         layer: LayerId::THIRD,

@@ -1,7 +1,7 @@
 use uuid::Uuid;
 
 use super::*;
-use crate::document::{Color, OpeningKind};
+use crate::document::{Color, GroupId, OpeningKind};
 
 fn point(x: f32, y: f32) -> WorldPoint {
     WorldPoint::new(x, y).unwrap()
@@ -328,4 +328,48 @@ fn drag_span_uses_the_slot_of_the_geometry() {
 fn drag_span_is_none_for_a_missing_segment() {
     let base = wall(&[(0.0, 0.0), (6.0, 0.0)], false, vec![]);
     assert_eq!(OpeningSpan::from_drag(&base, 3, 1.0, 2.0, true), None);
+}
+
+/// Parede agrupada em L, com uma porta no primeiro segmento.
+fn grouped_corner() -> Wall {
+    let corner = [(0.0, 0.0), (6.0, 0.0), (6.0, 6.0)];
+    let group = GroupId::from_uuid(Uuid::from_u128(9));
+    wall(&corner, false, vec![opening(1, 0, 0.5, 1.0)]).with_group(Some(group))
+}
+
+fn assert_group_kept<const N: usize>(edited: [(&str, Result<Wall, WallEditError>); N]) {
+    for (name, edited) in edited {
+        assert_eq!(edited.unwrap().group(), grouped_corner().group(), "{name}");
+    }
+}
+
+#[test]
+fn moving_and_reshaping_a_grouped_wall_keeps_the_group() {
+    let wall = grouped_corner();
+    assert!(wall.group().is_some());
+    assert_group_kept([
+        ("translated", wall.translated(1.0, 1.0)),
+        ("point moved", wall.with_point_moved(2, point(6.0, 8.0))),
+        (
+            "point inserted",
+            wall.with_point_inserted(1, point(6.0, 3.0)),
+        ),
+        ("point removed", wall.with_point_removed(2)),
+    ]);
+}
+
+#[test]
+fn changing_openings_and_style_of_a_grouped_wall_keeps_the_group() {
+    let wall = grouped_corner();
+    let style = wall.with_style(WallThickness::DEFAULT, wall.paint().clone());
+    let moved = opening(1, 0, 0.6, 1.0);
+    assert_group_kept([
+        (
+            "opening added",
+            wall.with_opening_added(opening(2, 1, 0.5, 1.0)),
+        ),
+        ("opening replaced", wall.with_opening_replaced(id(1), moved)),
+        ("opening removed", wall.with_opening_removed(id(1))),
+        ("style", style),
+    ]);
 }

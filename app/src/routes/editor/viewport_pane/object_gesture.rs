@@ -13,11 +13,12 @@ use dioxus::prelude::*;
 use uuid::Uuid;
 
 use super::{DrawPointer, SnappedCursor};
-use crate::editor::frame::{ObjectBar, ObjectChoice, ObjectsPanelState};
+use crate::editor::frame::{ObjectBar, ObjectChoice, ObjectTintControls, ObjectsPanelState};
 use crate::editor::map_editing::MapEditing;
 use crate::editor::object_placing::{Mirror, ObjectPlacing};
 use crate::editor::object_selection::{
-    ObjectAction, ObjectGesture, ObjectHandle, ObjectLayerSelection, ObjectLightEdit, ObjectRelease,
+    ObjectAction, ObjectGesture, ObjectHandle, ObjectLayerSelection, ObjectLightEdit,
+    ObjectRelease, ObjectTint, TintEdit,
 };
 use crate::editor::viewport::{DraftShape, DraftView, SelectionView};
 use crate::i18n::Translator;
@@ -137,6 +138,7 @@ impl ObjectToolState {
             placing.mirrored(Mirror::Horizontal),
             placing.mirrored(Mirror::Vertical),
         );
+        let tint = ObjectTint::single(placing.tint());
         rsx! {
             ObjectBar {
                 title: translator.tr("object-bar-next"),
@@ -144,6 +146,9 @@ impl ObjectToolState {
                 scale: placing.scale(),
                 flipped,
                 on_mirror: move |axis| self.placing.write().mirror(axis),
+                tint_row: rsx! {
+                    ObjectTintControls { tint, on_change: move |edit| self.placing.write().retint(edit) }
+                },
             }
         }
     }
@@ -215,6 +220,19 @@ pub(in super::super) fn apply_object_light(
     let Some(command) = command else { return };
     if let Err(error) = state.execute(command) {
         tracing::warn!(%error, ?edit, "object light change refused");
+    }
+}
+
+/// Tinge os selecionados num passo de undo; a recusa do core fica no log.
+pub(in super::super) fn apply_object_tint(mut editing: Signal<Option<MapEditing>>, edit: TintEdit) {
+    let mut guard = editing.write();
+    let Some(state) = guard.as_mut() else { return };
+    let command = state
+        .active_layer()
+        .and_then(|layer| edit.command(layer, layer_selection(state)));
+    let Some(command) = command else { return };
+    if let Err(error) = state.execute(command) {
+        tracing::warn!(%error, ?edit, "object tint refused");
     }
 }
 

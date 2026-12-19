@@ -70,7 +70,7 @@ impl StylePart {
 /// formas selecionadas"). A parte desligada mostra só o interruptor; a
 /// marcada em `mixed` mostra a amostra listrada e nenhuma espessura marcada.
 /// Cada mudança chama `on_change`; os cliques na barra não chegam ao
-/// viewport.
+/// viewport. `group_button` (Agrupar ou Desagrupar) fecha a barra.
 ///
 /// # Examples
 ///
@@ -93,6 +93,7 @@ pub fn StyleBar(
     style: ShapeStyle,
     #[props(default)] mixed: MixedStyle,
     on_change: EventHandler<StyleEdit>,
+    group_button: Option<Element>,
 ) -> Element {
     let translator = use_translator();
     let open = use_signal(|| None::<StylePart>);
@@ -124,6 +125,7 @@ pub fn StyleBar(
                     StrokeWidths { style, mixed: mixed.outline, on_change }
                 }
             }
+            {group_button}
         }
     }
 }

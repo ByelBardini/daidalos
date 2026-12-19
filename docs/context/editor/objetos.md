@@ -6,7 +6,7 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 
 | Arquivo | O que faz |
 | ------- | --------- |
-| `app/src/editor/object_placing.rs` | `ObjectPlacing` (sem UI): o escolhido (`ObjectChoice`), giro, escala, espelhos (`Mirror`), roda, teclas, `object_at(id, posição)`, `placed_on` (com o encosto na parede) e `off_walls` |
+| `app/src/editor/object_placing.rs` | `ObjectPlacing` (sem UI): o escolhido (`ObjectChoice`), giro, escala, espelhos (`Mirror`), tinta (`retint`), roda, teclas, `object_at(id, posição)`, `placed_on` (com o encosto na parede) e `off_walls` |
 | `app/src/editor/frame/objects_panel/choice.rs` | `ObjectChoice { asset, size, light, blocks_light }`: quem monta a escolha diz com o que o objeto nasce (`of_pack`, `of_kit`, `upload`) |
 | `app/src/editor/frame/objects_panel/kits.rs` | Os kits no painel: o kit aberto em grupos, os achados pela busca, "Importar kit…" e "Remover kit" |
 | `app/src/editor/frame/objects_panel/shelf_combobox.rs` | `ShelfCombobox`: o campo "Tema" com busca por nome de tema ou kit; emite a `Shelf` escolhida em `on_pick` |
@@ -17,11 +17,13 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 | `app/src/editor/scatter_painting.rs` | `ScatterPainting` e `ScatterBrush` (sem UI): marcados, valores da barra, traço e `objects(ids)` |
 | `app/src/editor/frame/scatter_bar.rs` | `ScatterBar`: Raio, Densidade, Escala mínima/máxima, "Girar ao acaso" (controles em `frame/bar_slider.rs` e `bar_number.rs`) |
 | `viewport_pane/scatter_gesture.rs` | `ScatterToolState`: semente, arraste, `AddObjects` ao soltar |
-| `app/src/editor/object_selection.rs` (+ `object_selection/action.rs`, `lighting.rs`) | A Selecionar sem UI: `ObjectLayerSelection`, `ObjectGesture`, `ObjectAction`, `ObjectLighting` (o que a barra mostra) e `ObjectLightEdit` (`Emits`, `Light`, `Blocks`) |
-| `editor/frame/object_light_controls.rs` | `ObjectLightControls`: a segunda linha da barra da seleção |
+| `app/src/editor/object_selection.rs` (+ `object_selection/gesture.rs`, `action.rs`, `lighting.rs`) | A Selecionar sem UI: `ObjectLayerSelection`, `ObjectGesture`, `ObjectAction`, `ObjectLighting` (o que a barra mostra) e `ObjectLightEdit` (`Emits`, `Light`, `Blocks`) |
+| `editor/frame/object_light_controls.rs` | `ObjectLightControls`: a linha da luz na barra da seleção |
+| `editor/frame/object_tint_controls.rs` | `ObjectTintControls`: a linha "Tinta" (seleção e próximo objeto) |
+| `editor/object_selection/tint.rs` | `TintEdit` (`Color`, `Strength`, `Clear`) e `ObjectTint` (o que a linha mostra) |
 | `routes/editor/style_dock/objects.rs` | A barra dos selecionados ligada aos comandos |
 | `app/src/editor/map_editing/object_pick.rs` | `object_selection`, `select_objects`, `active_objects` |
-| `viewport_pane/object_gesture.rs` | `ObjectPointer` (gesto e prévia), `apply_object_action` (barra e teclado) e `apply_object_light` |
+| `viewport_pane/object_gesture.rs` | `ObjectPointer` (gesto e prévia), `apply_object_action` (barra e teclado), `apply_object_light` e `apply_object_tint` |
 
 ## Comportamento
 
@@ -29,7 +31,7 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 - Clique esquerdo: `AddObjects` com um objeto (um passo de undo), centro em meia célula (snap do rodapé XOR Alt), id de `IdSource::object_id` (sem ela, só log). Sem objeto escolhido, nada.
 - Shift+roda gira 15° (para baixo soma; lê `deltaY` ou, se zero, `deltaX`). Alt+roda muda a escala em 10 pontos (para cima aumenta), presa em 0,1..=10. Na ferramenta Objeto essas rodas nunca dão zoom; a roda sozinha segue no zoom.
 - X e Y (sem Ctrl, Alt ou Meta) espelham; os botões da barra também.
-- O escolhido, o giro, a escala e os espelhos ficam na tela enquanto o mapa está aberto, inclusive ao trocar de ferramenta.
+- O escolhido, o giro, a escala, os espelhos e a tinta ficam na tela enquanto o mapa está aberto, inclusive ao trocar de ferramenta.
 
 ## Luz e sombra ao nascer
 
@@ -60,15 +62,25 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 ## Selecionar (V) na camada de Objetos
 
 - Clique: o de cima sob o ponto, pela caixa girada. Shift soma ou tira; o arraste no vazio é a caixa (pega o que ela toca). Camada travada ou oculta não seleciona.
+- A unidade do clique e da caixa é o grupo; o duplo clique num membro pega só ele ([`selecao.md`](selecao.md), "Grupo").
 - Mover: com snap, o centro do objeto pego vai ao meio da célula e os outros andam o mesmo tanto.
 - Com um objeto a caixa gira com ele (`OrientedBox`); com vários é a alinhada que envolve o conjunto. 4 cantos e a alça redonda 33 px para fora do lado de cima (`ScreenFrame`, usado no desenho e no acerto). Canto: escala uniforme a partir do centro, presa em 0,1..=10 para o conjunto todo. Redonda: gira em passos de 15° (Alt solta, sem depender do snap do rodapé). Vários giram e escalam em torno do centro do conjunto.
 - X e Y viram cada um no lugar; Ctrl+D copia a (+0,5; +0,5) e seleciona as cópias; Del apaga. `]` traz para frente e `[` envia para trás (topo ou fundo da camada, sem trocar a ordem entre os escolhidos; `ArrangeObjects`). Barra "N objetos selecionados" com espelhos, ordem, Duplicar e Apagar; giro e escala mostram "—" quando diferem.
 - Cada gesto ou ação é um passo de undo; soltar sem mudar não cria passo.
-- Segunda linha da barra: "Emite luz" (com Raio, Suavidade, Intensidade e cor só enquanto ligada) e "Bloqueia luz". Valem para a seleção inteira, um `ReplaceObjects` por ação. Seleção mista: chave desligada com "—", e ligar iguala todos (a luz vira `LightSource::DEFAULT`, inclusive nos que já eram acesos). Desligar remove a luz (ligar de novo não recupera a antiga). Um controle muda só o seu valor em cada aceso; valores diferentes mostram "—".
+- Terceira linha da barra: "Emite luz" (com Raio, Suavidade, Intensidade e cor só enquanto ligada) e "Bloqueia luz". Valem para a seleção inteira, um `ReplaceObjects` por ação. Seleção mista: chave desligada com "—", e ligar iguala todos (a luz vira `LightSource::DEFAULT`, inclusive nos que já eram acesos). Desligar remove a luz (ligar de novo não recupera a antiga). Um controle muda só o seu valor em cada aceso; valores diferentes mostram "—".
 - Ligar a luz num objeto já sobre a parede não o encosta. Mover, girar, escalar e duplicar mantêm luz e bloqueio.
+
+## Tinta
+
+- Linha "Tinta" na barra da seleção (a segunda) e na "Próximo objeto": amostra (seletor só com a aba Cor), "Intensidade" e, com tinta, "Tirar tinta". A Dispersão não tinge.
+- A primeira cor entra com 60 %; trocar a cor mantém a intensidade; 0 % ou "Tirar tinta" gravam `None`; intensidade num objeto sem tinta usa branco (não muda a imagem).
+- Na seleção, cada escolha é um `ReplaceObjects` e mantém o outro valor de cada um; sem mudança, nenhum passo. Cores diferentes (ter e não ter conta): amostra riscada; intensidades diferentes: "—".
+- O deslizante mostra o valor no `input` e grava no `change`.
+- O próximo objeto guarda a tinta no `ObjectPlacing`, inclusive ao trocar de escolha; a prévia já sai tingida.
 
 ## Armadilhas
 
+- CSS do seletor dentro da linha da tinta: a regra precisa de `.object-bar--stacked .object-bar__tint .color-popover`; com duas classes a regra da barra empilhada ganha e o popover sai cortado à esquerda.
 - A barra fica dentro do `main`: ela para `mousedown`, `mousemove`, duplo clique e roda, senão o clique num botão colocaria um objeto.
 - Importar não muda o documento: quem desenha um objeto ausente (`MapLayers`, o aviso do painel) lê o sinal `editor::ObjectImports` do contexto, que `routes/editor.rs` soma no `Imported`.
 - No teste de tela o viewport não tem tamanho: só a célula da origem é desenhada.

@@ -3,7 +3,9 @@
 //! longo dele escolhe a largura e soltar entrega o vão. O encaixe e a recusa
 //! (vão sobre outro, segmento curto) são do core.
 
-use daidalos_core::document::{OpeningId, OpeningKind, OpeningSpan, Wall, WallId, WallSegment};
+use daidalos_core::document::{
+    OpeningId, OpeningKind, OpeningSpan, OpeningWidth, Wall, WallId, WallSegment,
+};
 use daidalos_core::geometry::{WorldPoint, nearest_segment};
 use uuid::Uuid;
 
@@ -116,6 +118,47 @@ impl OpeningDraft {
     pub const fn is_dragging(&self) -> bool {
         matches!(self, Self::Dragging(_))
     }
+}
+
+/// Por que a largura dada não entra sob o ponto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlaceRefusal {
+    /// Nenhum segmento ao alcance.
+    NoWall,
+    /// O vão não cabe no segmento ou cai sobre outro.
+    NoRoom,
+}
+
+/// O encaixe da ferramenta com a largura já escolhida (colar): o vão vai
+/// centrado no ponto do segmento sob `at` e desliza para não sair dele. `snap`
+/// leva o começo a meia célula sem mudar a largura.
+pub(crate) fn place_width(
+    walls: &[Wall],
+    at: WorldPoint,
+    width: OpeningWidth,
+    snap: bool,
+) -> Result<OpeningPlacement, PlaceRefusal> {
+    let hit = nearest_segment(walls, at, REACH_CELLS).ok_or(PlaceRefusal::NoWall)?;
+    let wall = walls.get(hit.wall_index).ok_or(PlaceRefusal::NoWall)?;
+    let segment = wall.segments().nth(hit.segment);
+    let length = segment.ok_or(PlaceRefusal::NoWall)?.length();
+    let width = width.get();
+    if width > length {
+        return Err(PlaceRefusal::NoRoom);
+    }
+    let centered = hit.fraction.get() * length - width / 2.0;
+    let start = if snap {
+        (centered / SMALLEST_CELLS).round() * SMALLEST_CELLS
+    } else {
+        centered
+    };
+    let low = start.min(length - width).max(0.0);
+    let fit = fit(wall, hit.segment, (low, low + width), false);
+    fit.map(|fit| OpeningPlacement {
+        wall: wall.id(),
+        span: fit.span,
+    })
+    .ok_or(PlaceRefusal::NoRoom)
 }
 
 fn aim_at(walls: &[Wall], point: WorldPoint, snap: bool) -> Option<Aim> {

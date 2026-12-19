@@ -3,7 +3,7 @@
 
 use daidalos_api::library::{FolderId, MapId, TagId};
 use daidalos_core::document::{
-    AreaId, LayerId, LightId, NoteId, ObjectId, OpeningId, ShapeId, WallId,
+    AreaId, GroupId, LayerId, LightId, NoteId, ObjectId, OpeningId, ShapeId, WallId,
 };
 use uuid::Uuid;
 
@@ -36,6 +36,8 @@ pub trait IdSource: Send + Sync {
     fn area_id(&self) -> AreaId;
     /// Um id de nota que o documento ainda não usa.
     fn note_id(&self) -> NoteId;
+    /// Um id de grupo que o documento ainda não usa.
+    fn group_id(&self) -> GroupId;
     /// Um id de mapa que a biblioteca ainda não usa.
     fn map_id(&self) -> MapId;
     /// Um id de pasta que a biblioteca ainda não usa.
@@ -90,6 +92,10 @@ impl IdSource for UuidV7IdSource {
         NoteId::from_uuid(Uuid::now_v7())
     }
 
+    fn group_id(&self) -> GroupId {
+        GroupId::from_uuid(Uuid::now_v7())
+    }
+
     fn map_id(&self) -> MapId {
         MapId::new(Uuid::now_v7().to_string())
     }
@@ -129,6 +135,13 @@ mod tests {
         let ids = UuidV7IdSource;
         assert_ne!(ids.note_id(), ids.note_id());
         assert_eq!(ids.note_id().as_uuid().get_version_num(), 7);
+    }
+
+    #[test]
+    fn group_ids_are_fresh_version_7() {
+        let ids = UuidV7IdSource;
+        assert_ne!(ids.group_id(), ids.group_id());
+        assert_eq!(ids.group_id().as_uuid().get_version_num(), 7);
     }
 
     #[test]
