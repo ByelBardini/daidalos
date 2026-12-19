@@ -10,7 +10,7 @@ use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{
     Color, DocumentName, LayerId, LightId, LightSource, LightingSettings, MapDocument,
     ObjectAssetId, ObjectId, ObjectRef, ObjectScale, Paint, PlacedObject, PointLight, Rotation,
-    Wall, WallId, WallThickness,
+    Tint, TintStrength, Wall, WallId, WallThickness,
 };
 use daidalos_core::geometry::{CellCoord, WorldPoint};
 use uuid::Uuid;
@@ -33,6 +33,13 @@ pub const STRESS_SCENE_SEED: u32 = 7;
 /// A cor das paredes sintéticas.
 pub const STRESS_WALL_COLOR: Color = Color::rgb(0x2b, 0x26, 0x22);
 
+/// As tintas dos objetos tingidos.
+const STRESS_TINT_COLORS: [Color; 4] = [
+    Color::rgb(0xc0, 0x39, 0x2b),
+    Color::rgb(0x4a, 0x7f, 0xd0),
+    Color::rgb(0x3f, 0x8f, 0x4e),
+    Color::rgb(0xd4, 0xa0, 0x17),
+];
 /// Passo de parede: de 2 a 6 células.
 const WALL_STEP_MIN: u32 = 2;
 const WALL_STEP_SPREAD: u32 = 5;
@@ -141,6 +148,18 @@ impl StressScene {
     }
 }
 
+/// 1 em cada 10 objetos tingido, com 4 tintas em rodízio, para medir o custo
+/// do filtro.
+#[expect(clippy::expect_used, reason = "0,6 está em 0,01..=1,0")]
+fn stress_tint(index: usize) -> Option<Tint> {
+    if !index.is_multiple_of(10) {
+        return None;
+    }
+    let strength = TintStrength::new(0.6).expect("in range");
+    let color = STRESS_TINT_COLORS[index / 10 % STRESS_TINT_COLORS.len()];
+    Some(Tint { color, strength })
+}
+
 /// O objeto `index` da cena: a imagem do set no centro da célula `cell`.
 #[expect(
     clippy::expect_used,
@@ -161,7 +180,7 @@ fn pack_object(index: usize, asset: &PackObject, cell: CellCoord) -> PlacedObjec
         flip_y: false,
         light: None,
         blocks_light: asset.blocks_light(),
-        tint: None,
+        tint: stress_tint(index),
         group: None,
     }
 }

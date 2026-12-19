@@ -1,5 +1,5 @@
+use daidalos_core::document::{Color, ObjectSize, Rotation, Tint, TintStrength};
 use daidalos_core::document::{ObjectAssetId, ObjectId, ObjectRef, ObjectScale};
-use daidalos_core::document::{ObjectSize, Rotation};
 use daidalos_core::geometry::{PixelsPerCell, WorldRect};
 
 use super::*;
@@ -246,6 +246,64 @@ fn cell_cursor_is_a_square_over_the_cells() {
         html.contains(
             "<rect class=\"draft-brush\" x=\"140\" y=\"140\" width=\"140\" height=\"140\""
         ),
+        "{html}"
+    );
+}
+
+fn tinted_barrel(x: f32) -> PlacedObject {
+    PlacedObject {
+        id: ObjectId::from_uuid(uuid::Uuid::nil()),
+        asset: ObjectRef::Builtin {
+            id: ObjectAssetId::new("barril").expect("valid"),
+        },
+        position: point(x, 3.0),
+        size: ObjectSize::new(1.0, 1.0).expect("valid"),
+        rotation: Rotation::default(),
+        scale: ObjectScale::DEFAULT,
+        flip_x: false,
+        flip_y: false,
+        light: None,
+        blocks_light: false,
+        tint: Some(Tint {
+            color: Color::rgb(255, 0, 0),
+            strength: TintStrength::new(1.0).expect("in range"),
+        }),
+        group: None,
+    }
+}
+
+#[test]
+fn tinted_object_preview_has_its_own_draft_filter() {
+    let html = render(DraftView {
+        shape: Some(DraftShape::Object(tinted_barrel(2.0))),
+        snap_cross: None,
+    });
+    assert_eq!(
+        html.matches("<filter id=\"draft-tint-").count(),
+        1,
+        "{html}"
+    );
+    assert!(html.contains("filter=\"url(#draft-tint-"), "{html}");
+}
+
+#[test]
+fn tinted_scatter_preview_shares_one_draft_filter() {
+    let html = render(DraftView {
+        shape: Some(DraftShape::Scatter {
+            center: None,
+            radius: 1.5,
+            objects: vec![tinted_barrel(2.0), tinted_barrel(4.0)],
+        }),
+        snap_cross: None,
+    });
+    assert_eq!(
+        html.matches("<filter id=\"draft-tint-").count(),
+        1,
+        "{html}"
+    );
+    assert_eq!(
+        html.matches("filter=\"url(#draft-tint-").count(),
+        2,
         "{html}"
     );
 }

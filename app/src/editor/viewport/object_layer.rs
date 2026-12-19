@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use daidalos_core::document::{
-    ContentHash, LayerId, MapDocument, ObjectId, ObjectRef, PlacedObject,
+    ContentHash, LayerId, MapDocument, ObjectId, ObjectRef, PlacedObject, Tint,
 };
 use daidalos_core::geometry::WorldRect;
 use dioxus::prelude::*;
@@ -17,6 +17,10 @@ use dioxus::prelude::*;
 use super::texture_defs::data_uri;
 use crate::editor::camera::{Camera, CameraError};
 use crate::services::{ObjectPack, ObjectStore};
+
+mod tint_filter;
+
+pub(super) use tint_filter::{TintFilter, TintFilterDef};
 
 /// Uma camada de Objetos já na tela: a opacidade e os objetos que tocam a
 /// vista, na ordem de desenho.
@@ -35,6 +39,8 @@ pub(super) enum ObjectSvg {
         id: ObjectId,
         image: String,
         transform: String,
+        /// O id do `<filter>` da tinta; sem tinta, `None`.
+        filter: Option<String>,
     },
     /// A imagem não está disponível: a caixa do objeto, centrada na origem do
     /// `transform` (sem escala, para o tracejado e o "?" não esticarem).
@@ -65,6 +71,7 @@ pub(super) struct ObjectDefs<'a> {
     store: Option<&'a dyn ObjectStore>,
     cache: &'a ObjectDataCache,
     images: Vec<ObjectImage>,
+    filters: Vec<TintFilter>,
     defined: HashSet<String>,
     absent: HashSet<String>,
 }
@@ -76,14 +83,24 @@ impl<'a> ObjectDefs<'a> {
             store,
             cache,
             images: Vec::new(),
+            filters: Vec::new(),
             defined: HashSet::new(),
             absent: HashSet::new(),
         }
     }
 
-    /// As imagens usadas, na ordem em que apareceram.
-    pub(super) fn into_images(self) -> Vec<ObjectImage> {
-        self.images
+    /// As imagens e os filtros de tinta usados, na ordem em que apareceram.
+    pub(super) fn into_parts(self) -> (Vec<ObjectImage>, Vec<TintFilter>) {
+        (self.images, self.filters)
+    }
+
+    /// O id do filtro da tinta, definido uma vez por tinta.
+    fn filter_of(&mut self, tint: Tint) -> String {
+        let id = tint_filter::filter_id(tint);
+        if !self.filters.iter().any(|filter| filter.id == id) {
+            self.filters.push(TintFilter::new(tint));
+        }
+        id
     }
 
     /// O id da definição da imagem; `None` quando ela não está disponível.
@@ -198,6 +215,7 @@ pub(super) fn object_svg(
         id: object.id,
         image,
         transform: format!("{placed} scale({across} {down}) translate(-0.5 -0.5)"),
+        filter: object.tint.map(|tint| defs.filter_of(tint)),
     })
 }
 
@@ -217,8 +235,13 @@ pub(super) fn ObjectGroup(layer: ObjectLayerSvg) -> Element {
         g { class: "map-layer", opacity: "{layer.opacity}",
             for object in layer.objects {
                 match object {
-                    ObjectSvg::Placed { id, image, transform } => rsx! {
-                        r#use { key: "{id}", href: "#{image}", transform }
+                    ObjectSvg::Placed { id, image, transform, filter } => rsx! {
+                        r#use {
+                            key: "{id}",
+                            href: "#{image}",
+                            transform,
+                            "filter": filter.map(|filter| format!("url(#{filter})")),
+                        }
                     },
                     ObjectSvg::Missing { id, transform, width, height } => rsx! {
                         MissingObject { key: "{id}", transform, width, height }

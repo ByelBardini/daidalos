@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{
-    ContentHash, DocumentName, GridSettings, LayerId, MapDocument, ObjectAssetId, ObjectId,
-    ObjectRef, ObjectScale, ObjectSize, Opacity, PlacedObject, Rotation,
+    Color, ContentHash, DocumentName, GridSettings, LayerId, MapDocument, ObjectAssetId, ObjectId,
+    ObjectRef, ObjectScale, ObjectSize, Opacity, PlacedObject, Rotation, Tint, TintStrength,
 };
 use daidalos_core::geometry::{PixelsPerCell, WorldPoint};
 use dioxus::prelude::*;
@@ -184,4 +184,63 @@ fn builtin_outside_the_pack_is_missing_too() {
         None,
     );
     assert!(html.contains(r#"data-object-missing="true""#), "{html}");
+}
+
+fn tinted(n: u128, x: f32, color: (u8, u8, u8), strength: f32) -> PlacedObject {
+    let mut barrel = object(n, builtin("barril"), x, 2.0);
+    barrel.tint = Some(Tint {
+        color: Color::rgb(color.0, color.1, color.2),
+        strength: TintStrength::new(strength).expect("in range"),
+    });
+    barrel
+}
+
+#[test]
+fn tinted_object_gets_the_filter_of_its_color() {
+    let html = render(map_with(vec![tinted(1, 2.0, (255, 0, 0), 1.0)]), None);
+    let matrix = "values=\"1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0\"";
+    assert!(html.contains(matrix), "{html}");
+    assert!(
+        html.contains("color-interpolation-filters=\"sRGB\""),
+        "{html}"
+    );
+    assert!(html.contains("type=\"matrix\""), "{html}");
+    assert_eq!(count(&html, "filter=\"url(#tint-"), 1, "{html}");
+}
+
+#[test]
+fn objects_with_the_same_tint_share_one_filter() {
+    let map = map_with(vec![
+        tinted(1, 2.0, (0, 0, 255), 0.5),
+        tinted(2, 5.0, (0, 0, 255), 0.5),
+    ]);
+    let html = render(map, None);
+    assert_eq!(count(&html, "<filter"), 1, "{html}");
+    assert_eq!(count(&html, "filter=\"url(#tint-"), 2, "{html}");
+}
+
+#[test]
+fn different_tints_get_one_filter_each() {
+    let map = map_with(vec![
+        tinted(1, 2.0, (0, 0, 255), 0.5),
+        tinted(2, 5.0, (0, 0, 255), 0.6),
+        tinted(3, 8.0, (0, 255, 0), 0.5),
+    ]);
+    let html = render(map, None);
+    assert_eq!(count(&html, "<filter"), 3, "{html}");
+}
+
+#[test]
+fn object_without_tint_has_no_filter_at_all() {
+    let html = render(map_with(vec![object(1, builtin("barril"), 2.0, 2.0)]), None);
+    assert!(!html.contains("filter"), "{html}");
+}
+
+#[test]
+fn missing_tinted_object_is_the_marker_without_filter() {
+    let mut ghost = tinted(1, 2.0, (255, 0, 0), 1.0);
+    ghost.asset = builtin("nao-existe");
+    let html = render(map_with(vec![ghost]), None);
+    assert!(html.contains(r#"data-object-missing="true""#), "{html}");
+    assert!(!html.contains("filter"), "{html}");
 }
