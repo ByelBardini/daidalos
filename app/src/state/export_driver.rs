@@ -16,7 +16,8 @@ use super::export_job::{
 };
 use crate::editor::export_options::ExportMemory;
 use crate::services::{
-    ExportSink, ObjectStore, PackRenderAssets, SavePicker, TextureStore, suggested_file_stem,
+    ExportSink, ObjectStore, PackRenderAssets, SaveKind, SavePicker, TextureStore,
+    suggested_file_stem,
 };
 
 /// O I/O de que a exportação precisa, cada um atrás da sua porta.
@@ -112,16 +113,42 @@ impl ExportDriver {
     ///
     /// Ver [`ExportDriver`].
     pub fn start(&self, document: &MapDocument, options: ExportOptions, suggested: &str) {
+        let kind = SaveKind::Image(options.format);
+        self.start_as(kind, document, options, suggested);
+    }
+
+    /// "Exportar…" no formato Lorkarium: como [`ExportDriver::start`], gravando
+    /// o `.lkmap`.
+    ///
+    /// # Examples
+    ///
+    /// Ver [`ExportDriver`].
+    pub fn start_lorkarium(&self, document: &MapDocument, options: ExportOptions, suggested: &str) {
+        self.start_as(SaveKind::Lorkarium, document, options, suggested);
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "o tipo mais o que o pedido público já recebe"
+    )]
+    fn start_as(
+        &self,
+        kind: SaveKind,
+        document: &MapDocument,
+        options: ExportOptions,
+        suggested: &str,
+    ) {
         if self.is_running() {
             return;
         }
         let stem = suggested_file_stem(suggested);
-        let Some(destination) = self.ports.picker.pick(&stem, options.format) else {
+        let Some(destination) = self.ports.picker.pick(&stem, kind) else {
             return;
         };
-        self.remember(&options);
+        self.remember(kind, &options);
         let request = ExportRequest {
             destination,
+            kind,
             document: document.clone(),
             options,
         };
@@ -184,8 +211,12 @@ impl ExportDriver {
         lock(&self.jobs).current.is_some()
     }
 
-    fn remember(&self, options: &ExportOptions) {
-        let remembered = self.memory.peek().remember(options);
+    fn remember(&self, kind: SaveKind, options: &ExportOptions) {
+        let before = *self.memory.peek();
+        let remembered = match kind {
+            SaveKind::Image(_) => before.remember(options),
+            SaveKind::Lorkarium => before.remember_lorkarium(options),
+        };
         let mut memory = self.memory;
         memory.set(remembered);
     }

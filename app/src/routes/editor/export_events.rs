@@ -64,7 +64,7 @@ pub(super) fn use_export_link(editing: Signal<Option<MapEditing>>, stopped: bool
     let translator = use_translator();
     let on_event = use_callback(move |event| {
         let chosen = match event {
-            ExportDialogEvent::Export(options) => Some(options),
+            ExportDialogEvent::Export(_) | ExportDialogEvent::ExportLorkarium(_) => Some(event),
             ExportDialogEvent::Close => None,
             ExportDialogEvent::MarkArea => {
                 if !stopped {
@@ -86,8 +86,8 @@ pub(super) fn use_export_link(editing: Signal<Option<MapEditing>>, stopped: bool
         document::eval(FOCUS_FRAME);
         // A cópia solta o mapa antes do "Salvar como", que prende a thread.
         let map = copy_of_map(editing);
-        if let (Some(driver), Some(options), Some(map)) = (driver.as_ref(), chosen, map) {
-            start_export(driver, &translator, &map, options);
+        if let (Some(driver), Some(chosen), Some(map)) = (driver.as_ref(), chosen, map) {
+            start_export(driver, &translator, &map, chosen);
         }
     });
     ExportLink {
@@ -112,10 +112,18 @@ fn start_export(
     driver: &ExportDriver,
     translator: &Translator,
     map: &MapDocument,
-    options: ExportOptions,
+    chosen: ExportDialogEvent,
 ) {
-    let name = suggested_name(translator, map, &options);
-    driver.start(map, options, &name);
+    match chosen {
+        ExportDialogEvent::Export(options) => {
+            let name = suggested_name(translator, map, &options);
+            driver.start(map, options, &name);
+        }
+        ExportDialogEvent::ExportLorkarium(options) => {
+            driver.start_lorkarium(map, options, map.name().as_str());
+        }
+        ExportDialogEvent::MarkArea | ExportDialogEvent::ClearArea | ExportDialogEvent::Close => {}
+    }
 }
 
 /// O nome do mapa; a imagem do mestre diz no nome o que é.

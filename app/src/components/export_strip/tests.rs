@@ -3,12 +3,14 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use daidalos_core::export::ImageFormat;
+
 use super::*;
 use crate::editor::export_options::{ExportForm, ExportMemory};
 use crate::i18n::Translator;
 use crate::i18n::recording::RecordingSubscriber;
 use crate::routes::library::fixtures::dom_events::{mount, mouse};
-use crate::services::RecordingFileRevealer;
+use crate::services::{RecordingFileRevealer, SaveKind};
 use crate::state::{ExportFailure, ExportRequest};
 
 #[derive(Clone, Default)]
@@ -86,6 +88,7 @@ fn failed(reason: ExportFailure) -> ExportStatus {
         file_name: "Cripta.png".to_owned(),
         reason,
         request: Arc::new(ExportRequest {
+            kind: SaveKind::Image(ImageFormat::Png),
             destination: Path::new("saida/Cripta.png").to_owned(),
             document: map,
             options,

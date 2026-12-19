@@ -21,7 +21,7 @@ mod window_chrome;
 pub use export::{
     ExplorerFileRevealer, ExportFile, ExportSink, FileRevealer, InMemoryExportSink,
     LocalExportSink, NativeSavePicker, PackRenderAssets, RecordingFileRevealer, RevealError,
-    SavePicker, ScriptedSavePicker, SinkError, suggested_file_stem,
+    SaveKind, SavePicker, ScriptedSavePicker, SinkError, suggested_file_stem,
 };
 pub use id_source::{IdSource, UuidV7IdSource};
 pub use library_repository::{LibraryFailure, LibraryFuture, LibraryOpener, LibraryRepository};

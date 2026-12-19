@@ -3,6 +3,7 @@
 //! e a conta moram em [`crate::editor::export_options`].
 
 mod fields;
+mod lorkarium;
 mod summary;
 #[cfg(test)]
 mod tests;
@@ -12,9 +13,10 @@ use daidalos_core::export::ExportOptions;
 use dioxus::prelude::*;
 
 use self::fields::{AreaField, FormatFields, LayerFields, MasterField, PixelFields};
+use self::lorkarium::{LorkariumLines, lorkarium_lines};
 use self::summary::SummaryLines;
 use crate::components::{Dialog, PrimaryButton, PrimaryButtonKind, SecondaryButton};
-use crate::editor::export_options::{ExportForm, ExportMemory, visible_note_count};
+use crate::editor::export_options::{ExportForm, ExportMemory, FormatChoice, visible_note_count};
 use crate::i18n::use_translator;
 
 /// O que o diálogo pede a quem o abriu.
@@ -22,6 +24,8 @@ use crate::i18n::use_translator;
 pub enum ExportDialogEvent {
     /// Gerar a imagem com estas opções.
     Export(ExportOptions),
+    /// Gerar o `.lkmap` com estas opções.
+    ExportLorkarium(ExportOptions),
     /// Ir ao mapa marcar a área, ou ajustar a que existe.
     MarkArea,
     /// Tirar a área marcada do mapa.
@@ -62,7 +66,12 @@ pub fn ExportDialog(
     let translator = use_translator();
     let form = use_signal(|| ExportForm::new(&map, memory));
     let current = form.read();
-    let summary = current.summary(&map);
+    let lorkarium = current.choices.format == FormatChoice::Lorkarium;
+    let confirm = if lorkarium {
+        ExportDialogEvent::ExportLorkarium
+    } else {
+        ExportDialogEvent::Export
+    };
     let options = current.options(&map).filter(|_| !busy);
     let blocked = options.is_none();
     rsx! {
@@ -80,13 +89,19 @@ pub fn ExportDialog(
                         locked,
                         on_event,
                     }
-                    MasterField { form, notes: visible_note_count(&map) }
+                    if !lorkarium {
+                        MasterField { form, notes: visible_note_count(&map) }
+                    }
                 }
                 div { class: "export__col export__col--layers",
                     LayerFields { form, map: map.clone() }
                 }
             }
-            SummaryLines { format: current.choices.format, summary, busy }
+            if lorkarium {
+                LorkariumLines { lines: lorkarium_lines(&translator, &current, &map), busy }
+            } else {
+                SummaryLines { format: current.choices.format, summary: current.summary(&map), busy }
+            }
             div { class: "dialog__actions",
                 SecondaryButton {
                     label: translator.tr("export-cancel"),
@@ -99,7 +114,7 @@ pub fn ExportDialog(
                     busy: blocked,
                     onclick: move |_| {
                         if let Some(chosen) = options.clone() {
-                            on_event.call(ExportDialogEvent::Export(chosen));
+                            on_event.call(confirm(chosen));
                         }
                     },
                 }

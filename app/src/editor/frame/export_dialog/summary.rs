@@ -79,13 +79,13 @@ fn over_format_text(
     // O PNG não tem limite de lado: só sobram o JPG e o WebP.
     let key = match format {
         FormatChoice::Jpeg => "export-over-jpg",
-        FormatChoice::Png | FormatChoice::Webp => "export-over-webp",
+        FormatChoice::Png | FormatChoice::Webp | FormatChoice::Lorkarium => "export-over-webp",
     };
     Some(translator.tr_with(key, &[("side", MessageArg::from(max_side))]))
 }
 
 /// "outro" recusado não tem texto aqui: o erro fica no próprio campo.
-fn refusal_text(translator: &Translator, refusal: &ExportRefusal) -> Option<String> {
+pub(super) fn refusal_text(translator: &Translator, refusal: &ExportRefusal) -> Option<String> {
     let ExportRefusal::Region(region) = refusal else {
         return None;
     };

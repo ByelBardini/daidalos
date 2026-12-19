@@ -4,6 +4,7 @@ export-format = Formato
 export-format-png = PNG
 export-format-jpg = JPG
 export-format-webp = WebP
+export-format-lorkarium = Lorkarium
 export-quality = Qualidade
 export-lossless = Sem perdas
 export-pixels = Pixels por célula
@@ -19,6 +20,8 @@ export-area-remove = Remover área
 export-layers = Camadas
 export-in-image = Na imagem
 export-grid = Grid
+export-in-lorkarium = No Lorkarium
+export-grid-show = Mostrar o grid
 export-lighting = Escuridão e luzes
 export-size = { $columns } × { $rows } células · { $width } × { $height } px
 export-size-legend = { $columns } × { $rows } células · { $width } × { $height } px, com a legenda
@@ -39,6 +42,39 @@ export-out-of-range = Há desenho longe demais para virar imagem. Marque uma ár
 export-busy = Já há uma exportação em andamento.
 export-cancel = Cancelar
 export-confirm = Exportar…
+
+# Resumo, avisos e recusas do formato Lorkarium (export_dialog/lorkarium.rs).
+export-lorkarium-size = { $columns } × { $rows } casas · { $width } × { $height } px
+export-lorkarium-walls = { $count ->
+    [1] 1 parede
+   *[other] { $count } paredes
+}
+export-lorkarium-doors = { $count ->
+    [1] 1 porta
+   *[other] { $count } portas
+}
+export-lorkarium-windows = { $count ->
+    [1] 1 janela
+   *[other] { $count } janelas
+}
+export-lorkarium-lights = { $count ->
+    [1] 1 luz
+   *[other] { $count } luzes
+}
+export-lorkarium-reduced = Reduzido para { $pixels } px por célula: o Lorkarium guarda no máximo 4096 px de lado.
+export-lorkarium-areas = { $count ->
+    [1] 1 área de luz não vai no arquivo.
+   *[other] { $count } áreas de luz não vão no arquivo.
+}
+export-lorkarium-darkness = A escuridão mágica não vai no arquivo.
+export-lorkarium-areas-darkness = { $count ->
+    [1] 1 área de luz e a escuridão mágica não vão no arquivo.
+   *[other] { $count } áreas de luz e a escuridão mágica não vão no arquivo.
+}
+export-lorkarium-too-large = O mapa tem { $columns } × { $rows } casas; o Lorkarium aceita até 100 × 100. Marque uma área menor.
+export-lorkarium-too-many-walls = O mapa tem { $count } paredes, portas e janelas; o Lorkarium aceita até 500. Marque uma área menor ou desmarque camadas.
+export-lorkarium-too-many-segments = O mapa tem { $count } trechos de parede; o Lorkarium aceita até 4.000. Marque uma área menor ou desmarque camadas.
+export-lorkarium-too-many-lights = O mapa tem { $count } luzes; o Lorkarium aceita até 100. Marque uma área menor ou desmarque camadas.
 
 # Barra do modo de marcar a área (editor/frame/export_area_bar.rs)
 export-bar-title = Área de exportação

@@ -2,6 +2,8 @@
 //! e da memória da sessão, o resumo do que vai sair e as opções que o core
 //! recebe. A conta de área, pixels e limites é toda de `daidalos_core::export`.
 
+mod lorkarium;
+
 use crate::editor::map_editing::LayerKind;
 use daidalos_core::document::{ExportArea, Layer, LayerId, MapDocument};
 use daidalos_core::export::{
@@ -10,6 +12,8 @@ use daidalos_core::export::{
 };
 use daidalos_core::geometry::PixelsPerCell;
 use thiserror::Error;
+
+pub use lorkarium::LorkariumRefusal;
 
 /// Os pixels por célula que o diálogo oferece prontos; o resto vai em "outro".
 pub const PIXEL_PRESETS: [u16; 5] = [50, 70, 100, 140, 200];
@@ -24,6 +28,8 @@ pub enum FormatChoice {
     Jpeg,
     /// WebP, com perdas ou sem.
     Webp,
+    /// O arquivo `.lkmap`, que o Lorkarium importa.
+    Lorkarium,
 }
 
 /// As escolhas lembradas enquanto o app está aberto. Camadas, área e grid não
@@ -41,7 +47,7 @@ pub enum FormatChoice {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ExportMemory {
-    /// PNG, JPG ou WebP.
+    /// PNG, JPG, WebP ou Lorkarium.
     pub format: FormatChoice,
     /// Qualidade do JPG e do WebP com perdas.
     pub quality: Quality,
@@ -105,11 +111,43 @@ impl ExportMemory {
         }
     }
 
-    /// O formato do core para estas escolhas.
+    /// A memória depois de exportar um `.lkmap`: o formato e os pixels pedidos;
+    /// o que só a imagem usa fica como estava.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::editor::export_options::{ExportMemory, FormatChoice};
+    /// use daidalos_core::export::{AreaChoice, ExportOptions, ImageFormat};
+    /// use daidalos_core::geometry::PixelsPerCell;
+    ///
+    /// let options = ExportOptions {
+    ///     format: ImageFormat::Png,
+    ///     pixels_per_cell: PixelsPerCell::DEFAULT,
+    ///     layers: Vec::new(),
+    ///     grid: true,
+    ///     lighting: false,
+    ///     area: AreaChoice::Content,
+    /// };
+    /// let memory = ExportMemory::default().remember_lorkarium(&options);
+    /// assert_eq!(memory.format, FormatChoice::Lorkarium);
+    /// assert!(memory.lighting);
+    /// ```
+    #[must_use]
+    pub fn remember_lorkarium(self, options: &ExportOptions) -> Self {
+        Self {
+            format: FormatChoice::Lorkarium,
+            pixels_per_cell: options.pixels_per_cell,
+            ..self
+        }
+    }
+
+    /// O formato do core para estas escolhas. No Lorkarium o core não o lê: o
+    /// fundo do `.lkmap` é sempre WebP.
     fn image_format(self) -> ImageFormat {
         let quality = self.quality;
         match self.format {
-            FormatChoice::Png => ImageFormat::Png,
+            FormatChoice::Png | FormatChoice::Lorkarium => ImageFormat::Png,
             FormatChoice::Jpeg => ImageFormat::Jpeg { quality },
             FormatChoice::Webp if self.lossless => ImageFormat::WebpLossless,
             FormatChoice::Webp => ImageFormat::Webp { quality },
@@ -351,17 +389,26 @@ impl ExportForm {
     /// O que entregar ao core; `None` enquanto não dá para exportar.
     #[must_use]
     pub fn options(&self, map: &MapDocument) -> Option<ExportOptions> {
-        let summary = self.summary(map).ok()?;
-        if matches!(summary.verdict, SizeVerdict::OverFormat { .. }) {
+        if !self.can_export(map) {
             return None;
         }
         let pixels_per_cell = self.pixels_per_cell().ok()?;
         Some(self.core_options(map, pixels_per_cell))
     }
 
+    /// Se o formato marcado consegue sair: cada um com os seus limites.
+    fn can_export(&self, map: &MapDocument) -> bool {
+        if self.choices.format == FormatChoice::Lorkarium {
+            return self.lorkarium_summary(map).is_ok();
+        }
+        let summary = self.summary(map);
+        summary.is_ok_and(|ready| !matches!(ready.verdict, SizeVerdict::OverFormat { .. }))
+    }
+
     fn core_options(&self, map: &MapDocument, pixels_per_cell: PixelsPerCell) -> ExportOptions {
         let mut layers = self.layers.clone();
-        if self.master {
+        // O `.lkmap` é o mapa dos jogadores: as notas não entram.
+        if self.master && self.choices.format != FormatChoice::Lorkarium {
             layers.extend(visible_notes_layers(map).map(Layer::id));
         }
         ExportOptions {
@@ -382,83 +429,8 @@ fn preset_of(pixels_per_cell: PixelsPerCell) -> Option<u16> {
         .find(|&preset| f32::from(preset).total_cmp(&pixels_per_cell.get()).is_eq())
 }
 
-/// Mapas dos testes do modelo e do diálogo.
 #[cfg(test)]
-pub(crate) mod fixtures {
-    use std::any::Any;
-    use std::rc::Rc;
-
-    use dioxus::core::ElementId;
-    use dioxus::html::{
-        PlatformEventData, SerializedFormData, SerializedHtmlEventConverter, set_event_converter,
-    };
-    use dioxus::prelude::{Event, VirtualDom};
-
-    use daidalos_core::commands::{EditCommand, History};
-    use daidalos_core::document::{
-        AreaFill, Color, DocumentName, LayerId, MapDocument, Note, NoteIcon, NoteId, NoteText,
-        Paint, ShapeId,
-    };
-    use daidalos_core::geometry::{ShapeGeometry, WorldPoint, WorldRect};
-    use uuid::Uuid;
-
-    /// Marca uma caixa: o `change` que o `dom_events` da biblioteca não tem.
-    pub(crate) fn check_box(dom: &VirtualDom, target: ElementId) {
-        set_event_converter(Box::new(SerializedHtmlEventConverter));
-        let data = SerializedFormData::new("true".to_owned(), Vec::new());
-        let data: Rc<dyn Any> = Rc::new(PlatformEventData::new(Box::new(data)));
-        let event = Event::new(data, true);
-        dom.runtime().handle_event("change", event, target);
-    }
-
-    /// Aplica o comando pelo histórico, como o editor.
-    pub(crate) fn run(map: &mut MapDocument, command: EditCommand) {
-        History::default()
-            .execute(map, command)
-            .expect("the command applies");
-    }
-
-    /// Um mapa com uma sala de `columns` × `rows` células na origem; com a
-    /// borda, o conteúdo tem 2 células a mais em cada lado.
-    pub(crate) fn room_map(columns: u16, rows: u16) -> MapDocument {
-        let mut map = MapDocument::new(DocumentName::new("Cripta").expect("a valid name"));
-        let corner = |x, y| WorldPoint::new(x, y).expect("inside the world");
-        let rect = WorldRect::from_corners(
-            corner(0.0, 0.0),
-            corner(f32::from(columns), f32::from(rows)),
-        );
-        let shape = AreaFill::new(
-            ShapeId::from_uuid(Uuid::from_u128(1)),
-            ShapeGeometry::rect(rect).expect("a rectangle with area"),
-            Some(Paint::Solid(Color::rgb(0, 0, 0))),
-            None,
-        );
-        let layer = LayerId::FIRST;
-        run(&mut map, EditCommand::AddShape { layer, shape });
-        map
-    }
-
-    /// O mesmo mapa com o grid oculto, como o documento salvo o traria.
-    pub(crate) fn hide_grid(map: &MapDocument) -> MapDocument {
-        let mut saved = serde_json::to_value(map).expect("a map serializes");
-        saved["grid"]["visible"] = false.into();
-        serde_json::from_value(saved).expect("a saved map loads")
-    }
-
-    /// Põe uma nota com cada texto na camada de Notas do mapa novo.
-    pub(crate) fn add_notes(map: &mut MapDocument, texts: &[&str]) {
-        let notes = (1u16..).zip(texts).map(|(index, text)| Note {
-            id: NoteId::from_uuid(Uuid::from_u128(u128::from(index) + 100)),
-            position: WorldPoint::new(f32::from(index), 1.0).expect("inside the world"),
-            text: NoteText::new(text).expect("a short text"),
-            icon: NoteIcon::default(),
-            color: Color::rgb(216, 178, 90),
-        });
-        let notes = notes.collect();
-        let layer = LayerId::FIFTH;
-        run(map, EditCommand::AddNotes { layer, notes });
-    }
-}
+pub(crate) mod fixtures;
 
 /// Se o diálogo oferece a camada: as de Notas são do mestre e não entram na
 /// imagem dos jogadores.

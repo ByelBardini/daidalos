@@ -11,10 +11,11 @@ use crate::editor::export_options::offers_in_export;
 use crate::editor::export_options::{ExportForm, FormatChoice, PIXEL_PRESETS};
 use crate::i18n::{MessageArg, use_translator};
 
-const FORMATS: [(FormatChoice, &str); 3] = [
+const FORMATS: [(FormatChoice, &str); 4] = [
     (FormatChoice::Png, "export-format-png"),
     (FormatChoice::Jpeg, "export-format-jpg"),
     (FormatChoice::Webp, "export-format-webp"),
+    (FormatChoice::Lorkarium, "export-format-lorkarium"),
 ];
 
 /// Uma opção de um `.segmented`.
@@ -39,13 +40,13 @@ fn Choice(
     }
 }
 
-/// PNG, JPG ou WebP; a qualidade só no que tem perdas, "Sem perdas" só no WebP.
+/// PNG, JPG, WebP ou Lorkarium; a qualidade só no que tem perdas, "Sem perdas" só no WebP.
 #[component]
 pub(super) fn FormatFields(mut form: Signal<ExportForm>) -> Element {
     let translator = use_translator();
     let choices = form.read().choices;
     let lossy = match choices.format {
-        FormatChoice::Png => false,
+        FormatChoice::Png | FormatChoice::Lorkarium => false,
         FormatChoice::Jpeg => true,
         FormatChoice::Webp => !choices.lossless,
     };
@@ -231,6 +232,13 @@ pub(super) fn LayerFields(mut form: Signal<ExportForm>, map: MapDocument) -> Ele
     let translator = use_translator();
     let choices = form.read().choices;
     let grid = form.read().grid();
+    // O Lorkarium desenha o grid e a luz dele: daqui só vai se o grid aparece.
+    let lorkarium = choices.format == FormatChoice::Lorkarium;
+    let (section, grid_label) = if lorkarium {
+        ("export-in-lorkarium", "export-grid-show")
+    } else {
+        ("export-in-image", "export-grid")
+    };
     rsx! {
         span { class: "export__label", {translator.tr("export-layers")} }
         for layer in map.layers().iter().rev().filter(|layer| offers_in_export(layer)) {
@@ -246,13 +254,13 @@ pub(super) fn LayerFields(mut form: Signal<ExportForm>, map: MapDocument) -> Ele
                 }
             }
         }
-        span { class: "export__label", {translator.tr("export-in-image")} }
+        span { class: "export__label", {translator.tr(section)} }
         CheckboxField {
             checked: grid,
-            label: translator.tr("export-grid"),
+            label: translator.tr(grid_label),
             onchange: move |grid| form.write().set_grid(grid),
         }
-        if map.lighting().enabled {
+        if map.lighting().enabled && !lorkarium {
             CheckboxField {
                 checked: choices.lighting,
                 label: translator.tr("export-lighting"),

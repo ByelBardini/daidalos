@@ -19,10 +19,11 @@ use uuid::Uuid;
 use super::*;
 use crate::editor::export_options::FormatChoice;
 use crate::services::{
-    ExportFile, InMemoryExportSink, InMemoryObjectStore, InMemoryTextureStore, ScriptedSavePicker,
-    SinkError,
+    ExportFile, InMemoryExportSink, InMemoryObjectStore, InMemoryTextureStore, SaveKind,
+    ScriptedSavePicker, SinkError,
 };
 
+mod lorkarium;
 mod master;
 
 const DESTINATION: &str = "saida/Cripta.png";
@@ -274,7 +275,7 @@ fn the_save_dialog_suggests_the_map_name_without_forbidden_characters() {
     fixture
         .driver
         .start(&room("Cripta: A/B?", 2.0), options(), "Cripta: A/B?");
-    let asked = vec![("Cripta AB".to_owned(), ImageFormat::Png)];
+    let asked = vec![("Cripta AB".to_owned(), SaveKind::Image(ImageFormat::Png))];
     assert_eq!(fixture.picker.asked(), asked);
 }
 
