@@ -14,7 +14,7 @@ use super::trash_confirm_dialog::ConfirmDialog;
 use crate::components::{Icon, IconName, SecondaryButton, SecondaryButtonSize, TextButton};
 use crate::i18n::relative_time::{LocalNow, format_deleted, format_purge_in};
 use crate::i18n::{MessageArg, Translator, use_translator};
-use crate::state::LibraryNotice;
+use crate::state::{LibraryNotice, ThumbnailDriver};
 
 /// O que espera a confirmação de não ter volta.
 #[derive(Debug, Clone, PartialEq)]
@@ -105,11 +105,12 @@ fn TrashRow(
 ) -> Element {
     let translator = use_translator();
     let detail = row_detail(&translator, &item, now);
+    let image = use_hook(|| last_picture(&item));
     let restored = item.clone();
     let purged = item.clone();
     rsx! {
         li { class: "trash-row",
-            div { class: "trash-row__thumb", {row_thumb(&item)} }
+            div { class: "trash-row__thumb", {row_thumb(&item, image)} }
             div {
                 div { class: "trash-row__name", title: "{item.name}", {item.name.clone()} }
                 div { class: "trash-row__meta", {detail} }
@@ -131,11 +132,19 @@ fn TrashRow(
     }
 }
 
-/// A miniatura do mapa pelo `preview`; pasta (ou mapa sem `preview`) é ícone.
-fn row_thumb(item: &TrashItem) -> Element {
+/// A última miniatura guardada do mapa: a lixeira só lê, nunca gera.
+fn last_picture(item: &TrashItem) -> Option<String> {
+    let driver = try_consume_context::<ThumbnailDriver>()?;
+    let id = (item.kind == TrashKind::Map).then(|| MapId::new(item.id.as_str()))?;
+    driver.cached(&id)
+}
+
+/// A miniatura do mapa (a guardada ou o `preview`); pasta (ou mapa sem
+/// `preview`) é ícone.
+fn row_thumb(item: &TrashItem, image: Option<String>) -> Element {
     match (item.kind, &item.preview) {
         (TrashKind::Map, Some(preview)) => rsx! {
-            MapThumbnail { preview: *preview, id: MapId::new(item.id.as_str()) }
+            MapThumbnail { preview: *preview, id: MapId::new(item.id.as_str()), image, fill_box: true }
         },
         (TrashKind::Map, None) => rsx! { Icon { name: IconName::Library } },
         (TrashKind::Folder, _) => rsx! { Icon { name: IconName::Folder } },

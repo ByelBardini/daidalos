@@ -422,3 +422,5 @@ pub(crate) mod fixtures;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod thumbnail_tests;

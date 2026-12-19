@@ -97,6 +97,11 @@ impl LocalLibraryRepository {
     pub async fn purge_expired(&self, now: UnixMillis) -> Result<PurgeReport, LibraryFailure> {
         self.trash.purge_expired(now).await
     }
+
+    /// Os ids de todos os mapas, os da lixeira inclusive.
+    pub(super) async fn map_ids(&self) -> Result<Vec<MapId>, LibraryFailure> {
+        self.maps.all_ids().await
+    }
 }
 
 impl LibraryRepository for LocalLibraryRepository {

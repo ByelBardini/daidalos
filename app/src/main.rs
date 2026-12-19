@@ -14,10 +14,10 @@ use daidalos_app::routes::library::UpdateHost;
 use daidalos_app::routes::{EditorScreen, LibraryBoot, LibraryPorts, Route};
 use daidalos_app::services::{
     ExplorerFileRevealer, FileRevealer, IdSource, InMemoryKitStore, InMemoryObjectStore,
-    InMemoryTextureStore, KitStore, LocalExportSink, LocalKitStore, LocalLibraryOpener,
-    LocalObjectStore, LocalTextureStore, NativeFilePicker, NativeFolderPicker, NativeSavePicker,
-    ObjectStore, SystemWallClock, TextureFilePicker, TextureStore, UuidV7IdSource,
-    app_update_source, use_desktop_window_chrome,
+    InMemoryTextureStore, InMemoryThumbnailStore, KitStore, LocalExportSink, LocalKitStore,
+    LocalLibraryOpener, LocalObjectStore, LocalTextureStore, LocalThumbnailStore, NativeFilePicker,
+    NativeFolderPicker, NativeSavePicker, ObjectStore, SystemWallClock, TextureFilePicker,
+    TextureStore, ThumbnailStore, UuidV7IdSource, app_update_source, use_desktop_window_chrome,
 };
 use daidalos_app::state::{
     ExportDriver, ExportPorts, ExportStatus, KitPorts, LocalKitFolderOpener, ThreadExecutor,
@@ -56,10 +56,14 @@ fn main() {
     // A cena de carga não usa a biblioteca: abre o editor direto.
     match scene {
         SceneMode::Stress => launcher.launch(StressApp),
-        SceneMode::Normal => launcher
-            .with_context(library_ports())
-            .with_context_provider(|| Box::new(app_update_source()))
-            .launch(App),
+        SceneMode::Normal => {
+            let thumbnails = thumbnail_store();
+            launcher
+                .with_context(library_ports(Arc::clone(&thumbnails)))
+                .with_context(thumbnails)
+                .with_context_provider(|| Box::new(app_update_source()))
+                .launch(App);
+        }
     }
 }
 
@@ -89,6 +93,18 @@ fn object_store() -> Arc<dyn ObjectStore + Send + Sync> {
         Err(error) => {
             tracing::warn!(%error, "object cache unavailable; imports last only this run");
             Arc::new(InMemoryObjectStore::default())
+        }
+    }
+}
+
+/// O cache das miniaturas da biblioteca. Sem pasta de dados elas são refeitas
+/// a cada execução.
+fn thumbnail_store() -> Arc<dyn ThumbnailStore> {
+    match LocalThumbnailStore::in_data_dir() {
+        Ok(store) => Arc::new(store),
+        Err(error) => {
+            tracing::warn!(%error, "thumbnail cache unavailable; thumbnails last only this run");
+            Arc::new(InMemoryThumbnailStore::default())
         }
     }
 }
@@ -145,9 +161,9 @@ fn texture_picker() -> Arc<dyn TextureFilePicker> {
 }
 
 /// A biblioteca local (que abre já com a tela de pé) e o relógio.
-fn library_ports() -> LibraryPorts {
+fn library_ports(thumbnails: Arc<dyn ThumbnailStore>) -> LibraryPorts {
     let clock = Arc::new(SystemWallClock);
-    let opener = LocalLibraryOpener::in_data_dir(id_source(), clock.clone());
+    let opener = LocalLibraryOpener::in_data_dir(id_source(), clock.clone(), thumbnails);
     LibraryPorts {
         opener: Arc::new(opener),
         clock,

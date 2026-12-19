@@ -2,8 +2,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use daidalos_api::folders::FolderListResponse;
+use daidalos_api::library::MapId;
 use daidalos_api::library::UnixMillis;
-use daidalos_api::maps::MapListResponse;
+use daidalos_api::maps::{MapListResponse, MapSummary};
 use daidalos_api::tags::TagListResponse;
 use dioxus::core::NoOpMutations;
 use dioxus::history::{History, MemoryHistory};
@@ -12,8 +13,12 @@ use super::*;
 use crate::i18n::Translator;
 use crate::routes::Route;
 use crate::routes::library::fixtures::dom_events::{mount, mouse, rerender};
+use crate::routes::library::fixtures::map;
 use crate::services::WindowChrome;
-use crate::test_support::{FixedWallClock, ScriptedLibraryOpener, ScriptedLibraryRepository};
+use crate::services::{InMemoryObjectStore, InMemoryTextureStore, InMemoryThumbnailStore};
+use crate::test_support::{
+    FixedWallClock, LibraryCall, ScriptedLibraryOpener, ScriptedLibraryRepository,
+};
 
 struct StillWindow;
 
@@ -28,14 +33,17 @@ impl WindowChrome for StillWindow {
 }
 
 fn empty_library() -> Arc<dyn LibraryRepository> {
-    let repository = ScriptedLibraryRepository::default()
+    Arc::new(library_of(Vec::new()))
+}
+
+fn library_of(maps: Vec<MapSummary>) -> ScriptedLibraryRepository {
+    ScriptedLibraryRepository::default()
         .with_list_folders(Ok(FolderListResponse {
             folders: Vec::new(),
-            root_map_count: 0,
+            root_map_count: 1,
         }))
         .with_list_tags(Ok(TagListResponse { tags: Vec::new() }))
-        .with_list_maps(Ok(MapListResponse { maps: Vec::new() }));
-    Arc::new(repository)
+        .with_list_maps(Ok(MapListResponse { maps }))
 }
 
 #[component]
@@ -45,6 +53,10 @@ fn BootedApp() -> Element {
 }
 
 fn booted(opener: ScriptedLibraryOpener) -> VirtualDom {
+    booted_with(opener, Arc::new(InMemoryThumbnailStore::default()))
+}
+
+fn booted_with(opener: ScriptedLibraryOpener, thumbnails: Arc<dyn ThumbnailStore>) -> VirtualDom {
     let dom = VirtualDom::new(BootedApp);
     dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
     let history: Rc<dyn History> = Rc::new(MemoryHistory::with_initial_path(Route::Library {}));
@@ -53,6 +65,11 @@ fn booted(opener: ScriptedLibraryOpener) -> VirtualDom {
         opener: Arc::new(opener),
         clock: Arc::new(FixedWallClock::at(UnixMillis::new(0))),
     });
+    let textures: Arc<dyn TextureStore> = Arc::new(InMemoryTextureStore::default());
+    let objects: Arc<dyn ObjectStore> = Arc::new(InMemoryObjectStore::default());
+    dom.provide_root_context(textures);
+    dom.provide_root_context(objects);
+    dom.provide_root_context(thumbnails);
     dom
 }
 
@@ -118,4 +135,28 @@ async fn retrying_opens_the_library_the_second_time() {
     );
     let html = settle(&mut dom).await;
     assert!(html.contains("class=\"library-frame\""), "{html}");
+}
+
+#[tokio::test]
+async fn an_opened_library_shows_the_cached_thumbnail_on_the_card() {
+    let store = Arc::new(InMemoryThumbnailStore::default());
+    store
+        .save(&MapId::new("Cripta"), 1, b"um")
+        .expect("a valid id");
+    let library = Arc::new(library_of(vec![map("Cripta", None, 0)]));
+    let mut dom = booted_with(ScriptedLibraryOpener::default().opening(library), store);
+    dom.rebuild_in_place();
+    let html = settle(&mut dom).await;
+    assert!(html.contains("data:image/png;base64,dW0="), "{html}");
+}
+
+#[tokio::test]
+async fn an_opened_library_reads_the_map_that_still_has_no_thumbnail_to_draw_it() {
+    let library = Arc::new(library_of(vec![map("Cripta", None, 0)]));
+    let opener = ScriptedLibraryOpener::default().opening(library.clone());
+    let mut dom = booted(opener);
+    dom.rebuild_in_place();
+    let _ = settle(&mut dom).await;
+    let read = LibraryCall::GetMap(MapId::new("Cripta"));
+    assert!(library.calls().contains(&read), "{:?}", library.calls());
 }

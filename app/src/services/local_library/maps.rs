@@ -77,6 +77,27 @@ impl LocalMaps {
         map_row::find_live(&mut connection, id).await
     }
 
+    /// Os ids de todos os mapas do banco, os da lixeira inclusive.
+    ///
+    /// # Errors
+    ///
+    /// [`LibraryFailure::Storage`] quando o banco falha.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # async fn ids(maps: daidalos_app::services::LocalMaps) {
+    /// let known = maps.all_ids().await;
+    /// # }
+    /// ```
+    pub async fn all_ids(&self) -> Result<Vec<MapId>, LibraryFailure> {
+        let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM maps")
+            .fetch_all(self.database.pool())
+            .await
+            .map_err(query_failed)?;
+        Ok(ids.into_iter().map(MapId::new).collect())
+    }
+
     /// Renomeia o mapa se a versão pedida é a atual.
     ///
     /// # Errors

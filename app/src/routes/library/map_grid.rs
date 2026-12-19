@@ -2,7 +2,7 @@
 //! miniaturas (nome, pasta na busca e na tag, data relativa e tags).
 
 use daidalos_api::folders::FolderSummary;
-use daidalos_api::library::FolderId;
+use daidalos_api::library::{FolderId, MapId};
 use daidalos_api::maps::MapSummary;
 use dioxus::prelude::*;
 
@@ -13,7 +13,7 @@ use super::rename_field::{RenameField, RenameSubject};
 use crate::components::{Icon, IconButton, IconButtonSize, IconName};
 use crate::i18n::relative_time::{LocalNow, format_edited, format_full_date, relative_age};
 use crate::i18n::{MessageArg, Translator, use_translator};
-use crate::state::{CrumbLabel, LibraryItem, LibraryView, folder_path};
+use crate::state::{CrumbLabel, LibraryItem, LibraryView, Thumbnails, folder_path};
 
 /// Separador das tags de um cartão (a caixa alta vem do CSS).
 const TAG_SEPARATOR: &str = " · ";
@@ -68,6 +68,9 @@ pub(super) fn LibraryGrid(
     actions: LibraryActions,
 ) -> Element {
     let drag = actions.drag.read();
+    // Sem a ligação das miniaturas (testes, mockup) o cartão fica no grid.
+    let thumbnails = try_use_context::<Signal<Thumbnails>>();
+    let image_of = move |id: &MapId| thumbnails?.read().image(id).map(str::to_owned);
     rsx! {
         ul { class: "map-grid",
             for folder in folders {
@@ -83,6 +86,7 @@ pub(super) fn LibraryGrid(
                 MapTile {
                     key: "map-{tile.summary.id.as_str()}",
                     dragging: drag.is_dragging(&LibraryItem::Map(tile.summary.id.clone())),
+                    image: image_of(&tile.summary.id),
                     tile,
                     now,
                     actions,
@@ -105,7 +109,13 @@ fn tile_class(renaming: bool, dragging: bool) -> &'static str {
 /// completa no `title`, tags e o "…". Duplo clique e Enter abrem o mapa; F2,
 /// Del e Shift+F10 são os atalhos do menu.
 #[component]
-fn MapTile(tile: MapTileModel, now: LocalNow, dragging: bool, actions: LibraryActions) -> Element {
+fn MapTile(
+    tile: MapTileModel,
+    image: Option<String>,
+    now: LocalNow,
+    dragging: bool,
+    actions: LibraryActions,
+) -> Element {
     let summary = tile.summary;
     let item = LibraryItem::Map(summary.id.clone());
     let renaming = actions.is_open(&LibraryOverlay::Rename(item.clone()));
@@ -128,7 +138,7 @@ fn MapTile(tile: MapTileModel, now: LocalNow, dragging: bool, actions: LibraryAc
             oncontextmenu: move |event: MouseEvent| actions.on_context_menu(&menu_item, &event),
             ondragstart: move |_| actions.drag_start(drag_item.clone()),
             ondragend: move |_| actions.drag_end(),
-            MapThumbnail { preview: summary.preview, id: summary.id.clone() }
+            MapThumbnail { preview: summary.preview, id: summary.id.clone(), image }
             if renaming {
                 RenameField {
                     subject: RenameSubject::Map { id: summary.id.clone(), doc_version: summary.doc_version },
