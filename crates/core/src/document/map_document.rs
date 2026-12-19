@@ -433,6 +433,10 @@ impl MapDocument {
         self.lighting = lighting;
     }
 
+    pub(crate) const fn set_grid(&mut self, grid: GridSettings) {
+        self.grid = grid;
+    }
+
     pub(crate) const fn layers_mut(&mut self) -> &mut Vec<Layer> {
         &mut self.layers
     }
