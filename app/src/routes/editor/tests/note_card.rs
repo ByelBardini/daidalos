@@ -6,9 +6,10 @@ use std::rc::Rc;
 
 use daidalos_core::document::{LayerId, Note, NoteIcon};
 use dioxus::core::ElementId;
+use dioxus::html::geometry::PixelsSize;
 use dioxus::html::{
     Modifiers, PlatformEventData, SerializedFocusData, SerializedHtmlEventConverter,
-    set_event_converter,
+    SerializedResizeData, set_event_converter,
 };
 use dioxus::prelude::*;
 
@@ -105,6 +106,26 @@ impl Scene {
         self.keep(newer);
     }
 
+    /// O `resize` como o desktop o entrega: borbulhando pela árvore virtual.
+    fn resize(&mut self, target: ElementId, (width, height): (f64, f64)) {
+        set_event_converter(Box::new(SerializedHtmlEventConverter));
+        let size = PixelsSize::new(width, height);
+        let measured = SerializedResizeData::new(size, size);
+        let data = PlatformEventData::new(Box::new(measured));
+        let event = Event::new(erased(data), true);
+        self.dom.runtime().handle_event("resize", event, target);
+        let newer = rerender(&mut self.dom);
+        self.keep(newer);
+    }
+
+    fn grid(&self) -> String {
+        let html = self.html();
+        let (_, path) = html
+            .split_once("class=\"viewport-grid\" d=\"")
+            .expect("a grid");
+        path.split('"').next().unwrap_or_default().to_owned()
+    }
+
     fn field(&self) -> ElementId {
         self.element("aria-label", "Texto da nota")
     }
@@ -143,6 +164,17 @@ impl Scene {
 
 fn erased(data: PlatformEventData) -> Rc<dyn std::any::Any> {
     Rc::new(data)
+}
+
+// Regressão: o `resize` do cartão subia ao viewport, que passava a desenhar o
+// grid só num canto do tamanho do cartão.
+#[tokio::test]
+async fn measuring_the_card_keeps_the_grid_of_the_whole_viewport() {
+    let mut scene = one_note().await;
+    scene.resize(scene.viewport, (956.0, 718.0));
+    let whole = scene.grid();
+    scene.resize(scene.element("aria-label", "Nota 1"), (288.0, 300.0));
+    assert_eq!(scene.grid(), whole);
 }
 
 #[tokio::test]

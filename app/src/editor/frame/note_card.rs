@@ -67,6 +67,9 @@ pub(crate) fn NoteCard(
             aria_label: title.clone(),
             style: "left: {left}px; top: {top}px",
             onresize: move |event| {
+                // No desktop o `resize` sobe a árvore: o viewport tomaria o
+                // tamanho do cartão e desenharia o grid só num canto.
+                event.stop_propagation();
                 if let Ok(size) = event.get_border_box_size() {
                     on_height.call(size.height);
                 }
