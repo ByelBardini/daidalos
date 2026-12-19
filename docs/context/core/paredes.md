@@ -10,6 +10,8 @@ Funções puras: a geometria em `crates/core/src/geometry/` (`daidalos_core::geo
 - Fechada com vão: os trechos que se encontram no ponto de fechamento viram um só (começa depois do vão final e termina antes do vão inicial).
 - Vão encostado na ponta de um segmento (tolerância 1e-4) não gera trecho de comprimento 0. Aberturas fora de ordem são ordenadas.
 
+- `opening_gap(&Wall, &Opening) -> Option<(WorldPoint, WorldPoint)>` (`pub(crate)`, no mesmo arquivo): as pontas do vão no eixo, a mesma conta dos trechos; o `.lkmap` tira daí as portas e janelas.
+
 ## `nearest_segment(walls, point, reach) -> Option<SegmentHit>`
 
 - `SegmentHit { wall_index, segment, distance, fraction }`: o segmento mais próximo com `distance <= reach`; `fraction` é a projeção do ponto limitada a 0..=1.

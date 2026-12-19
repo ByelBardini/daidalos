@@ -244,6 +244,7 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 - Mostra as dimensões finais em pixels e avisa quando a imagem fica muito grande (ex.: acima de 16.384 px de lado ou ~1 GB de memória)
 - Feita **no app**, com o renderizador do `daidalos-core`, em segundo plano com barra de progresso
 - Para usar no Lorkarium: salvar o arquivo e enviar manualmente
+- **Formato Lorkarium** (`.lkmap`, no mesmo diálogo): um JSON com o fundo em WebP (sem grid, escuridão nem notas), o grid, as paredes, as portas (abertas ou fechadas), as janelas (como grade) e as luzes pontuais e de objetos; visão "escuro" com a escuridão ligada, senão "luz do dia". Objetos que barram luz, áreas de luz, escuridão mágica e notas não vão. Recusa acima de 100 × 100 casas, 500 paredes, 4000 segmentos ou 100 luzes; o fundo é reduzido para o lado caber em 4096 px. O usuário leva o arquivo na mão e importa no Lorkarium
 
 ---
 

@@ -1,11 +1,11 @@
 # Exportação no editor
 
-Hub: [`../editor.md`](../editor.md). Regras do que vira imagem e do tamanho: [`../core/exportacao.md`](../core/exportacao.md). O botão "Exportar" da barra de título e o Ctrl+E abrem o diálogo, a imagem é gerada em segundo plano ([`../app.md`](../app.md), "Exportação em segundo plano") e a faixa acompanha no editor e na biblioteca. "Marcar área" e "Ajustar área" levam ao mapa ("Marcar a área", abaixo); "Remover área" a tira.
+Hub: [`../editor.md`](../editor.md). Regras do que vira imagem e do tamanho: [`../core/exportacao.md`](../core/exportacao.md). O mesmo diálogo exporta o `.lkmap` do Lorkarium. O botão "Exportar" da barra de título e o Ctrl+E abrem o diálogo, a imagem é gerada em segundo plano ([`../app.md`](../app.md), "Exportação em segundo plano") e a faixa acompanha no editor e na biblioteca. "Marcar área" e "Ajustar área" levam ao mapa ("Marcar a área", abaixo); "Remover área" a tira.
 
 | Arquivo | O quê |
 | ------- | ----- |
-| `src/editor/export_options.rs` | Modelo sem UI: `FormatChoice`, `ExportMemory` (formato, qualidade, sem perdas, pixels, iluminação; `remember(&ExportOptions)`), `ExportForm` (`summary`, `options`, `grid`/`set_grid`, `master`/`set_master`), `ExportSummary` (com `legend`), `visible_note_count`, `is_master_image`, `ExportRefusal`, `PIXEL_PRESETS`; fábricas de teste em `fixtures` |
-| `src/editor/frame/export_dialog/` | `ExportDialog { map, memory, busy, locked, on_event }` e `ExportDialogEvent::{Export(ExportOptions), MarkArea, ClearArea, Close}`; `fields.rs` (campos, inclusive `MasterField`), `summary.rs` (tamanho, aviso, erro) |
+| `src/editor/export_options.rs` | Modelo sem UI: `FormatChoice`, `ExportMemory` (formato, qualidade, sem perdas, pixels, iluminação; `remember` e `remember_lorkarium`), `ExportForm` (`summary`, `options`, `grid`/`set_grid`, `master`/`set_master`), `ExportSummary` (com `legend`), `visible_note_count`, `is_master_image`, `ExportRefusal`, `PIXEL_PRESETS`; fábricas de teste em `export_options/fixtures.rs`; `export_options/lorkarium.rs`: `ExportForm::lorkarium_summary`, `LorkariumRefusal` |
+| `src/editor/frame/export_dialog/` | `ExportDialog { map, memory, busy, locked, on_event }` e `ExportDialogEvent::{Export(ExportOptions), ExportLorkarium(ExportOptions), MarkArea, ClearArea, Close}`; `fields.rs` (campos, inclusive `MasterField`), `summary.rs` (tamanho, aviso, erro da imagem), `lorkarium.rs` (o mesmo para o `.lkmap`) |
 | `src/routes/editor/export_events.rs` | `ExportLink`: liga o botão, o Ctrl+E e o diálogo ao mapa e ao `ExportDriver` |
 | `src/editor/export_area_gesture.rs` | `ExportAreaDraft`: o gesto sem UI (arraste cria, 8 alças ajustam, `cancel_drag`) |
 | `src/editor/viewport/export_area_outline.rs` | A borda tracejada da área (`.export-area-outline`) e, no modo, as alças |
@@ -24,6 +24,12 @@ Hub: [`../editor.md`](../editor.md). Regras do que vira imagem e do tamanho: [`.
 - "Escuridão e luzes" só aparece com a iluminação do mapa ligada; a escolha lembrada vai nas opções mesmo assim (o core ignora com a luz desligada).
 - `ExportMemory` é atualizada pelas opções exportadas (`remember`): o que o formato não usa fica como estava. Escolhas de um diálogo fechado sem exportar se perdem.
 - O diálogo é o `Dialog` compartilhado alargado por `.dialog:has(.export)` (640 px, rola quando não cabe).
+
+## Formato Lorkarium
+
+- Quarta opção de "Formato". Somem qualidade, "Sem perdas", "Imagem do mestre" e "Escuridão e luzes"; a seção vira "No Lorkarium" com "Mostrar o grid".
+- Contagens, redução de resolução, áreas que não vão e recusas vêm de `lorkarium_summary` do core; o app não refaz tetos. "Exportar…" fica desligado quando ele recusa.
+- As camadas de Notas nunca entram, mesmo com a "Imagem do mestre" marcada antes de trocar de formato. O nome sugerido é o do mapa.
 
 ## Imagem do mestre
 
