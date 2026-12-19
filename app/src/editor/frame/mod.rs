@@ -19,6 +19,7 @@ mod note_card;
 mod notes_panel;
 mod object_bar;
 mod object_light_controls;
+mod object_tint_controls;
 mod objects_panel;
 mod opening_style;
 mod paint_bar;
@@ -48,6 +49,7 @@ pub(crate) use note_card::{NOTE_CARD_WIDTH_PX, NoteCard, NoteCardEvent};
 pub use notes_panel::{NoteRow, NotesPanel, NotesPanelEvent, NotesPanelProps};
 pub use object_bar::{ObjectBar, ObjectBarProps};
 pub use object_light_controls::{ObjectLightControls, ObjectLightControlsProps};
+pub use object_tint_controls::{ObjectTintControls, ObjectTintControlsProps};
 pub use objects_panel::{
     ObjectChoice, ObjectsPanel, ObjectsPanelEvent, ObjectsPanelProps, ObjectsPanelState,
 };

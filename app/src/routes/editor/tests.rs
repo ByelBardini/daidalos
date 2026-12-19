@@ -156,6 +156,7 @@ mod note_leaving;
 mod note_tool;
 mod notes_panel;
 mod object_selection;
+mod object_tint;
 mod objects;
 mod opening_edit;
 mod openings;

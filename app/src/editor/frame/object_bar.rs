@@ -12,8 +12,9 @@ use crate::i18n::use_translator;
 /// de espelho avisa o eixo. `mixed` é (giro, escala) diferentes entre os
 /// selecionados; com `on_arrange` (`true` = para a frente), `on_duplicate` e
 /// `on_delete` (a barra da seleção), os botões de ordem, Duplicar e Apagar.
-/// `second_row` vai numa linha de baixo (a luz da seleção). O mouse, a roda e
-/// as setas ficam na barra (não colocam, não aproximam nem movem o mapa).
+/// `tint_row` (a tinta) e `second_row` (a luz da seleção) vão em linhas de
+/// baixo. O mouse, a roda e as setas ficam na barra (não colocam, não
+/// aproximam nem movem o mapa).
 ///
 /// # Examples
 ///
@@ -50,13 +51,14 @@ pub fn ObjectBar(
     on_duplicate: Option<EventHandler<()>>,
     on_delete: Option<EventHandler<()>>,
     on_arrange: Option<EventHandler<bool>>,
+    tint_row: Option<Element>,
     second_row: Option<Element>,
 ) -> Element {
     let translator = use_translator();
     let shown = |differs: bool, text: String| if differs { "—".to_owned() } else { text };
     let degrees = shown(mixed.0, format!("{:.0}°", rotation.degrees()));
     let percent = shown(mixed.1, format!("{:.0} %", scale.get() * 100.0));
-    let class = if second_row.is_some() {
+    let class = if tint_row.is_some() || second_row.is_some() {
         "style-bar object-bar object-bar--stacked"
     } else {
         "style-bar object-bar"
@@ -110,6 +112,7 @@ pub fn ObjectBar(
                     ActionButton { action: "delete", icon: IconName::Trash, on_press: on_delete }
                 }
             }
+            {tint_row}
             {second_row}
         }
     }

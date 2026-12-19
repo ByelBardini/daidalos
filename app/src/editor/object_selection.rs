@@ -11,9 +11,11 @@ use crate::editor::camera::{Camera, ScreenPoint};
 
 mod action;
 mod lighting;
+mod tint;
 
 pub use action::{ObjectAction, ObjectEdit};
 pub use lighting::{ObjectLightEdit, ObjectLighting};
+pub use tint::{ObjectTint, TintEdit};
 
 /// A que distância do centro de uma alça (px de tela) o clique a pega.
 const HANDLE_REACH_PX: f32 = 6.0;

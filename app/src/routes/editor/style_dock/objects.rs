@@ -1,24 +1,34 @@
 //! A barra dos objetos selecionados: giro, escala, espelhos, ordem, duplicar e
-//! apagar e, na segunda linha, a luz e o bloqueio.
+//! apagar, a linha da tinta e a da luz e do bloqueio.
 
 use daidalos_core::document::PlacedObject;
 use dioxus::prelude::*;
 
-use crate::editor::frame::{ObjectBar, ObjectLightControls};
+use crate::editor::frame::{ObjectBar, ObjectLightControls, ObjectTintControls};
 use crate::editor::map_editing::MapEditing;
 use crate::editor::object_placing::Mirror;
-use crate::editor::object_selection::{ObjectAction, ObjectLightEdit, ObjectLighting};
+use crate::editor::object_selection::{
+    ObjectAction, ObjectLightEdit, ObjectLighting, ObjectTint, TintEdit,
+};
 use crate::i18n::Translator;
 use crate::services::IdSource;
 
-use super::super::viewport_pane::{apply_object_action, apply_object_light};
+use super::super::viewport_pane::{apply_object_action, apply_object_light, apply_object_tint};
 use super::counted;
 
 /// Os tratadores da barra dos objetos selecionados.
 #[derive(Clone, Copy)]
 pub(super) struct ObjectStyle {
     pub(super) action: Callback<ObjectAction, bool>,
-    light: EventHandler<ObjectLightEdit>,
+    restyle: EventHandler<ObjectRestyle>,
+}
+
+/// O que as linhas de baixo da barra mudam. Um tratador só: o conjunto das
+/// barras passa por valor e tem limite de tamanho.
+#[derive(Clone, Copy)]
+enum ObjectRestyle {
+    Light(ObjectLightEdit),
+    Tint(TintEdit),
 }
 
 pub(super) fn use_object_style(
@@ -28,8 +38,11 @@ pub(super) fn use_object_style(
     let action = use_callback(move |action: ObjectAction| {
         apply_object_action(editing, ids.as_deref(), action)
     });
-    let light = use_callback(move |edit: ObjectLightEdit| apply_object_light(editing, edit));
-    ObjectStyle { action, light }
+    let restyle = use_callback(move |change: ObjectRestyle| match change {
+        ObjectRestyle::Light(edit) => apply_object_light(editing, edit),
+        ObjectRestyle::Tint(edit) => apply_object_tint(editing, edit),
+    });
+    ObjectStyle { action, restyle }
 }
 
 /// Giro e escala do primeiro (ou "—" quando diferem) e o espelho ligado só
@@ -51,7 +64,8 @@ pub(super) fn object_selection_bar(
         objects.iter().all(|object| object.flip_y),
     );
     let lighting = ObjectLighting::of(objects);
-    let on_action = on.action;
+    let tint = ObjectTint::of(objects);
+    let (on_action, restyle) = (on.action, on.restyle);
     Some(rsx! {
         ObjectBar {
             title,
@@ -76,7 +90,18 @@ pub(super) fn object_selection_bar(
             on_delete: move |()| {
                 on_action.call(ObjectAction::Delete);
             },
-            second_row: rsx! { ObjectLightControls { lighting, on_change: on.light } },
+            tint_row: rsx! {
+                ObjectTintControls {
+                    tint,
+                    on_change: move |edit| restyle.call(ObjectRestyle::Tint(edit)),
+                }
+            },
+            second_row: rsx! {
+                ObjectLightControls {
+                    lighting,
+                    on_change: move |edit| restyle.call(ObjectRestyle::Light(edit)),
+                }
+            },
         }
     })
 }

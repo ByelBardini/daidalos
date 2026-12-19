@@ -802,6 +802,21 @@ kbd {
   border-top: 1px solid var(--color-divider);
 }
 
+/* Linha "Tinta" (editor/frame/object_tint_controls.rs): o seletor abre para a
+   direita da amostra, que fica na metade esquerda da barra */
+.object-bar__tint .object-bar__slider {
+  width: 96px;
+}
+
+.object-bar--stacked .object-bar__tint .color-popover {
+  right: auto;
+  left: 0;
+}
+
+.style-swatch--untinted {
+  background: linear-gradient(135deg, transparent 46%, var(--color-muted-foreground) 46% 54%, transparent 54%);
+}
+
 .object-bar__mixed {
   margin-left: 6px;
   font-family: var(--font-mono);
