@@ -16,7 +16,7 @@ use crate::editor::map_editing::MapEditing;
 use crate::editor::paint_settings::SizeStep;
 use crate::editor::scatter_painting::ScatterPainting;
 use crate::editor::viewport::{DraftShape, DraftView};
-use crate::services::IdSource;
+use crate::services::{IdSource, ScatterSet, ScatterSetError, ScatterSetName};
 
 /// O pincel, o ponto sob o cursor e de onde vêm a semente e os ids.
 #[derive(Clone, Copy, PartialEq)]
@@ -120,6 +120,23 @@ impl ScatterToolState {
     /// Marca ou desmarca o objeto clicado no painel.
     pub(in super::super) fn toggle(mut self, choice: ObjectChoice) {
         self.painting.write().toggle(choice);
+    }
+
+    /// Marca os objetos do conjunto e ajusta a barra.
+    pub(in super::super) fn apply(mut self, set: &ScatterSet) {
+        self.painting.write().apply(set);
+    }
+
+    pub(in super::super) fn is_changed_from(self, set: &ScatterSet) -> bool {
+        self.painting.read().is_changed_from(set)
+    }
+
+    /// O pincel como um conjunto de nome `name`, para gravar.
+    pub(in super::super) fn as_set(
+        self,
+        name: ScatterSetName,
+    ) -> Result<ScatterSet, ScatterSetError> {
+        self.painting.peek().as_set(name)
     }
 
     pub(in super::super) fn nothing_chosen(self) -> bool {

@@ -33,7 +33,7 @@ fn Panel(chosen: Vec<ObjectRef>, placed: Vec<ObjectRef>, emitted: Emitted) -> El
     let events = emitted.0.clone();
     rsx! {
         ObjectsPanel {
-            state: ObjectsPanelState { chosen, placed },
+            state: ObjectsPanelState { chosen, placed, sets: None },
             on_event: move |event| events.borrow_mut().push(event),
         }
     }

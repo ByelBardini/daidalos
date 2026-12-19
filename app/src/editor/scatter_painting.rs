@@ -9,6 +9,8 @@ use crate::editor::frame::ObjectChoice;
 use crate::editor::object_placing::off_walls;
 use crate::editor::paint_settings::SizeStep;
 
+mod sets;
+
 /// Os valores da barra "Dispersão", sempre dentro das faixas dela.
 ///
 /// # Examples

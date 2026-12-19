@@ -14,10 +14,11 @@ use daidalos_app::routes::library::UpdateHost;
 use daidalos_app::routes::{EditorScreen, LibraryBoot, LibraryPorts, Route};
 use daidalos_app::services::{
     ExplorerFileRevealer, FileRevealer, IdSource, InMemoryKitStore, InMemoryObjectStore,
-    InMemoryTextureStore, InMemoryThumbnailStore, KitStore, LocalExportSink, LocalKitStore,
-    LocalLibraryOpener, LocalObjectStore, LocalTextureStore, LocalThumbnailStore, NativeFilePicker,
-    NativeFolderPicker, NativeSavePicker, ObjectStore, SystemWallClock, TextureFilePicker,
-    TextureStore, ThumbnailStore, UuidV7IdSource, app_update_source, use_desktop_window_chrome,
+    InMemoryScatterSetStore, InMemoryTextureStore, InMemoryThumbnailStore, KitStore,
+    LocalExportSink, LocalKitStore, LocalLibraryOpener, LocalObjectStore, LocalScatterSetStore,
+    LocalTextureStore, LocalThumbnailStore, NativeFilePicker, NativeFolderPicker, NativeSavePicker,
+    ObjectStore, ScatterSetStore, SystemWallClock, TextureFilePicker, TextureStore, ThumbnailStore,
+    UuidV7IdSource, app_update_source, use_desktop_window_chrome,
 };
 use daidalos_app::state::{
     ExportDriver, ExportPorts, ExportStatus, KitPorts, LocalKitFolderOpener, ThreadExecutor,
@@ -43,6 +44,7 @@ fn main() {
         .with_context(scene)
         .with_context(id_source())
         .with_context(kits)
+        .with_context(scatter_set_store())
         // As telas pedem as portas sem `Send`; é a mesma instância que vai à thread dos kits.
         .with_context_provider(move || {
             let store: Arc<dyn TextureStore> = textures.clone();
@@ -93,6 +95,18 @@ fn object_store() -> Arc<dyn ObjectStore + Send + Sync> {
         Err(error) => {
             tracing::warn!(%error, "object cache unavailable; imports last only this run");
             Arc::new(InMemoryObjectStore::default())
+        }
+    }
+}
+
+/// Os conjuntos da Dispersão, nas duas cenas. Sem pasta de dados eles duram só
+/// esta execução.
+fn scatter_set_store() -> Arc<dyn ScatterSetStore> {
+    match LocalScatterSetStore::in_data_dir() {
+        Ok(store) => Arc::new(store),
+        Err(error) => {
+            tracing::warn!(%error, "scatter sets unavailable; sets last only this run");
+            Arc::new(InMemoryScatterSetStore::default())
         }
     }
 }

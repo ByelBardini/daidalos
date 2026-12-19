@@ -128,6 +128,7 @@ impl ObjectToolState {
                 .flat_map(Layer::objects)
                 .map(|object| object.asset.clone())
                 .collect(),
+            sets: None,
         }
     }
 

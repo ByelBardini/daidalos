@@ -18,6 +18,7 @@ mod note_list;
 mod open_map;
 mod paint_events;
 mod save_notice;
+mod scatter_sets;
 mod status_hint;
 mod stress;
 mod style_dock;
@@ -43,6 +44,7 @@ use self::note_events::NoteLink;
 use self::note_list::use_note_list;
 use self::paint_events::{paint_bar, paint_hint_key, paint_key};
 use self::save_notice::{SaveNotice, vertex_refusal_text};
+use self::scatter_sets::use_scatter_sets;
 #[cfg(test)]
 use self::status_hint::blocked_hint;
 use self::status_hint::status_hint;
@@ -217,6 +219,7 @@ fn EditorFrame(
     let area = AreaToolState::use_new(editing, drawing);
     let selecting = SelectionState::use_new(editing);
     let scatter = ScatterToolState::use_new(editing);
+    let sets = use_scatter_sets(scatter);
     let painting = PaintGestureState::use_new(editing);
     use_cancel_gestures_on_change((drawing, selecting, scatter, painting), active, editing);
     let selects = map.is_some() && editable && active() == EditorTool::Select;
@@ -234,6 +237,7 @@ fn EditorFrame(
             let mut panel = objects.panel_state(document);
             if scatters {
                 panel.chosen = scatter.chosen();
+                panel.sets = sets.view();
             }
             panel
         });
@@ -244,6 +248,7 @@ fn EditorFrame(
             scatter.toggle(choice);
         }
         ObjectsPanelEvent::Pick(choice) => objects.pick(choice),
+        ObjectsPanelEvent::Sets(event) => sets.apply.call(event),
     });
     let selected = editing
         .read()

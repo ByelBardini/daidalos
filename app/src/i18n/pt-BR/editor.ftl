@@ -458,6 +458,33 @@ object-missing = { $count ->
    *[other] { $count } objetos deste mapa não estão neste computador. Importe os arquivos de novo para vê-los.
 }
 
+## Conjuntos da Dispersão
+
+scatter-set-label = Conjunto
+scatter-set-none = Sem conjunto
+scatter-set-empty = Nenhum conjunto salvo. Marque objetos e salve para reusar em outros mapas.
+scatter-set-save = Salvar conjunto…
+scatter-set-save-new = Salvar como novo…
+scatter-set-save-changes = Salvar alterações
+scatter-set-rename = Renomear…
+scatter-set-remove = Apagar
+scatter-set-cancel = Cancelar
+scatter-set-name = Nome do conjunto
+scatter-set-save-title = Salvar conjunto
+scatter-set-save-text = { $count ->
+    [one] 1 objeto e os valores da barra de dispersão.
+   *[other] { $count } objetos e os valores da barra de dispersão.
+}
+scatter-set-rename-title = Renomear conjunto
+scatter-set-rename-confirm = Renomear
+scatter-set-remove-title = Apagar o conjunto “{ $name }”?
+scatter-set-remove-text = Os objetos continuam marcados e os mapas não mudam.
+scatter-set-error-name = Use um nome de 1 a { $max } caracteres.
+scatter-set-error-taken = Já existe um conjunto chamado “{ $name }”.
+scatter-set-error-count = Um conjunto leva até { $max } objetos.
+scatter-set-unreadable = Não deu para ler seus conjuntos. Nada foi apagado.
+scatter-set-not-saved = Não deu para guardar o conjunto neste computador.
+
 ## Nomes dos objetos do set
 
 object-barril = Barril

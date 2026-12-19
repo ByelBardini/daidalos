@@ -53,6 +53,7 @@ pub use object_light_controls::{ObjectLightControls, ObjectLightControlsProps};
 pub use object_tint_controls::{ObjectTintControls, ObjectTintControlsProps};
 pub use objects_panel::{
     ObjectChoice, ObjectsPanel, ObjectsPanelEvent, ObjectsPanelProps, ObjectsPanelState,
+    ScatterSetEvent, ScatterSetsProblem, ScatterSetsView,
 };
 pub use opening_style::{OpeningStyleBar, OpeningStyleBarProps};
 pub use paint_bar::{PaintBar, PaintBarProps, eraser_has_modes, mode_hint_key};

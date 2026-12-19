@@ -6,6 +6,7 @@ mod catalog;
 mod choice;
 mod import;
 mod kits;
+mod scatter_sets;
 mod shelf_combobox;
 
 use std::cell::RefCell;
@@ -21,6 +22,8 @@ use self::catalog::{
 };
 pub use self::choice::ObjectChoice;
 use self::import::ImportSection;
+use self::scatter_sets::ScatterSetPicker;
+pub use self::scatter_sets::{ScatterSetEvent, ScatterSetsProblem, ScatterSetsView};
 use self::shelf_combobox::ShelfCombobox;
 use crate::components::{FormMessage, FormMessageTone, KitJob, SearchField};
 use crate::editor::ObjectImports;
@@ -42,6 +45,8 @@ pub enum ObjectsPanelEvent {
     Pick(ObjectChoice),
     /// Um arquivo novo entrou no cache.
     Imported,
+    /// Um pedido sobre os conjuntos da Dispersão.
+    Sets(ScatterSetEvent),
 }
 
 /// O que o painel recebe de quem o mostra.
@@ -59,6 +64,8 @@ pub struct ObjectsPanelState {
     pub chosen: Vec<ObjectRef>,
     /// A referência de cada objeto colocado no mapa, para avisar os ausentes.
     pub placed: Vec<ObjectRef>,
+    /// Os conjuntos salvos; `None` fora da Dispersão.
+    pub sets: Option<ScatterSetsView>,
 }
 
 /// O painel Objetos. Lê do contexto o `Arc<dyn ObjectStore>`, o
@@ -103,6 +110,13 @@ pub fn ObjectsPanel(
     rsx! {
         div { class: "objects-panel",
             p { class: "objects-title", {translator.tr("object-panel-title")} }
+            if let Some(view) = state.sets {
+                ScatterSetPicker {
+                    view,
+                    marked: state.chosen.len(),
+                    on_event: move |event| on_event.call(ObjectsPanelEvent::Sets(event)),
+                }
+            }
             Filters { query, shelf, open: open.clone(), kits: kits.names() }
             if let Some(kit) = kits.opened(&open).filter(|_| !searching) {
                 kits::KitShelf {

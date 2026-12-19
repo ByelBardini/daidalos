@@ -1459,6 +1459,37 @@ kbd {
   border-left: 2px solid var(--color-input);
 }
 
+/* Conjuntos da Dispersão (editor/frame/objects_panel/scatter_sets.rs) */
+.scatter-set {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.scatter-set__row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.scatter-set__row select {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  background: var(--color-card);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  color: var(--color-foreground);
+  font: inherit;
+}
+
+.scatter-set__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
 /* Prévia do traço no viewport (editor/viewport/draft_overlay.rs): por cima
    do grid, nunca no documento. */
 .draft-shape,
