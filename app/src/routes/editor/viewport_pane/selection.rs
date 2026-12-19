@@ -16,6 +16,7 @@ use super::light_selection::{LightingPointer, apply_lighting_action};
 use super::note_gesture::{NotePointer, remove_selected_note};
 use super::object_gesture::{ObjectPointer, apply_object_action};
 use super::wall_gesture::{self, WallPointer, WallTrack};
+use crate::editor::grouping::isolate_at;
 use crate::editor::light_selection::LightingAction;
 use crate::editor::map_editing::MapEditing;
 use crate::editor::object_selection::ObjectAction;
@@ -156,8 +157,15 @@ impl SelectionState {
     }
 
     /// O duplo clique da Selecionar.
-    pub(super) fn double_click(self, editing: Signal<Option<MapEditing>>, mouse: DrawPointer) {
-        self.walls.double_click(editing, mouse);
+    pub(super) fn double_click(self, mut editing: Signal<Option<MapEditing>>, mouse: DrawPointer) {
+        let isolated = wall_gesture::reach(mouse).is_some_and(|(point, margin)| {
+            let mut guard = editing.write();
+            let state = guard.as_mut();
+            state.is_some_and(|state| isolate_at(state, point, margin))
+        });
+        if !isolated {
+            self.walls.double_click(editing, mouse);
+        }
     }
 
     /// A recusa de vértice que o rodapé mostra.

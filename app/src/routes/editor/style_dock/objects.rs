@@ -13,6 +13,7 @@ use crate::editor::object_selection::{
 use crate::i18n::Translator;
 use crate::services::IdSource;
 
+use super::super::group_events::GroupControls;
 use super::super::viewport_pane::{apply_object_action, apply_object_light, apply_object_tint};
 use super::counted;
 
@@ -51,9 +52,15 @@ pub(super) fn object_selection_bar(
     translator: &Translator,
     objects: &[PlacedObject],
     on: ObjectStyle,
+    group: GroupControls,
 ) -> Option<Element> {
     let first = objects.first()?;
-    let title = counted(translator, "editor-object-selection-count", objects.len());
+    let count_key = if group.whole {
+        "editor-object-group-count"
+    } else {
+        "editor-object-selection-count"
+    };
+    let title = counted(translator, count_key, objects.len());
     let (rotation, scale) = (first.rotation, first.scale);
     let mixed = (
         objects.iter().any(|object| object.rotation != rotation),
@@ -94,6 +101,7 @@ pub(super) fn object_selection_bar(
                 ObjectTintControls {
                     tint,
                     on_change: move |edit| restyle.call(ObjectRestyle::Tint(edit)),
+                    group_button: group.button,
                 }
             },
             second_row: rsx! {

@@ -728,6 +728,22 @@ kbd {
   color: var(--color-label);
 }
 
+/* Com Agrupar ou Desagrupar no fim (formas e paredes), a barra aperta para
+   caber nos 700 px de viewport da janela mínima */
+.style-bar:has(> [data-action$="group"]) {
+  gap: 2px;
+  padding: 6px 2px;
+}
+
+.style-bar:has(> [data-action$="group"]) .style-bar__group {
+  gap: 6px;
+  padding: 0 2px;
+}
+
+.style-bar:has(> [data-action$="group"]) .style-bar__title {
+  padding: 0 2px;
+}
+
 .object-bar__value {
   min-width: 44px;
   font-family: var(--font-mono);

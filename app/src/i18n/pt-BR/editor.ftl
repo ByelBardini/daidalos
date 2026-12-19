@@ -402,6 +402,12 @@ editor-object-selection-count = { $count ->
     [one] 1 objeto selecionado
    *[other] { $count } objetos selecionados
 }
+editor-object-group-count = Grupo de { $count } objetos
+editor-group = Agrupar
+editor-group-title = Agrupar (Ctrl+G)
+editor-ungroup = Desagrupar
+editor-ungroup-title = Desagrupar (Ctrl+Shift+G)
+editor-group-selection-hint = Duplo clique pega um item · Ctrl+Shift+G desagrupa
 editor-object-selection-hint = Arraste para mover · cantos escalam · alça redonda gira · Ctrl+D duplica · Del apaga · Ctrl+C copia
 object-panel-title = Objetos
 object-search = Buscar objeto

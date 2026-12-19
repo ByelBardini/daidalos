@@ -12,7 +12,7 @@ use crate::i18n::use_translator;
 
 /// A linha da tinta de `tint`. A amostra fica riscada sem tinta ou com cores
 /// diferentes; a intensidade mostra o valor enquanto se arrasta e o entrega ao
-/// soltar.
+/// soltar. `group_button` (Agrupar ou Desagrupar) fecha a linha.
 ///
 /// # Examples
 ///
@@ -31,7 +31,11 @@ use crate::i18n::use_translator;
 /// # assert!(dioxus_ssr::render(&dom).contains("Tinta"));
 /// ```
 #[component]
-pub fn ObjectTintControls(tint: ObjectTint, on_change: EventHandler<TintEdit>) -> Element {
+pub fn ObjectTintControls(
+    tint: ObjectTint,
+    on_change: EventHandler<TintEdit>,
+    group_button: Option<Element>,
+) -> Element {
     let translator = use_translator();
     rsx! {
         div { class: "object-bar__row object-bar__tint",
@@ -48,6 +52,7 @@ pub fn ObjectTintControls(tint: ObjectTint, on_change: EventHandler<TintEdit>) -
                     {translator.tr("object-tint-clear")}
                 }
             }
+            {group_button}
         }
     }
 }

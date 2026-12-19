@@ -11,6 +11,7 @@ pub mod export_area_gesture;
 pub mod export_options;
 pub mod fps_meter;
 pub mod frame;
+pub mod grouping;
 pub mod history_keys;
 pub mod light_placing;
 pub mod light_selection;

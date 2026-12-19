@@ -34,7 +34,7 @@ fn walls_layer(state: &MapEditing) -> Option<LayerId> {
 }
 
 /// O ponto do mundo sob o mouse e a folga do clique em células.
-fn reach(mouse: DrawPointer) -> Option<(WorldPoint, f32)> {
+pub(super) fn reach(mouse: DrawPointer) -> Option<(WorldPoint, f32)> {
     let point = mouse.camera.screen_to_world(mouse.at).ok()?;
     let edge = ScreenPoint::new(mouse.at.x() + WALL_REACH_PX, mouse.at.y()).ok()?;
     let edge = mouse.camera.screen_to_world(edge).ok()?;

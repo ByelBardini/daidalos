@@ -11,6 +11,7 @@ use daidalos_core::geometry::{ShapeGeometry, WorldError, WorldPoint, WorldRect, 
 use dioxus::prelude::Key;
 
 use crate::editor::camera::{Camera, ScreenPoint};
+use crate::editor::grouping::{clicked, whole};
 
 mod handle;
 
@@ -190,7 +191,7 @@ impl SelectionGesture {
             start: point,
             delta: (0.0, 0.0),
         };
-        (moving, picked(layer.selected, hit, shift))
+        (moving, clicked(layer.shapes, layer.selected, hit, shift))
     }
 
     /// O cursor foi a `point`; `snap` é o snap efetivo e `shift` mantém a
@@ -287,19 +288,6 @@ impl SelectionGesture {
     }
 }
 
-/// A seleção depois do clique na forma `hit`; sem mudança, `None`.
-fn picked(selected: &[ShapeId], hit: ShapeId, shift: bool) -> Option<Vec<ShapeId>> {
-    let inside = selected.contains(&hit);
-    if !shift {
-        return (!inside).then(|| vec![hit]);
-    }
-    let mut next: Vec<ShapeId> = selected.iter().copied().filter(|id| *id != hit).collect();
-    if !inside {
-        next.push(hit);
-    }
-    Some(next)
-}
-
 /// O deslocamento de `start` a `point`; com snap, arredondado a 0,5 célula
 /// pela mesma régua do snap dos pontos.
 pub(super) fn moved_delta(
@@ -376,7 +364,7 @@ fn boxed(layer: LayerSelection<'_>, area: WorldRect, additive: bool) -> Option<S
             next.push(shape.id());
         }
     }
-    Some(SelectionRelease::Select(next))
+    Some(SelectionRelease::Select(whole(layer.shapes, next)))
 }
 
 /// O que uma tecla faz com a seleção.
