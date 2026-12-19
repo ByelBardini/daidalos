@@ -10,6 +10,7 @@ mod clipboard_events;
 mod export_events;
 mod grid_events;
 mod group_events;
+mod history_events;
 mod layer_events;
 mod lighting_events;
 mod note_events;
@@ -35,6 +36,7 @@ use self::clipboard_events::{ClipboardTargets, use_clipboard};
 use self::export_events::use_export_link;
 use self::grid_events::use_grid_link;
 use self::group_events::use_grouping;
+use self::history_events::{step_history, use_title_bar_history};
 use self::layer_events::{active_opacity_percent, layer_rows, use_layer_events};
 use self::lighting_events::use_lighting_events;
 use self::note_events::NoteLink;
@@ -56,9 +58,9 @@ use crate::components::ExportStrip;
 use crate::editor::ObjectImports;
 use crate::editor::frame::ObjectsPanelEvent;
 use crate::editor::frame::{
-    ShapeStyle, SidePanels, StatusBar, TitleBar, TitleBarHistory, TitleCrumb, ToolBar, WallStyle,
+    ShapeStyle, SidePanels, StatusBar, TitleBar, TitleCrumb, ToolBar, WallStyle,
 };
-use crate::editor::history_keys::{HistoryAction, history_action};
+use crate::editor::history_keys::history_action;
 use crate::editor::map_editing::{LayerKind, MapEditing};
 use crate::editor::navigation_keys::navigation_action;
 use crate::editor::opening_placing::OpeningChoice;
@@ -70,34 +72,6 @@ use crate::state::SaveStatus;
 
 pub use self::autosave::MapSaveLink;
 pub use self::open_map::EditorRoute;
-
-/// Desfaz ou refaz um passo; a recusa do core fica no log (o documento não
-/// muda).
-fn step_history(mut editing: Signal<Option<MapEditing>>, action: HistoryAction) {
-    let mut guard = editing.write();
-    let Some(state) = guard.as_mut() else { return };
-    let stepped = match action {
-        HistoryAction::Undo => state.undo(),
-        HistoryAction::Redo => state.redo(),
-    };
-    if let Err(error) = stepped {
-        tracing::warn!(%error, ?action, "history step refused");
-    }
-}
-
-/// Desfazer e refazer da barra de título; sem mapa em edição, nenhum.
-fn use_title_bar_history(editing: Signal<Option<MapEditing>>) -> Option<TitleBarHistory> {
-    let on_undo = use_callback(move |()| step_history(editing, HistoryAction::Undo));
-    let on_redo = use_callback(move |()| step_history(editing, HistoryAction::Redo));
-    let guard = editing.read();
-    let state = guard.as_ref()?;
-    Some(TitleBarHistory {
-        can_undo: state.can_undo(),
-        can_redo: state.can_redo(),
-        on_undo,
-        on_redo,
-    })
-}
 
 /// As ferramentas de camada que a barra desabilita: todas com o salvamento
 /// parado; senão, as que a camada ativa recusa (travada, oculta, ausente ou de
