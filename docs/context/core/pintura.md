@@ -21,6 +21,15 @@ O item da camada de Chão (`AreaFill`, schema 11) e os valores da pintura dele (
 | `CellSet` | `>= 1` célula, sem repetir; mantém a ordem | `cell patch must have >= 1 cell, got 0` · `cell patch has duplicate cell (<x>, <y>)` | `[[0,0],[1,0]]` |
 | `FloorGeometry` | a da variante | a mensagem do construtor da variante | etiqueta `kind`: `rect`/`ellipse`/`polygon` como `ShapeGeometry`, `{"kind":"brush",…}` com os campos do `BrushPath`, `{"kind":"cells","cells":[…]}` |
 
+## Pintura por textura (`Paint::Texture`)
+
+`src/document/paint.rs`: `{ texture, scale, fallback, rotation: Rotation, offset: TextureOffset }`, usada por forma, contorno, traço, células e parede.
+
+- `rotation` (graus, o mesmo `Rotation` dos objetos) e `offset` (`[x, y]` em células, cada eixo `-8..=8`) só são gravados quando ≠ 0; ausentes leem como 0, então o mapa sem eles grava os mesmos bytes (dentro do schema 12, sem migração própria).
+- Coordenada no ladrilho = `R(−rotation) · (mundo − offset) / scale`: o giro é em torno da origem do mundo deslocada.
+- No app, trocar a textura ou a escala pelo seletor mantém o giro e o deslocamento (`keeping_turn` e `with_scale` em `frame/texture_tab.rs`); com pinturas diferentes na seleção, a escolhida entra sem eles.
+- `Paint` maior deixou `EditCommand` com mais de 200 bytes sobre a outra variante: `ObjectRelease` e `SelectionRelease` levam `#[expect(clippy::large_enum_variant)]`.
+
 ## Contas
 
 - `Softness::edge(width)`: `feather = softness × width / 2`; `core_width = width − feather`; `deviation = feather / 4`. Largura 2: desfoque 0 → `(2, 0)`; 1 → `(1, 0.25)`.

@@ -15,6 +15,7 @@ Ferramentas do repositório, escritas em Rust e rodadas pelo Cargo: `cargo xtask
 | `dev` | `cargo xtask dev`: o ambiente de desenvolvimento num comando (detalhe abaixo) | Pronta |
 | `mockup` | `cargo xtask mockup <pasta das telas> [saída]`: renderiza cada `*.mockup.rs` com os componentes reais do `daidalos-app` num `index.html` autocontido (detalhe abaixo) | Pronta; usada pela skill `planejar` (`.claude/skills/planejar/telas.md`) |
 | `installer-art` | Grava a marca do instalador NSIS em `app/installer/art/` (detalhe abaixo) | Pronta |
+| `opening-art` | Grava os sete sprites de porta e janela em `app/assets/openings/` (detalhe abaixo) | Pronta |
 | `release-version` | A próxima versão pelos commits desde a última tag; saída vazia quando não há o que publicar (detalhe abaixo) | Pronta |
 | `release-notes` | As notas em Markdown dos commits desde a última tag | Pronta |
 | `latest-json` | `cargo xtask latest-json <versão> <instalador> <sig>`: grava o `latest.json` do updater ao lado do instalador e imprime o caminho | Pronta |
@@ -38,6 +39,11 @@ Ferramentas do repositório, escritas em Rust e rodadas pelo Cargo: `cargo xtask
 
 - `cargo xtask installer-art` (sem argumento): compõe `app/assets/brand/png/` (a asa de `daidalos-icon-512.png` em cima, o nome recortado de `daidalos-lockup.png` em ouro embaixo, como na tela aprovada) sobre `--color-panel` e grava `hero-{100,125,150,200}.bmp` em `app/installer/art/`: BMP de 24 bits, 288×144 vezes a escala. Os BMPs são versionados; rode de novo só se a marca ou as cores mudarem.
 - Módulo `xtask/src/installer_art/`; é o único lugar que liga a feature `bmp` do `image`. Os testes dele também conferem o contrato do NSIS (hooks e `staged_files` no template, `/P` e `/R`, o único `RMDir` dos dados atrás da caixa, BOM nos arquivos com acento).
+
+## opening-art
+
+- `cargo xtask opening-art` (sem argumento): desenha por código e grava em `app/assets/openings/` `porta-{madeira,reforcada,dupla,grade}.png` e `janela-{vidro,grades,venezianas}.png`: RGBA 280×160 (280 px = 1 célula de largura de folha), só a folha ou o vidro, **sem batentes**, dobradiça à esquerda e maçaneta embaixo. Os 70 px de cada ponta não esticam no mapa: ferragem redonda mora neles. `porta-dupla` é uma folha só (o desenho no mapa a repete espelhada). Os PNGs são versionados; o teste `versioned_sprites_match_the_generator` cobra rodar a tarefa depois de mexer no desenho.
+- Módulo `xtask/src/opening_art/`: `canvas.rs` (desenha em 4x e reduz com média pesada pelo alfa; contas só em inteiros, sem sorteio, para os bytes serem os mesmos; sombra leve abaixo do que é opaco), `doors.rs` e `windows.rs`.
 
 ## mockup
 

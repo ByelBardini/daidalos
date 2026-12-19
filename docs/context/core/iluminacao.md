@@ -69,7 +69,7 @@ Desconhecido é recusado em todos.
 | `nudge.rs` | `nudge_off_walls(position, toward, &MapDocument) -> WorldPoint` |
 | `emitters.rs` | privado: os pontos de onde sai a luz de uma área |
 
-- Barram: paredes (porta inclusive; só o vão de janela passa) e as caixas giradas dos objetos com `blocks_light`, tudo de camada visível. A espessura da parede não conta: vale a linha.
+- Barram: paredes (porta fechada inclusive; o vão de janela e o de porta aberta deixam passar, e a folha aberta não barra) e as caixas giradas dos objetos com `blocks_light`, tudo de camada visível. A espessura da parede não conta: vale a linha.
 - O polígono cabe no quadrado `origin ± radius`, com vértices em ordem angular; a queda circular é de quem desenha.
 - Ignorados: a caixa que contém a origem (a do próprio objeto aceso) e o segmento que passa pela origem (a luz na linha ilumina os dois lados).
 - Encosto: a menos de 0,15 célula da linha (e ao lado do segmento, não além da ponta), vai a 0,15 do lado de `toward`; `toward` na linha deixa como está. Num canto, sai das duas paredes.

@@ -33,6 +33,10 @@ Hub: [`../editor.md`](../editor.md). Regras do que vira imagem e do tamanho: [`.
 - Tamanho e veredito vêm de `master_image_size`; com coluna de legenda o resumo termina em ", com a legenda" e o limite do formato vale para a largura somada.
 - O nome sugerido é "<mapa> (mestre)" (`export-master-file`), montado em `export_events.rs` e passado a `ExportDriver::start`.
 
+## Imagens do trabalho
+
+- `services/export/assets.rs`: `PackRenderAssets::load(mapa, texturas, objetos)` lê antes o que o mapa usa, porque o trabalho roda em outra thread. Entrega textura, objeto e `opening_sprite` (os PNGs embutidos do `OpeningPack`, só dos sprites que alguma porta ou janela do mapa usa). Sem o sprite o core desenharia o retângulo liso, que ignora porta aberta e espelho.
+
 ## Marcar a área
 
 - Sempre em células inteiras (o snap e o Alt não valem), de 1 a 1000 de lado. O arraste cobre as células tocadas; a alça vai à linha do grid mais perto e para a 1 célula do lado oposto. Clique sem arrastar (até 3 px) não cria nem troca o retângulo.
