@@ -4,6 +4,7 @@
 //! partes com o viewport mora na tela (`routes::editor`).
 
 mod area_bar;
+mod arrange_buttons;
 mod bar_number;
 mod bar_slider;
 mod color_popover;
@@ -54,7 +55,7 @@ pub use objects_panel::{
     ObjectChoice, ObjectsPanel, ObjectsPanelEvent, ObjectsPanelProps, ObjectsPanelState,
 };
 pub use opening_style::{OpeningStyleBar, OpeningStyleBarProps};
-pub use paint_bar::{PaintBar, PaintBarProps, mode_hint_key};
+pub use paint_bar::{PaintBar, PaintBarProps, eraser_has_modes, mode_hint_key};
 pub use scatter_bar::{ScatterBar, ScatterBarProps};
 pub use shape_style::{
     MAP_PALETTE, MixedStyle, STROKE_PRESETS, SelectedShapes, ShapeStyle, StyleEdit,

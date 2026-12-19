@@ -9,6 +9,7 @@ use super::bar_number::BarNumber;
 use super::bar_slider::{BarSlider, Track};
 use super::style_bar::{ColorSwatch, SwatchKeys, paint_name};
 use super::texture_tab::provide_texture_session;
+use crate::editor::map_editing::LayerKind;
 use crate::editor::paint_settings::{CellSize, EraserMode, PaintSettings, PaintTool};
 use crate::editor::tool::EditorTool;
 use crate::i18n::number::{format_number, natural_fraction_digits};
@@ -21,7 +22,9 @@ const PAINT_KEYS: SwatchKeys = SwatchKeys {
 };
 
 /// A barra da ferramenta `tool` com os valores `settings`; cada mudança chama
-/// `on_change` com os valores novos. Os eventos da barra não chegam ao
+/// `on_change` com os valores novos. Na Borracha, `layer` (o tipo da camada
+/// ativa) diz o que aparece: modos no Chão e nas Paredes, o desfoque só no
+/// Chão e, nas outras, só o título. Os eventos da barra não chegam ao
 /// viewport.
 ///
 /// # Examples
@@ -46,10 +49,12 @@ const PAINT_KEYS: SwatchKeys = SwatchKeys {
 pub fn PaintBar(
     tool: PaintTool,
     settings: PaintSettings,
+    #[props(default = LayerKind::Floor)] layer: LayerKind,
     on_change: EventHandler<PaintSettings>,
 ) -> Element {
     let translator = use_translator();
     let title = translator.tr(title_key(tool));
+    let divided = tool != PaintTool::Eraser || eraser_has_modes(layer);
     let body = match tool {
         PaintTool::Brush => rsx! {
             PaintGroup { settings: settings.clone(), on_change }
@@ -61,13 +66,14 @@ pub fn PaintBar(
             span { class: "style-bar__divider" }
             CellSizes { settings, on_change }
         },
-        PaintTool::Eraser => rsx! {
+        PaintTool::Eraser if eraser_has_modes(layer) => rsx! {
             EraserModes { settings: settings.clone(), on_change }
             if settings.eraser_mode == EraserMode::Piece {
                 span { class: "style-bar__divider" }
-                StrokeGroups { tool, settings, on_change }
+                StrokeGroups { tool, settings, soft: layer == LayerKind::Floor, on_change }
             }
         },
+        PaintTool::Eraser => rsx! {},
     };
     rsx! {
         div {
@@ -86,28 +92,63 @@ pub fn PaintBar(
                 }
             },
             span { class: "style-bar__title", "{title}" }
-            span { class: "style-bar__divider" }
+            if divided {
+                span { class: "style-bar__divider" }
+            }
             {body}
         }
     }
 }
 
-/// A dica do rodapé que o modo troca: a borracha em "Item inteiro" não tem
-/// largura nem arraste de traço. Nas outras, `None` (vale a da ferramenta).
+/// Se a Borracha tem modos (e largura) numa camada do tipo `layer`: só no
+/// Chão e nas Paredes; nas outras sai um item por toque.
+///
+/// # Examples
+///
+/// ```
+/// use daidalos_app::editor::frame::eraser_has_modes;
+/// use daidalos_app::editor::map_editing::LayerKind;
+///
+/// assert!(eraser_has_modes(LayerKind::Walls));
+/// assert!(!eraser_has_modes(LayerKind::Notes));
+/// ```
+#[must_use]
+pub const fn eraser_has_modes(layer: LayerKind) -> bool {
+    matches!(layer, LayerKind::Floor | LayerKind::Walls)
+}
+
+/// A dica do rodapé que a camada e o modo trocam na Borracha. `None` vale a da
+/// ferramenta (a Borracha por onde passa no Chão e as outras ferramentas).
 ///
 /// # Examples
 ///
 /// ```
 /// use daidalos_app::editor::frame::mode_hint_key;
+/// use daidalos_app::editor::map_editing::LayerKind;
 /// use daidalos_app::editor::paint_settings::PaintSettings;
 /// use daidalos_app::editor::tool::EditorTool;
 ///
-/// assert_eq!(mode_hint_key(EditorTool::Eraser, &PaintSettings::default()), None);
+/// let settings = PaintSettings::default();
+/// assert_eq!(mode_hint_key(EditorTool::Eraser, LayerKind::Floor, &settings), None);
 /// ```
 #[must_use]
-pub fn mode_hint_key(tool: EditorTool, settings: &PaintSettings) -> Option<&'static str> {
-    let by_item = tool == EditorTool::Eraser && settings.eraser_mode == EraserMode::Item;
-    by_item.then_some("editor-tool-eraser-item-hint")
+pub fn mode_hint_key(
+    tool: EditorTool,
+    layer: LayerKind,
+    settings: &PaintSettings,
+) -> Option<&'static str> {
+    if tool != EditorTool::Eraser {
+        return None;
+    }
+    let by_item = settings.eraser_mode == EraserMode::Item;
+    match layer {
+        LayerKind::Floor => by_item.then_some("editor-tool-eraser-item-hint"),
+        LayerKind::Walls if by_item => Some("editor-tool-eraser-wall-item-hint"),
+        LayerKind::Walls => Some("editor-tool-eraser-wall-hint"),
+        LayerKind::Objects | LayerKind::Lighting | LayerKind::Notes => {
+            Some("editor-tool-eraser-marker-hint")
+        }
+    }
 }
 
 const fn title_key(tool: PaintTool) -> &'static str {
@@ -143,11 +184,13 @@ fn PaintGroup(settings: PaintSettings, on_change: EventHandler<PaintSettings>) -
     }
 }
 
-/// Largura e desfoque: os do pincel ou, na borracha, os dela.
+/// Largura e desfoque: os do pincel ou, na borracha, os dela. Sem `soft`
+/// (parede não desfoca), só a largura.
 #[component]
 fn StrokeGroups(
     tool: PaintTool,
     settings: PaintSettings,
+    #[props(default = true)] soft: bool,
     on_change: EventHandler<PaintSettings>,
 ) -> Element {
     let translator = use_translator();
@@ -188,12 +231,14 @@ fn StrokeGroups(
             shown: decimal(width.get()),
             on_value: set_width,
         }
-        span { class: "style-bar__divider" }
-        ValueGroup {
-            track: softness_track(&translator, softness),
-            shown: decimal((softness.get() * 100.0).round()),
-            unit: translator.tr("bar-number-percent"),
-            on_value: set_softness,
+        if soft {
+            span { class: "style-bar__divider" }
+            ValueGroup {
+                track: softness_track(&translator, softness),
+                shown: decimal((softness.get() * 100.0).round()),
+                unit: translator.tr("bar-number-percent"),
+                on_value: set_softness,
+            }
         }
     }
 }

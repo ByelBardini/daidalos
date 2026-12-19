@@ -60,12 +60,14 @@ fn a_walls_layer_disables_painting_and_shapes_and_says_why() {
     mouse(&dom, "click", listeners.with_attr("title", "Paredes"));
     rerender(&mut dom);
     let html = dioxus_ssr::render(&dom);
-    for label in ["Pincel (B)", "Célula (C)", "Borracha (E)", "Retângulo (R)"] {
+    for label in ["Pincel (B)", "Célula (C)", "Retângulo (R)"] {
         assert!(
             button_tag(&html, label).contains(" disabled"),
             "{label}: {html}"
         );
     }
+    let eraser = button_tag(&html, "Borracha (E)");
+    assert!(!eraser.contains(" disabled"), "{eraser}");
     assert!(
         html.contains("Pintura e formas só vão numa camada de chão. Escolha uma camada de chão ou crie uma com o +."),
         "{html}"

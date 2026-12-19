@@ -2,8 +2,8 @@ use uuid::Uuid;
 
 use super::wall_pieces;
 use crate::document::{
-    Color, Opening, OpeningId, OpeningKind, OpeningWidth, Paint, SegmentFraction, Wall, WallId,
-    WallThickness,
+    Color, Opening, OpeningId, OpeningKind, OpeningSprite, OpeningWidth, Paint, SegmentFraction,
+    Wall, WallId, WallThickness,
 };
 use crate::geometry::WorldPoint;
 
@@ -18,6 +18,10 @@ fn opening(n: u128, segment: usize, center: f32, width: f32) -> Opening {
         segment,
         center: SegmentFraction::new(center).expect("fração de teste"),
         width: OpeningWidth::new(width).expect("largura de teste"),
+        sprite: OpeningSprite::DoorWood,
+        open: false,
+        flip_x: false,
+        flip_y: false,
     }
 }
 

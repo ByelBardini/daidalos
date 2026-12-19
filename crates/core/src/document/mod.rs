@@ -20,7 +20,9 @@ mod placed_object;
 mod texture_ref;
 mod tint;
 mod wall;
+mod wall_cut;
 mod wall_edit;
+mod wall_mirror;
 
 pub use area_fill::{AreaFill, ShapeStroke, StrokeWidth, StrokeWidthError};
 pub use brush::{BrushError, BrushPath, BrushWidth, SoftEdge, Softness};
@@ -45,11 +47,15 @@ pub use notes::{
 };
 pub use object_ref::{ObjectAssetId, ObjectRef};
 pub use opening::{
-    Opening, OpeningKind, OpeningWidth, OpeningWidthError, SegmentFraction, SegmentFractionError,
+    Opening, OpeningKind, OpeningSprite, OpeningWidth, OpeningWidthError, SegmentFraction,
+    SegmentFractionError,
 };
 pub use paint::Paint;
 pub use placed_object::{ObjectError, ObjectScale, ObjectSize, PlacedObject, Rotation};
-pub use texture_ref::{ContentHash, TextureError, TextureId, TextureRef, TextureScale};
+pub use texture_ref::{
+    ContentHash, TextureError, TextureId, TextureOffset, TextureRef, TextureScale,
+};
 pub use tint::{Tint, TintStrength, TintStrengthError};
 pub use wall::{Wall, WallError, WallSegment, WallThickness, WallThicknessError};
 pub use wall_edit::{OpeningSpan, WallEditError};
+pub use wall_mirror::WallMirrorError;

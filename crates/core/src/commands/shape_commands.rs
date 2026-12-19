@@ -2,6 +2,8 @@
 //! (camada, trava, ids, posições) antes de mexer: recusada, o documento fica
 //! como estava.
 
+pub(super) mod arrange;
+
 use super::layer_commands::{document_has_shape, existing_layer_mut};
 use super::{CommandError, EditCommand};
 use crate::document::{AreaFill, Layer, LayerId, MapDocument, Paint, ShapeId, ShapeStroke};
@@ -133,6 +135,19 @@ pub(super) fn restore_styles(
         .map(|(id, (fill, stroke))| (id, fill, stroke))
         .collect();
     Ok(EditCommand::RestoreStyles { layer, styles })
+}
+
+pub(super) fn arrange_shapes(
+    document: &mut MapDocument,
+    layer: LayerId,
+    order: Vec<(usize, ShapeId)>,
+) -> Result<EditCommand, CommandError> {
+    let target = editable_layer_mut(document, layer)?;
+    let previous = arrange::arrange(target.shapes_mut(), order)?;
+    Ok(EditCommand::ArrangeShapes {
+        layer,
+        order: previous,
+    })
 }
 
 /// Reescreve cada forma pela `rewrite`, que devolve a forma nova e o valor

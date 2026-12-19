@@ -80,12 +80,13 @@ pub enum CommandError {
         /// O tipo que o comando pede: `floor`, `walls`, `objects`, `lighting` ou `notes`.
         expected: &'static str,
     },
-    /// Posição de objeto repetida ou fora da camada de `len` objetos.
-    #[error("object position must be distinct and below {len}, got {index}")]
+    /// Posição repetida ou fora da camada de `len` itens, ao mudar a ordem
+    /// (formas, paredes e objetos).
+    #[error("item position must be distinct and below {len}, got {index}")]
     ObjectPositionOutOfRange {
         /// A posição pedida.
         index: usize,
-        /// Quantos objetos a camada tem.
+        /// Quantos itens a camada tem.
         len: usize,
     },
     /// Posição de camada fora da lista. `len` é o tamanho da lista em que a

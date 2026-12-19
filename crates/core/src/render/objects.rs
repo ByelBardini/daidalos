@@ -101,7 +101,7 @@ fn outline_of_box(object: &PlacedObject, projection: Projection) -> Option<Path>
 }
 
 /// Amostra bilinear que repete o texel da borda.
-fn sample(bitmap: &Bitmap, (across, down): (f64, f64)) -> [u8; 4] {
+pub(super) fn sample(bitmap: &Bitmap, (across, down): (f64, f64)) -> [u8; 4] {
     let (left, right, to_right) = clamped(across, bitmap.width);
     let (above, below, to_below) = clamped(down, bitmap.height);
     let row = |line: u32| {

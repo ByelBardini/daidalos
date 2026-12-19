@@ -4,7 +4,8 @@ use super::*;
 use crate::commands::EditCommand;
 use crate::document::{
     AreaFill, Color, DocumentName, LayerId, ObjectAssetId, ObjectId, ObjectRef, ObjectScale,
-    ObjectSize, Paint, PlacedObject, Rotation, ShapeId, TextureId, TextureRef, TextureScale,
+    ObjectSize, Paint, PlacedObject, Rotation, ShapeId, TextureId, TextureOffset, TextureRef,
+    TextureScale,
 };
 use crate::geometry::{PixelsPerCell, ShapeGeometry, WorldPoint, WorldRect};
 use crate::render::{TileRect, render_tile};
@@ -76,6 +77,8 @@ fn noise_paint() -> Paint {
         },
         scale: TextureScale::DEFAULT,
         fallback: Color::rgb(90, 90, 90),
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     }
 }
 

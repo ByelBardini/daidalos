@@ -101,6 +101,10 @@ pub(super) fn door(number: u128, center: f32) -> Opening {
         segment: 0,
         center: SegmentFraction::new(center).expect("valid fraction"),
         width: OpeningWidth::new(2.0).expect("valid width"),
+        sprite: OpeningSprite::DoorWood,
+        open: false,
+        flip_x: false,
+        flip_y: false,
     }
 }
 

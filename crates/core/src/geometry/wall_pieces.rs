@@ -14,7 +14,7 @@ const EDGE_TOLERANCE: f32 = 1e-4;
 /// # Examples
 ///
 /// ```
-/// use daidalos_core::document::{
+/// use daidalos_core::document::{OpeningSprite,
 ///     Color, Opening, OpeningId, OpeningKind, OpeningWidth, Paint, SegmentFraction, Wall, WallId,
 ///     WallThickness,
 /// };
@@ -27,6 +27,10 @@ const EDGE_TOLERANCE: f32 = 1e-4;
 ///     segment: 0,
 ///     center: SegmentFraction::MIDDLE,
 ///     width: OpeningWidth::DEFAULT,
+///     sprite: OpeningSprite::DoorWood,
+///     open: false,
+///     flip_x: false,
+///     flip_y: false,
 /// };
 /// let wall = Wall::new(
 ///     WallId::from_uuid(Uuid::from_u128(1)),

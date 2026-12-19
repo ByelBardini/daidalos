@@ -143,13 +143,13 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 - O que o item cobre: uma forma (retângulo, elipse ou polígono), um traço de pincel (pontos, largura de 0,25 a 10 células, suavidade da borda de 0 a 1) ou um conjunto de células (cada arraste de "pintar célula" é um item; não há blocos fixos)
 - Pintura: cor ou textura; só a forma tem contorno
 - Recortes da borracha "por onde passa": traços guardados no próprio item, que apagam só o miolo e acompanham a forma movida ou redimensionada
-- Textura com escala; rotação e deslocamento do padrão ficam para depois
+- Textura com escala (0,25 a 8 células por ladrilho), rotação (na aba Textura, em passos de 15°) e deslocamento do padrão em X e Y (de 0 até a escala na aba; o documento aceita −8 a 8)
 
 **Paredes (`Walls`)**
 - `Wall`: lista de pontos, aberta ou fechada, espessura, `Paint` (cor ou textura), estilo das juntas, e as suas aberturas (`Wall { openings }`)
 - `Opening`: porta ou janela que **vive dentro da parede** (nunca solta; apagar a parede leva as aberturas)
   - segmento da parede e posição do centro ao longo dele (0.0–1.0), largura de 0,5 a 4 células
-  - tipo (`Door` | `Window`); asset do sprite e espelhamento voltam em outro schema
+  - tipo (`Door` | `Window`), sprite embutido do tipo, porta aberta ou fechada e espelhamento (X: lado da dobradiça; Y: lado de abrir)
   - **abre um vão** na parede: o trecho coberto não é desenhado
   - se a parede é movida ou editada, a abertura acompanha
   - na iluminação (fase 3): porta bloqueia luz, janela deixa passar

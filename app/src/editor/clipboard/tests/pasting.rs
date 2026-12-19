@@ -214,6 +214,10 @@ fn copied_door() -> Clipboard {
     Clipboard::Opening {
         kind: OpeningKind::Window,
         width: OpeningWidth::new(2.0).unwrap(),
+        sprite: OpeningSprite::WindowGlass,
+        open: false,
+        flip_x: false,
+        flip_y: false,
     }
 }
 
@@ -267,4 +271,27 @@ fn an_item_that_would_leave_the_world_refuses_the_whole_paste() {
 fn an_empty_clipboard_pastes_nothing() {
     let got = refusal(&Clipboard::Empty, &blank(), Placement::Offset(0.5, 0.5));
     assert_eq!(got, PasteRefusal::Nothing);
+}
+
+#[test]
+fn an_open_mirrored_door_is_pasted_with_the_same_looks() {
+    let decorated = Opening {
+        sprite: OpeningSprite::DoorDouble,
+        open: true,
+        flip_x: true,
+        flip_y: true,
+        ..door(10, 0.5)
+    };
+    let mut source = with_walls(vec![wall(1, (0.0, 0.0), 8.0, vec![decorated.clone()])]);
+    pick_walls(&mut source, &[], &[10]);
+    let mut target = with_walls(vec![wall(2, (0.0, 0.0), 8.0, Vec::new())]);
+    pasted(&copied(&source), &mut target, centered(4.0, 0.0));
+    let got = target.active_walls()[0].openings()[0].clone();
+    assert_eq!(
+        got,
+        Opening {
+            id: got.id,
+            ..decorated
+        }
+    );
 }

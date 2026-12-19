@@ -9,7 +9,7 @@ Hub: [`../core.md`](../core.md). Desenha o mapa em pixels, ladrilho a ladrilho, 
 - `TileRect { x, y, width, height }`: pixels da imagem final. `Tile` (`width`, `height`, `rgba()`): RGBA opaco; esconde o `Pixmap`.
 - `render_report(&RenderView, &mut AssetCache) -> RenderReport { missing_objects }`: objetos das camadas escolhidas, tocando a área, sem arquivo legível. É a conta da imagem inteira: chame uma vez, não por ladrilho.
 - `RenderError::TileSize { rect }`: ladrilho vazio ou que não cabe num buffer.
-- `trait RenderAssets { texture(&TextureRef), object(&ObjectRef) -> Option<&[u8]> }`: porta dos bytes dos arquivos. `AssetCache::new(&assets)` decodifica cada textura e cada objeto uma vez; use **um** cache por exportação.
+- `trait RenderAssets { texture(&TextureRef), object(&ObjectRef), opening_sprite(OpeningSprite) -> Option<&[u8]> }` (`opening_sprite` tem padrão `None`): porta dos bytes dos arquivos. `AssetCache::new(&assets)` decodifica cada textura, objeto e sprite uma vez; use **um** cache por exportação.
 
 ## Arquivos (`src/render/`)
 
@@ -41,11 +41,12 @@ O decode da imagem mora em `src/texture/decode.rs` (`decode_rgba -> Option<Bitma
 - Pincel: linha de pontas e juntas redondas com o `core_width`; um ponto (ou todos iguais) é um disco. Borda suave: o desvio de `Softness::edge`.
 - Células: um caminho só, sem emenda.
 - Borracha: recorta o próprio item (preenchimento e contorno juntos), com o desfoque dela; não apaga o de baixo.
-- Textura: ladrilho de `escala` células ancorado na origem do mundo. Ausente ou ilegível: a cor de reserva.
+- Textura: ladrilho de `escala` células ancorado na origem do mundo, deslocado por `offset` e girado por `rotation` em torno dessa origem (`TextureTile::on_tile`: o pixel menos o deslocamento, com o giro desfeito). Ausente ou ilegível: a cor de reserva. Imagem de referência da textura girada: `tests/golden/textura-girada.png`.
 - Camada: composta num grupo e só então levada à imagem com a opacidade.
 
 - Parede: junta em miter, ponta reta, mínimo 0,5 px; por cima de cada uma, as portas e janelas dela. Parede **fechada e sem vãos** fecha o caminho, com junta também no canto de fechamento (a `polyline` da tela deixa um dente ali).
-- Porta `#8b6a46`, janela `#9fc4cf` com a linha central (os `--color-map-door`/`--color-map-glass` do tema, repetidos como constantes); contorno na cor de reserva da parede, 1,5 px a 70 px por célula, proporcional nas outras.
+- Porta e janela com sprite: as fatias de `opening_layout` ([`paredes.md`](paredes.md)) num caminho só (sem emenda), cada pixel amostrado pela fatia em que cai (bilinear, como no objeto), e os batentes por cima, na cor de reserva da parede.
+- Sem a imagem do sprite: porta `#8b6a46`, janela `#9fc4cf` com a linha central (constantes em `render/openings.rs`; o tema do app não tem cor de porta nem de janela); contorno na cor de reserva da parede, 1,5 px a 70 px por célula, proporcional nas outras. Esse retângulo ignora `open` e os espelhos.
 - Objeto: `translate · rotate · scale(±largura, ±altura)`, amostra bilinear presa à borda da imagem, redução pela metade quando muito menor. Sem imagem, não sai (o marcador "?" é do editor). Objeto com `tint`: o RGB de cada amostra passa por `Tint::apply` (`Tint::factors`), o alfa fica; a conta é linear, então vale com o alfa pré-multiplicado.
 - Grid: por cima de tudo, cor, opacidade, estilo e espessura do documento (mínimo 0,5 px); um caminho só, para o cruzamento não somar. Pontilhado "largura, 2 × largura" contado do canto da área.
 

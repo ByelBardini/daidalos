@@ -55,6 +55,8 @@ impl LayerKind {
     }
 
     /// O tipo de camada que a ferramenta pede; `None` para Selecionar e Mão.
+    /// A Borracha responde Chão só para a barra de ferramentas a desabilitar em
+    /// camada travada ou oculta: o `active_layer_block_for` não cobra o tipo.
     ///
     /// # Examples
     ///
@@ -117,7 +119,12 @@ pub enum LayerBlock {
 
 #[cfg(test)]
 mod tests {
+    use daidalos_core::commands::EditCommand;
+    use daidalos_core::document::{DocumentName, LayerId, MapDocument};
+    use uuid::Uuid;
+
     use super::*;
+    use crate::editor::map_editing::MapEditing;
 
     #[test]
     fn the_note_tool_asks_for_a_notes_layer() {
@@ -132,7 +139,6 @@ mod tests {
         for tool in [
             EditorTool::Brush,
             EditorTool::PaintCell,
-            EditorTool::Eraser,
             EditorTool::Rectangle,
         ] {
             assert_eq!(
@@ -141,5 +147,67 @@ mod tests {
                 "{tool:?}"
             );
         }
+    }
+
+    fn one_of_each_kind() -> Vec<Layer> {
+        let name = LayerName::new("Camada").unwrap();
+        let id = LayerId::from_uuid(Uuid::from_u128(99));
+        vec![
+            Layer::floor(id, name.clone()),
+            Layer::walls_layer(id, name.clone()),
+            Layer::objects_layer(id, name.clone()),
+            Layer::lighting_layer(id, name.clone()),
+            Layer::notes_layer(id, name),
+        ]
+    }
+
+    fn editing_on(layer: Layer) -> MapEditing {
+        let mut editing = MapEditing::new(MapDocument::new(DocumentName::new("Cripta").unwrap()));
+        let id = layer.id();
+        editing
+            .execute(EditCommand::AddLayer { layer, index: 1 })
+            .unwrap();
+        editing.set_active_layer(id);
+        editing
+    }
+
+    #[test]
+    fn the_eraser_passes_on_every_kind_of_layer() {
+        for layer in one_of_each_kind() {
+            let kind = LayerKind::of(&layer);
+            let editing = editing_on(layer);
+            assert_eq!(
+                editing.active_layer_block_for(EditorTool::Eraser),
+                None,
+                "{kind:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_eraser_stays_blocked_on_a_hidden_or_locked_layer() {
+        let id = LayerId::from_uuid(Uuid::from_u128(99));
+        let name = LayerName::new("Camada").unwrap();
+        let hide = EditCommand::SetLayerVisible { id, visible: false };
+        let lock = EditCommand::SetLayerLocked { id, locked: true };
+        let cases = [
+            (hide, LayerBlock::Hidden { name: name.clone() }),
+            (lock, LayerBlock::Locked { name }),
+        ];
+        for (command, expected) in cases {
+            for layer in one_of_each_kind() {
+                let mut editing = editing_on(layer);
+                editing.execute(command.clone()).unwrap();
+                assert_eq!(
+                    editing.active_layer_block_for(EditorTool::Eraser),
+                    Some(expected.clone())
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_eraser_is_still_a_layer_tool_for_the_toolbar_to_disable() {
+        assert!(LayerKind::needed_by(EditorTool::Eraser).is_some());
     }
 }

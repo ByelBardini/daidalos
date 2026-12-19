@@ -36,11 +36,11 @@ fn items_sharing_a_group_id_are_not_refused_as_duplicates() {
 }
 
 #[test]
-fn schema_10_opens_as_11_without_tint_or_group() {
+fn schema_10_opens_as_current_without_tint_or_group() {
     let current = serde_json::to_string(&two_barrels(None)).unwrap();
-    let old = current.replace(r#""schema_version":11"#, r#""schema_version":10"#);
+    let old = current.replace(r#""schema_version":12"#, r#""schema_version":10"#);
     let migrated = read(&old).unwrap();
     assert_eq!(migrated, two_barrels(None));
     let written = serde_json::to_string(&migrated).unwrap();
-    assert!(written.starts_with(r#"{"schema_version":11,"#), "{written}");
+    assert!(written.starts_with(r#"{"schema_version":12,"#), "{written}");
 }

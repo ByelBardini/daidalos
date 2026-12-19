@@ -1,6 +1,8 @@
 //! A imagem de referência da exportação: um mapa pequeno com tudo o que o
 //! render desenha, comparado pixel a pixel com `golden/mapa-de-referencia.png`,
 //! e o mesmo mapa com notas na imagem do mestre, com `golden/imagem-do-mestre.png`.
+//! A textura girada tem a sua: `golden/textura-girada.png`, e as aberturas
+//! com sprite, `golden/aberturas-com-sprite.png`.
 //!
 //! Quando a diferença é proposital, `DAIDALOS_BLESS_GOLDEN=1` regrava a
 //! referência; quando falha, a imagem obtida fica ao lado, em `*.actual.png`.
@@ -14,9 +16,9 @@ use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{
     AreaFill, BrushPath, BrushWidth, Color, DocumentName, FloorGeometry, LayerId, LightId,
     LightSource, LightingSettings, MapDocument, Note, NoteIcon, NoteId, NoteText, ObjectAssetId,
-    ObjectId, ObjectRef, ObjectScale, ObjectSize, Opening, OpeningId, OpeningKind, OpeningWidth,
-    Paint, PlacedObject, PointLight, Rotation, SegmentFraction, ShapeId, Softness, TextureId,
-    TextureRef, TextureScale, Wall, WallId, WallThickness,
+    ObjectId, ObjectRef, ObjectScale, ObjectSize, Opening, OpeningId, OpeningKind, OpeningSprite,
+    OpeningWidth, Paint, PlacedObject, PointLight, Rotation, SegmentFraction, ShapeId, Softness,
+    TextureId, TextureOffset, TextureRef, TextureScale, Wall, WallId, WallThickness,
 };
 use daidalos_core::export::{
     AreaChoice, ExportOptions, ExportProgress, Flow, ImageFormat, export_image, export_master_image,
@@ -30,6 +32,8 @@ use uuid::Uuid;
 const TOLERANCE: u8 = 2;
 const REFERENCE: &str = "mapa-de-referencia.png";
 const MASTER_REFERENCE: &str = "imagem-do-mestre.png";
+const TURNED_REFERENCE: &str = "textura-girada.png";
+const SPRITE_REFERENCE: &str = "aberturas-com-sprite.png";
 
 type Outcome = Result<(), Box<dyn Error>>;
 
@@ -42,6 +46,10 @@ impl RenderAssets for Images {
 
     fn object(&self, _: &ObjectRef) -> Option<&[u8]> {
         self.0.get("object").map(Vec::as_slice)
+    }
+
+    fn opening_sprite(&self, _: OpeningSprite) -> Option<&[u8]> {
+        self.0.get("sprite").map(Vec::as_slice)
     }
 }
 
@@ -94,6 +102,8 @@ fn stone(fallback: Color) -> Result<Paint, Box<dyn Error>> {
         },
         scale: TextureScale::DEFAULT,
         fallback,
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     })
 }
 
@@ -126,6 +136,10 @@ fn opening(number: u128, kind: OpeningKind, segment: usize) -> Result<Opening, B
         segment,
         center: SegmentFraction::new(0.5)?,
         width: OpeningWidth::new(1.0)?,
+        sprite: OpeningSprite::default_for(kind),
+        open: false,
+        flip_x: false,
+        flip_y: false,
     })
 }
 
@@ -324,6 +338,99 @@ fn compare(found: &RgbaImage, reference: &str) -> Outcome {
         return Err(message.into());
     }
     Ok(())
+}
+
+/// Lajes giradas 45° e deslocadas num retângulo sobre o fundo.
+fn turned_floor_map() -> Result<MapDocument, Box<dyn Error>> {
+    let mut paint = stone(Color::rgb(150, 140, 122))?;
+    if let Paint::Texture {
+        rotation, offset, ..
+    } = &mut paint
+    {
+        *rotation = Rotation::new(45.0)?;
+        *offset = TextureOffset::new(0.5, 0.25)?;
+    }
+    let rect = WorldRect::from_corners(at(0.0, 0.0)?, at(6.0, 4.0)?);
+    let id = ShapeId::from_uuid(Uuid::from_u128(1));
+    let shape = AreaFill::new(id, ShapeGeometry::rect(rect)?, Some(paint), None);
+    let mut map = MapDocument::new(DocumentName::new("Cripta")?);
+    let layer = LayerId::FIRST;
+    EditCommand::AddShape { layer, shape }.apply(&mut map)?;
+    Ok(map)
+}
+
+fn exported_turned() -> Result<RgbaImage, Box<dyn Error>> {
+    let mut file = Vec::new();
+    export_image(
+        &turned_floor_map()?,
+        &everything()?,
+        &images()?,
+        &mut Unattended,
+        &mut file,
+    )?;
+    Ok(image::load_from_memory(&file)?.into_rgba8())
+}
+
+/// Folha de teste, sem simetria: clara na dobradiça, escura na ponta, uma
+/// maçaneta embaixo e transparente em cima e embaixo.
+fn leaf_art() -> Result<Vec<u8>, Box<dyn Error>> {
+    let image = RgbaImage::from_fn(280, 160, |x, y| {
+        let inside = (40..120).contains(&y);
+        let knob = (210..250).contains(&x) && (120..140).contains(&y);
+        Rgba(match (inside, knob, x < 140) {
+            (_, true, _) => [220, 180, 60, 255],
+            (false, false, _) => [0, 0, 0, 0],
+            (true, false, true) => [190, 120, 60, 255],
+            (true, false, false) => [110, 70, 40, 255],
+        })
+    });
+    let mut file = Cursor::new(Vec::new());
+    image.write_to(&mut file, FileFormat::Png)?;
+    Ok(file.into_inner())
+}
+
+/// Três paredes: porta espelhada, porta aberta e janela.
+fn openings_map() -> Result<MapDocument, Box<dyn Error>> {
+    let mut mirrored = opening(11, OpeningKind::Door, 0)?;
+    mirrored.flip_x = true;
+    let mut open = opening(12, OpeningKind::Door, 0)?;
+    open.open = true;
+    let window = opening(13, OpeningKind::Window, 0)?;
+    let mut map = MapDocument::new(DocumentName::new("Cripta")?);
+    for (number, hole, y) in [(1, mirrored, 1.0), (2, open, 2.5), (3, window, 5.0)] {
+        let wall = Wall::new(
+            WallId::from_uuid(Uuid::from_u128(number)),
+            vec![at(0.0, y)?, at(4.0, y)?],
+            false,
+            WallThickness::new(0.25)?,
+            Paint::Solid(Color::rgb(60, 52, 44)),
+            vec![hole],
+        )?;
+        let layer = LayerId::SECOND;
+        EditCommand::AddWall { layer, wall }.apply(&mut map)?;
+    }
+    Ok(map)
+}
+
+#[test]
+fn openings_with_sprite_export_as_the_golden_image() -> Outcome {
+    let mut pictures = images()?;
+    pictures.0.insert("sprite", leaf_art()?);
+    let mut file = Vec::new();
+    export_image(
+        &openings_map()?,
+        &everything()?,
+        &pictures,
+        &mut Unattended,
+        &mut file,
+    )?;
+    let found = image::load_from_memory(&file)?.into_rgba8();
+    compare(&found, SPRITE_REFERENCE)
+}
+
+#[test]
+fn turned_texture_exports_as_the_golden_image() -> Outcome {
+    compare(&exported_turned()?, TURNED_REFERENCE)
 }
 
 #[test]

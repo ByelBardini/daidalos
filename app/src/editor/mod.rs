@@ -28,11 +28,13 @@ pub mod pan_gesture;
 pub mod polygon_drawing;
 pub mod scatter_painting;
 pub mod selection_gesture;
+pub mod shape_actions;
 pub mod shape_drawing;
 pub mod stress_scene;
 pub mod tool;
 pub mod vertex_editing;
 pub mod viewport;
+pub mod wall_actions;
 pub mod wall_drawing;
 pub mod wall_selection;
 

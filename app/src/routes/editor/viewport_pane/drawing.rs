@@ -1,18 +1,22 @@
 //! O traço em curso (formas, parede, porta e janela) e o destino do que fica
 //! pronto: um comando na camada ativa.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use daidalos_core::commands::EditCommand;
-use daidalos_core::document::{LayerId, OpeningId, OpeningKind, Wall, WallError};
+use daidalos_core::document::{
+    LayerId, MapDocument, Opening, OpeningId, OpeningKind, Wall, WallError,
+};
 use daidalos_core::geometry::{ShapeGeometry, WorldPoint};
 use dioxus::prelude::*;
+use uuid::Uuid;
 
 use super::{DraftPointer, DrawPointer};
 use crate::editor::camera::{Camera, ScreenPoint};
 use crate::editor::frame::{ShapeStyle, WallStyle};
 use crate::editor::map_editing::MapEditing;
-use crate::editor::opening_placing::{OpeningDraft, OpeningPlacement};
+use crate::editor::opening_placing::{OpeningChoice, OpeningDraft, OpeningPlacement};
 use crate::editor::polygon_drawing::{PolygonDraft, PolygonStep};
 use crate::editor::shape_drawing::{DragShapeDraft, DragShapeKind};
 use crate::editor::tool::EditorTool;
@@ -242,6 +246,33 @@ impl DrawingState {
         translator.tr(key)
     }
 
+    /// O `map` a desenhar: sob o cursor da Porta/Janela, uma cópia com a
+    /// abertura de `choice` já no lugar.
+    pub(in super::super) fn previewed(
+        self,
+        map: Option<Rc<MapDocument>>,
+        editing: Signal<Option<MapEditing>>,
+        choice: OpeningChoice,
+    ) -> Option<Rc<MapDocument>> {
+        let placed = self.opening.read().placement();
+        let layer = editing.read().as_ref().and_then(MapEditing::active_layer);
+        let (Some(shown), Some(placed), Some(layer)) = (map.as_ref(), placed, layer) else {
+            return map;
+        };
+        let walls = shown.layer(layer).map_or(&[][..], |layer| layer.walls());
+        let ghost = choice.opening(OpeningId::from_uuid(Uuid::nil()), placed.span);
+        let Some(wall) = with_placed(walls, placed, ghost) else {
+            return map;
+        };
+        let mut document = MapDocument::clone(shown);
+        let walls = vec![wall];
+        let command = EditCommand::ReplaceWalls { layer, walls };
+        if let Err(error) = command.apply(&mut document) {
+            tracing::warn!(%error, "opening preview refused");
+        }
+        Some(Rc::new(document))
+    }
+
     /// A prévia do vão; o arraste ganha o rótulo da largura.
     fn opening_view(self, translator: &Translator) -> Option<DraftShape> {
         let opening = self.opening.read();
@@ -310,23 +341,28 @@ pub(super) fn active_walls(editing: Signal<Option<MapEditing>>) -> Vec<Wall> {
     layer.map_or_else(Vec::new, |layer| layer.walls().to_vec())
 }
 
+/// A parede do vão `placed` com `opening`; a recusa do core fica no log.
+fn with_placed(walls: &[Wall], placed: OpeningPlacement, opening: Opening) -> Option<Wall> {
+    let wall = walls.iter().find(|wall| wall.id() == placed.wall)?;
+    wall.with_opening_added(opening)
+        .inspect_err(|error| tracing::warn!(%error, "opening refused"))
+        .ok()
+}
+
 /// Troca a parede pela mesma com o vão novo: um passo de undo.
 fn add_opening(
     editing: Signal<Option<MapEditing>>,
     placed: OpeningPlacement,
-    (id, kind): (OpeningId, OpeningKind),
+    (id, choice): (OpeningId, OpeningChoice),
 ) {
-    let walls = active_walls(editing);
-    let Some(wall) = walls.iter().find(|wall| wall.id() == placed.wall) else {
+    let opening = choice.opening(id, placed.span);
+    let Some(wall) = with_placed(&active_walls(editing), placed, opening) else {
         return;
     };
-    match wall.with_opening_added(placed.span.into_opening(id, kind)) {
-        Ok(wall) => execute_on_active(editing, |layer| EditCommand::ReplaceWalls {
-            layer,
-            walls: vec![wall],
-        }),
-        Err(error) => tracing::warn!(%error, "opening refused"),
-    }
+    execute_on_active(editing, |layer| EditCommand::ReplaceWalls {
+        layer,
+        walls: vec![wall],
+    });
 }
 
 /// O destino do traço pronto: o id vem da [`IdSource`] do contexto (sem
@@ -336,7 +372,7 @@ pub(in super::super) fn use_drawn_commit(
     editing: Signal<Option<MapEditing>>,
     shape: Signal<ShapeStyle>,
     wall: Signal<WallStyle>,
-    opening: Signal<OpeningKind>,
+    opening: Signal<OpeningChoice>,
 ) -> EventHandler<Drawn> {
     let ids = try_use_context::<Arc<dyn IdSource>>();
     use_callback(move |drawn: Drawn| {

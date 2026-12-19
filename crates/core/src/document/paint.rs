@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{Color, TextureRef, TextureScale};
+use super::{Color, Rotation, TextureOffset, TextureRef, TextureScale};
 
 /// Como uma parte da forma (preenchimento ou contorno) é pintada: cor lisa ou
 /// textura em ladrilho.
@@ -32,6 +32,10 @@ pub enum Paint {
         scale: TextureScale,
         /// Cor média, desenhada quando o arquivo da textura não está no cache.
         fallback: Color,
+        /// Giro do ladrilho em torno da origem deslocada.
+        rotation: Rotation,
+        /// Quanto o ladrilho anda, em células.
+        offset: TextureOffset,
     },
 }
 
@@ -47,7 +51,16 @@ enum PaintRepr {
         texture: TextureRef,
         scale: TextureScale,
         fallback: Color,
+        // zero não é gravado: o mapa sem giro nem deslocamento fica como era
+        #[serde(default, skip_serializing_if = "is_default")]
+        rotation: Rotation,
+        #[serde(default, skip_serializing_if = "is_default")]
+        offset: TextureOffset,
     },
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 impl Paint {
@@ -56,12 +69,16 @@ impl Paint {
     /// # Examples
     ///
     /// ```
-    /// use daidalos_core::document::{Color, Paint, TextureId, TextureRef, TextureScale};
+    /// use daidalos_core::document::{
+    ///     Color, Paint, Rotation, TextureId, TextureOffset, TextureRef, TextureScale,
+    /// };
     ///
     /// let paint = Paint::Texture {
     ///     texture: TextureRef::Builtin { id: TextureId::new("areia")? },
     ///     scale: TextureScale::DEFAULT,
     ///     fallback: Color::rgb(200, 180, 120),
+    ///     rotation: Rotation::default(),
+    ///     offset: TextureOffset::default(),
     /// };
     /// assert_eq!(paint.fallback_color(), Color::rgb(200, 180, 120));
     /// # Ok::<(), daidalos_core::document::TextureError>(())
@@ -99,10 +116,14 @@ impl From<Paint> for PaintRepr {
                 texture,
                 scale,
                 fallback,
+                rotation,
+                offset,
             } => Self::Texture {
                 texture,
                 scale,
                 fallback,
+                rotation,
+                offset,
             },
         }
     }
@@ -116,10 +137,14 @@ impl From<PaintRepr> for Paint {
                 texture,
                 scale,
                 fallback,
+                rotation,
+                offset,
             } => Self::Texture {
                 texture,
                 scale,
                 fallback,
+                rotation,
+                offset,
             },
         }
     }
@@ -141,6 +166,8 @@ mod tests {
             },
             scale: TextureScale::DEFAULT,
             fallback: gray(),
+            rotation: Rotation::default(),
+            offset: TextureOffset::default(),
         }
     }
 
@@ -166,6 +193,32 @@ mod tests {
     }
 
     #[test]
+    fn texture_saved_without_turn_or_offset_reads_as_zero_and_saves_the_same_bytes() {
+        let old = r##"{"kind":"texture","texture":{"kind":"builtin","id":"pedra-lisa"},"scale":2.0,"fallback":"#8a8273"}"##;
+        let read: Paint = serde_json::from_str(old).unwrap();
+        assert_eq!(read, builtin_texture());
+        assert_eq!(serde_json::to_string(&read).unwrap(), old);
+    }
+
+    #[test]
+    fn turn_and_offset_are_saved_and_read_back() {
+        let mut paint = builtin_texture();
+        if let Paint::Texture {
+            rotation, offset, ..
+        } = &mut paint
+        {
+            *rotation = Rotation::new(45.0).unwrap();
+            *offset = TextureOffset::new(0.5, -1.0).unwrap();
+        }
+        let json = serde_json::to_string(&paint).unwrap();
+        assert!(
+            json.ends_with(r#""rotation":45.0,"offset":[0.5,-1.0]}"#),
+            "{json}"
+        );
+        assert_eq!(serde_json::from_str::<Paint>(&json).unwrap(), paint);
+    }
+
+    #[test]
     fn upload_texture_round_trips_with_hash() {
         let hash = "cd".repeat(32);
         let paint = Paint::Texture {
@@ -174,6 +227,8 @@ mod tests {
             },
             scale: TextureScale::new(0.5).unwrap(),
             fallback: gray(),
+            rotation: Rotation::default(),
+            offset: TextureOffset::default(),
         };
         let json = serde_json::to_string(&paint).unwrap();
         assert!(json.contains(&format!(r#""hash":"{hash}""#)));

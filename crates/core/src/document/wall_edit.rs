@@ -1,7 +1,7 @@
 use thiserror::Error;
 
 use super::ids::{OpeningId, WallId};
-use super::opening::{Opening, OpeningKind, OpeningWidth, SegmentFraction};
+use super::opening::{Opening, OpeningKind, OpeningSprite, OpeningWidth, SegmentFraction};
 use super::paint::Paint;
 use super::wall::{Wall, WallError, WallSegment, WallThickness, opening_span};
 use crate::geometry::{WorldError, WorldPoint, slot_along};
@@ -141,7 +141,8 @@ impl OpeningSpan {
         })
     }
 
-    /// A abertura desse encaixe.
+    /// A abertura desse encaixe, fechada, sem espelho e com o desenho padrão
+    /// do tipo.
     #[must_use]
     pub const fn into_opening(self, id: OpeningId, kind: OpeningKind) -> Opening {
         Opening {
@@ -150,6 +151,10 @@ impl OpeningSpan {
             segment: self.segment,
             center: self.center,
             width: self.width,
+            sprite: OpeningSprite::default_for(kind),
+            open: false,
+            flip_x: false,
+            flip_y: false,
         }
     }
 }

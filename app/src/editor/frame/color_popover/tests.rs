@@ -9,7 +9,7 @@ use dioxus::html::{
     set_event_converter,
 };
 
-use daidalos_core::document::{TextureId, TextureRef, TextureScale};
+use daidalos_core::document::{Rotation, TextureId, TextureOffset, TextureRef, TextureScale};
 
 use super::*;
 use crate::i18n::Translator;
@@ -315,6 +315,8 @@ fn pedra_lisa() -> Paint {
         },
         scale: TextureScale::DEFAULT,
         fallback: texture.fallback,
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     }
 }
 

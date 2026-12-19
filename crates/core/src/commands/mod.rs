@@ -146,6 +146,15 @@ pub enum EditCommand {
         /// `(forma, preenchimento, contorno)`.
         styles: Vec<(ShapeId, Option<Paint>, Option<ShapeStroke>)>,
     },
+    /// Muda a ordem de desenho das formas da camada: cada id vai para a
+    /// posição pedida (0 = embaixo de todas). Inverso:
+    /// [`EditCommand::ArrangeShapes`] com as posições de antes.
+    ArrangeShapes {
+        /// A camada.
+        layer: LayerId,
+        /// Posição e id de cada forma movida.
+        order: Vec<(usize, ShapeId)>,
+    },
     /// Põe a parede no topo da camada de Paredes. Inverso:
     /// [`EditCommand::RemoveWalls`]. Recusa camada de Chão, camada travada e
     /// id de parede ou de abertura que já existe no documento.
@@ -179,6 +188,15 @@ pub enum EditCommand {
         layer: LayerId,
         /// As paredes novas, cada uma com o id da que substitui.
         walls: Vec<Wall>,
+    },
+    /// Muda a ordem de desenho das paredes da camada: cada id vai para a
+    /// posição pedida (0 = embaixo de todas). Inverso:
+    /// [`EditCommand::ArrangeWalls`] com as posições de antes.
+    ArrangeWalls {
+        /// A camada de Paredes.
+        layer: LayerId,
+        /// Posição e id de cada parede movida.
+        order: Vec<(usize, WallId)>,
     },
     /// Põe os objetos no topo da camada de Objetos, na ordem da lista (um
     /// carimbo da dispersão é um passo só). Inverso:

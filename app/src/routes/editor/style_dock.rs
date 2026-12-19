@@ -3,19 +3,20 @@
 //! abertura. Com objetos selecionados, a barra do objeto; com luzes ou áreas,
 //! a delas, com duplicar e apagar.
 
+mod drawn;
 mod objects;
+mod openings;
 
 use std::sync::Arc;
 
 use daidalos_core::commands::EditCommand;
-use daidalos_core::document::{LightArea, Opening, OpeningKind, PlacedObject, PointLight};
+use daidalos_core::document::{LightArea, Opening, PlacedObject, PointLight};
 use dioxus::prelude::*;
 
 use crate::components::{Icon, IconName};
 use crate::editor::area_drawing::AreaTint;
 use crate::editor::frame::{
-    AreaBar, LightBar, OpeningStyleBar, SelectedShapes, ShapeStyle, StyleBar, StyleEdit, WallStyle,
-    WallStyleBar, WallStyleEdit,
+    AreaBar, LightBar, SelectedShapes, ShapeStyle, StyleBar, WallStyle, WallStyleBar,
 };
 use crate::editor::light_selection::{
     AreaEdit, AreaMix, LightEdit, LightMix, LightingAction, LightingLayerSelection, restyled_areas,
@@ -23,13 +24,18 @@ use crate::editor::light_selection::{
 };
 use crate::editor::map_editing::MapEditing;
 use crate::editor::object_selection::ObjectAction;
-use crate::editor::opening_editing::{handled_opening, with_kind};
+use crate::editor::opening_editing::handled_opening;
+use crate::editor::opening_placing::{OpeningChoice, OpeningEdit};
+use crate::editor::shape_actions::ArrangeAction;
 use crate::editor::tool::EditorTool;
 use crate::editor::wall_selection::SelectedWalls;
 use crate::i18n::{MessageArg, Translator, use_translator};
 use crate::services::IdSource;
 
+use self::drawn::{DrawnEdit, use_drawn_style};
 use self::objects::{ObjectStyle, object_selection_bar, use_object_style};
+pub(super) use self::openings::next_opening_key;
+use self::openings::{next_opening_bar, opening_selection_bar, use_opening_style};
 use super::group_events::GroupControls;
 use super::viewport_pane::apply_lighting_action;
 
@@ -87,7 +93,8 @@ impl Selected {
             Self::Lighting { lights, .. } if lights.is_empty() => "editor-area-selection-hint",
             Self::Lighting { .. } => "editor-light-selection-hint",
             Self::Shapes(_) => "editor-selection-hint",
-            Self::Walls(_) | Self::Openings => "editor-wall-selection-hint",
+            Self::Walls(_) => "editor-wall-arrange-hint",
+            Self::Openings => "editor-wall-selection-hint",
             Self::Opening(_) => "editor-opening-selection-hint",
             Self::Objects(_) => "editor-object-selection-hint",
             Self::Note => "editor-note-selection-hint",
@@ -124,7 +131,7 @@ fn selected_lighting(state: &MapEditing) -> Option<Selected> {
 pub(super) enum NextStyle {
     Shape(Signal<ShapeStyle>),
     Wall(Signal<WallStyle>),
-    Opening(Signal<OpeningKind>),
+    Opening(Signal<OpeningChoice>),
 }
 
 impl NextStyle {
@@ -133,7 +140,7 @@ impl NextStyle {
         tool: EditorTool,
         shape: Signal<ShapeStyle>,
         wall: Signal<WallStyle>,
-        opening: Signal<OpeningKind>,
+        opening: Signal<OpeningChoice>,
     ) -> Option<Self> {
         match tool {
             EditorTool::Wall => Some(Self::Wall(wall)),
@@ -146,9 +153,8 @@ impl NextStyle {
 /// Os tratadores da barra de estilo da seleção.
 #[derive(Clone, Copy)]
 pub(super) struct SelectionStyle {
-    shapes: EventHandler<StyleEdit>,
-    walls: EventHandler<WallStyleEdit>,
-    opening: EventHandler<OpeningKind>,
+    drawn: Callback<DrawnEdit, bool>,
+    opening: Callback<OpeningEdit, bool>,
     objects: ObjectStyle,
     lighting: LightingStyle,
 }
@@ -162,12 +168,21 @@ struct LightingStyle {
 }
 
 impl SelectionStyle {
-    /// X, Y, [, ] e Ctrl+D sobre os objetos selecionados e Ctrl+D sobre as
-    /// luzes e áreas; devolve se a tecla foi usada.
+    /// X, Y, [, ] e Ctrl+D sobre os objetos selecionados, X, Y, [ e ] sobre
+    /// as formas e paredes, X e Y sobre a abertura selecionada e Ctrl+D sobre
+    /// as luzes e áreas; devolve se a tecla foi usada.
     pub(super) fn selection_key(self, key: &Key, modifiers: Modifiers) -> bool {
         let objects = ObjectAction::from_key(key, modifiers)
             .is_some_and(|action| self.objects.action.call(action));
         if objects {
+            return true;
+        }
+        let arrange = ArrangeAction::from_key(key, modifiers);
+        if arrange.is_some_and(|action| self.drawn.call(DrawnEdit::Arrange(action))) {
+            return true;
+        }
+        let opening = OpeningEdit::from_key(key, modifiers);
+        if opening.is_some_and(|edit| self.opening.call(edit)) {
             return true;
         }
         let Some(action) = LightingAction::from_key(key, modifiers) else {
@@ -205,8 +220,8 @@ fn selection_bar(
     group: GroupControls,
 ) -> Option<Element> {
     match selected {
-        Selected::Shapes(shapes) => Some(shape_selection_bar(translator, shapes, on.shapes, group)),
-        Selected::Walls(walls) => Some(wall_selection_bar(translator, walls, on.walls, group)),
+        Selected::Shapes(shapes) => Some(shape_selection_bar(translator, shapes, on, group)),
+        Selected::Walls(walls) => Some(wall_selection_bar(translator, walls, on, group)),
         Selected::Opening(opening) => Some(opening_selection_bar(translator, &opening, on.opening)),
         Selected::Openings | Selected::Note => None,
         Selected::Objects(objects) => object_selection_bar(translator, &objects, on.objects, group),
@@ -224,18 +239,31 @@ fn counted(translator: &Translator, key: &str, count: usize) -> String {
 fn shape_selection_bar(
     translator: &Translator,
     selection: SelectedShapes,
-    on_change: EventHandler<StyleEdit>,
+    on: SelectionStyle,
     group: GroupControls,
 ) -> Element {
     let title = counted(translator, "editor-selection-count", selection.ids.len());
     let (style, mixed) = (selection.style, selection.mixed);
-    rsx! { StyleBar { title, style, mixed, on_change, group_button: group.button } }
+    rsx! {
+        StyleBar {
+            title,
+            style,
+            mixed,
+            on_change: move |edit| {
+                on.drawn.call(DrawnEdit::Shapes(edit));
+            },
+            on_arrange: move |action| {
+                on.drawn.call(DrawnEdit::Arrange(action));
+            },
+            group_button: group.button,
+        }
+    }
 }
 
 fn wall_selection_bar(
     translator: &Translator,
     selection: SelectedWalls,
-    on_change: EventHandler<WallStyleEdit>,
+    on: SelectionStyle,
     group: GroupControls,
 ) -> Element {
     let title = counted(
@@ -249,19 +277,15 @@ fn wall_selection_bar(
             style: selection.style,
             mixed_thickness: selection.mixed_thickness,
             mixed_paint: selection.mixed_paint,
-            on_change,
+            on_change: move |edit| {
+                on.drawn.call(DrawnEdit::Walls(edit));
+            },
+            on_arrange: move |action| {
+                on.drawn.call(DrawnEdit::Arrange(action));
+            },
             group_button: group.button,
         }
     }
-}
-
-fn opening_selection_bar(
-    translator: &Translator,
-    opening: &Opening,
-    on_change: EventHandler<OpeningKind>,
-) -> Element {
-    let title = counted(translator, "editor-opening-selection-count", 1);
-    rsx! { OpeningStyleBar { title, kind: opening.kind, on_change } }
 }
 
 /// A barra da seleção da Iluminação: a da luz, a da área ou, com os dois,
@@ -331,19 +355,6 @@ fn LightingActions(on_action: EventHandler<LightingAction>) -> Element {
     }
 }
 
-/// Troca o tipo da abertura selecionada num passo de undo.
-fn swap_kind(state: &mut MapEditing, kind: OpeningKind) {
-    let chosen = handled_opening(state.active_walls(), state.wall_selection());
-    let wall = chosen.and_then(|(_, opening)| with_kind(state.active_walls(), opening.id, kind));
-    let (Some(layer), Some(wall)) = (state.active_layer(), wall) else {
-        return;
-    };
-    let walls = vec![wall];
-    if let Err(error) = state.execute(EditCommand::ReplaceWalls { layer, walls }) {
-        tracing::warn!(%error, "opening kind refused");
-    }
-}
-
 fn next_shape_bar(mut next_shape: Signal<ShapeStyle>) -> Element {
     rsx! {
         StyleBar {
@@ -353,13 +364,6 @@ fn next_shape_bar(mut next_shape: Signal<ShapeStyle>) -> Element {
                 next_shape.set(next);
             },
         }
-    }
-}
-
-fn next_opening_bar(translator: &Translator, mut next_kind: Signal<OpeningKind>) -> Element {
-    let title = translator.tr("editor-opening-next");
-    rsx! {
-        OpeningStyleBar { title, kind: next_kind(), on_change: move |kind| next_kind.set(kind) }
     }
 }
 
@@ -379,39 +383,14 @@ fn next_wall_bar(translator: &Translator, mut next_wall: Signal<WallStyle>) -> E
 
 /// A barra de estilo da seleção: cada mudança vira um comando nas
 /// selecionadas (um passo de undo); a recusa do core fica no log.
-pub(super) fn use_selection_style(mut editing: Signal<Option<MapEditing>>) -> SelectionStyle {
-    let shapes = use_callback(move |edit: StyleEdit| {
-        let mut guard = editing.write();
-        let Some(state) = guard.as_mut() else { return };
-        let (Some(layer), Some(shown)) = (state.active_layer(), selected_shapes(state)) else {
-            return;
-        };
-        if let Err(error) = state.execute(edit.command(shown.style, layer, shown.ids)) {
-            tracing::warn!(%error, "selection style refused");
-        }
-    });
-    let walls = use_callback(move |edit: WallStyleEdit| {
-        let mut guard = editing.write();
-        let Some(state) = guard.as_mut() else { return };
-        let shown = SelectedWalls::of(state.active_walls(), state.wall_selection());
-        let command = state
-            .active_layer()
-            .and_then(|layer| shown?.restyle(layer, &edit));
-        if let Some(Err(error)) = command.map(|command| state.execute(command)) {
-            tracing::warn!(%error, "wall selection style refused");
-        }
-    });
-    let opening = use_callback(move |kind: OpeningKind| {
-        if let Some(state) = editing.write().as_mut() {
-            swap_kind(state, kind);
-        }
-    });
+pub(super) fn use_selection_style(editing: Signal<Option<MapEditing>>) -> SelectionStyle {
+    let drawn = use_drawn_style(editing);
+    let opening = use_opening_style(editing);
     let ids = use_hook(try_consume_context::<Arc<dyn IdSource>>);
     let lighting = use_lighting_style(editing, ids.clone());
     let objects = use_object_style(editing, ids);
     SelectionStyle {
-        shapes,
-        walls,
+        drawn,
         opening,
         objects,
         lighting,

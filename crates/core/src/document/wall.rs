@@ -1,14 +1,14 @@
+mod check;
 mod thickness;
-
-use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::ids::{GroupId, OpeningId, WallId};
-use super::opening::Opening;
+use super::opening::{Opening, OpeningKind, OpeningSprite};
 use super::paint::Paint;
 use crate::geometry::WorldPoint;
+use check::{check_openings, check_points};
 
 pub use thickness::{WallThickness, WallThicknessError};
 
@@ -113,6 +113,22 @@ pub enum WallError {
         /// A segunda abertura.
         second: OpeningId,
     },
+    /// O desenho da abertura é do outro tipo.
+    #[error("opening {opening} needs a {kind:?} sprite, got {sprite:?}")]
+    SpriteOfAnotherKind {
+        /// A abertura.
+        opening: OpeningId,
+        /// O tipo dela.
+        kind: OpeningKind,
+        /// O desenho recusado.
+        sprite: OpeningSprite,
+    },
+    /// Janela marcada como aberta.
+    #[error("opening {opening} is a window: open must be false, got true")]
+    OpenWindow {
+        /// A janela.
+        opening: OpeningId,
+    },
     /// Dois ids de abertura iguais na mesma parede.
     #[error("wall has duplicate opening id {id}")]
     DuplicateOpeningId {
@@ -197,7 +213,8 @@ impl Wall {
     ///
     /// [`WallError`] para menos pontos que o mínimo (2 aberta, 3 fechada),
     /// segmento de comprimento 0, abertura num segmento que não existe, que
-    /// não cabe, que se sobrepõe a outra ou com id repetido.
+    /// não cabe, que se sobrepõe a outra, com id repetido, com desenho do
+    /// outro tipo ou janela aberta.
     ///
     /// # Examples
     ///
@@ -388,79 +405,6 @@ fn segments_of(points: &[WorldPoint], closed: bool) -> impl Iterator<Item = Wall
         .zip(ends)
         .take(segment_count(points.len(), closed))
         .map(|(start, end)| WallSegment { start, end })
-}
-
-fn check_points(points: &[WorldPoint], closed: bool) -> Result<(), WallError> {
-    let count = points.len();
-    if closed && count < 3 {
-        return Err(WallError::ClosedTooFewPoints { count });
-    }
-    if count < 2 {
-        return Err(WallError::TooFewPoints { count });
-    }
-    match segments_of(points, closed).position(|segment| segment.length() <= 0.0) {
-        Some(segment) => Err(WallError::ZeroLengthSegment { segment }),
-        None => Ok(()),
-    }
-}
-
-fn check_openings(
-    points: &[WorldPoint],
-    closed: bool,
-    openings: &[Opening],
-) -> Result<(), WallError> {
-    let lengths: Vec<f32> = segments_of(points, closed)
-        .map(|segment| segment.length())
-        .collect();
-    let mut seen = HashSet::new();
-    for opening in openings {
-        if !seen.insert(opening.id) {
-            return Err(WallError::DuplicateOpeningId { id: opening.id });
-        }
-        check_fits(opening, &lengths)?;
-    }
-    check_overlaps(openings, &lengths)
-}
-
-fn check_fits(opening: &Opening, lengths: &[f32]) -> Result<(), WallError> {
-    let segment = opening.segment;
-    let Some(&length) = lengths.get(segment) else {
-        return Err(WallError::SegmentOutOfRange {
-            segment,
-            count: lengths.len(),
-        });
-    };
-    let (start, end) = opening_span(opening, length);
-    if start < -FIT_TOLERANCE || end > length + FIT_TOLERANCE {
-        return Err(WallError::OpeningDoesNotFit {
-            segment,
-            length,
-            needed: opening.width.get(),
-        });
-    }
-    Ok(())
-}
-
-fn check_overlaps(openings: &[Opening], lengths: &[f32]) -> Result<(), WallError> {
-    for (index, first) in openings.iter().enumerate() {
-        for second in openings.iter().skip(index + 1) {
-            if first.segment == second.segment && spans_overlap(first, second, lengths) {
-                return Err(WallError::OverlappingOpenings {
-                    segment: first.segment,
-                    first: first.id,
-                    second: second.id,
-                });
-            }
-        }
-    }
-    Ok(())
-}
-
-fn spans_overlap(first: &Opening, second: &Opening, lengths: &[f32]) -> bool {
-    let length = lengths.get(first.segment).copied().unwrap_or_default();
-    let (first_start, first_end) = opening_span(first, length);
-    let (second_start, second_end) = opening_span(second, length);
-    first_start < second_end - FIT_TOLERANCE && second_start < first_end - FIT_TOLERANCE
 }
 
 #[cfg(test)]

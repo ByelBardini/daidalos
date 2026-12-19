@@ -3,6 +3,7 @@
 mod dev;
 mod installer_art;
 mod mockup;
+mod opening_art;
 mod release;
 
 use std::process::ExitCode;
@@ -17,6 +18,10 @@ const TASKS: &[(&str, &str)] = &[
     (
         "installer-art",
         "grava a marca do instalador (BMP) em app/installer/art/",
+    ),
+    (
+        "opening-art",
+        "grava os sprites de porta e janela em app/assets/openings/",
     ),
     (
         "release-version",
@@ -51,6 +56,7 @@ fn run_task(task: &str, task_args: &[String]) -> ExitCode {
         "dev" => report_done(dev::run(task_args)),
         "mockup" => report_outcome(mockup::run(task_args)),
         "installer-art" => report_done(installer_art::run(task_args)),
+        "opening-art" => report_done(opening_art::run(task_args)),
         "release-version" => report_text(release::release_version(task_args)),
         "release-notes" => report_text(release::release_notes(task_args)),
         "latest-json" => report_outcome(release::latest_json(task_args)),

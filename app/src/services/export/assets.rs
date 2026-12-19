@@ -2,19 +2,20 @@
 //! roda em outra thread e não alcança as portas das texturas e dos objetos.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use daidalos_core::document::{
-    ContentHash, Layer, MapDocument, ObjectRef, Paint, TextureRef, Wall,
+    ContentHash, Layer, MapDocument, ObjectRef, OpeningSprite, Paint, TextureRef, Wall,
 };
 use daidalos_core::render::RenderAssets;
 
-use crate::services::{ObjectPack, ObjectStore, TexturePack, TextureStore};
+use crate::services::{ObjectPack, ObjectStore, OpeningPack, TexturePack, TextureStore};
 
 type Bytes = Cow<'static, [u8]>;
 
 /// Os arquivos de textura e de objeto usados por um mapa, do pacote embutido e
-/// do cache dos importados. O que não é achado fica de fora.
+/// do cache dos importados, e os sprites das portas e janelas dele. O que não é
+/// achado fica de fora.
 ///
 /// # Examples
 ///
@@ -31,13 +32,17 @@ type Bytes = Cow<'static, [u8]>;
 pub struct PackRenderAssets {
     textures: HashMap<TextureRef, Bytes>,
     objects: HashMap<ObjectRef, Bytes>,
+    sprites: HashSet<OpeningSprite>,
 }
 
 impl PackRenderAssets {
     /// Lê o que `map` usa, em todas as camadas.
     #[must_use]
     pub fn load(map: &MapDocument, textures: &dyn TextureStore, objects: &dyn ObjectStore) -> Self {
-        let mut assets = Self::default();
+        let mut assets = Self {
+            sprites: opening_sprites(map.layers()).collect(),
+            ..Self::default()
+        };
         for texture in texture_refs(map.layers()) {
             if let Some(bytes) = texture_bytes(texture, textures) {
                 assets.textures.insert(texture.clone(), bytes);
@@ -60,6 +65,12 @@ impl RenderAssets for PackRenderAssets {
     fn object(&self, object: &ObjectRef) -> Option<&[u8]> {
         self.objects.get(object).map(AsRef::as_ref)
     }
+
+    fn opening_sprite(&self, sprite: OpeningSprite) -> Option<&[u8]> {
+        self.sprites
+            .contains(&sprite)
+            .then(|| OpeningPack::bytes(sprite))
+    }
 }
 
 /// As texturas das formas, dos contornos e das paredes (com repetição).
@@ -73,6 +84,15 @@ fn texture_refs(layers: &[Layer]) -> impl Iterator<Item = &TextureRef> {
         Paint::Texture { texture, .. } => Some(texture),
         Paint::Solid(_) => None,
     })
+}
+
+/// Os sprites das portas e janelas (com repetição).
+fn opening_sprites(layers: &[Layer]) -> impl Iterator<Item = OpeningSprite> {
+    layers
+        .iter()
+        .flat_map(Layer::walls)
+        .flat_map(Wall::openings)
+        .map(|opening| opening.sprite)
 }
 
 fn object_refs(layers: &[Layer]) -> impl Iterator<Item = &ObjectRef> {

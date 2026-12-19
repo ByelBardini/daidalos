@@ -17,6 +17,7 @@ Hub: [`../core.md`](../core.md).
 | `TextureId` | 1..=40 `char` de `a-z`, `0-9`, `-` | `texture id must be 1..=40 chars of a-z, 0-9 or '-', got "<texto>"` | texto |
 | `ContentHash` | 64 dígitos hex (sha-256); maiúsculos viram minúsculos | `content hash must be 64 hex digits (sha-256), got "<texto>"` | texto |
 | `TextureScale` | `0.25..=8.0` células por ladrilho; padrão 2 (`NaN` recusado) | `texture scale must be 0.25..=8.0 cells per tile, got <v>` | número |
+| `TextureOffset` | cada eixo `-8..=8` células; padrão `[0, 0]` (`NaN` recusado) | `texture offset must be -8..=8 cells per axis, got <v>` | par `[x, y]`; só é gravado quando ≠ 0 |
 | `StrokeWidth` | `(0.0, 1.0]` célula; padrão 0,1 | `stroke width must be (0.0, 1.0] cells, got <v>` (`NaN` recusado) | número |
 | `LayerId`, `ShapeId` | `Uuid`; únicos no documento (forma: no documento inteiro, não só na camada) | `map document has duplicate layer id <id>` · `map document has duplicate shape id <id>` | texto `"00000000-0000-7000-8000-000000000001"` |
 | `TintStrength` | `0.01..=1.0`; o 0 não existe (sem tinta é `None`) | `tint strength must be 0.01..=1.0, got <v>` (`NaN` recusado) | número |

@@ -15,7 +15,7 @@ Hub: [`../core.md`](../core.md). O módulo responde **o que** vira imagem e **de
 
 - `Marked`: a área do documento, sem borda; sem ela, `NoMarkedArea`.
 - `Content`: caixa das camadas de `options.layers` (a visibilidade do documento não conta), crescida até células inteiras (`ExportArea::covering`), mais 1 célula de cada lado.
-- Entram na caixa: itens do Chão (com meio contorno e o que o desfoque do traço passa da largura, 3 desvios como no editor), pontos das paredes (com meia espessura) e objetos (caixa girada). Luzes e áreas de luz nunca ampliam; recortes da borracha não encolhem.
+- Entram na caixa: itens do Chão (com meio contorno e o que o desfoque do traço passa da largura, 3 desvios como no editor), pontos das paredes (com meia espessura), portas e janelas (a caixa de `opening_layout`, folha aberta incluída) e objetos (caixa girada). Luzes e áreas de luz nunca ampliam; recortes da borracha não encolhem.
 - Sem nada disso, `Empty`. Mais de 1000 colunas ou linhas, contando a borda, `TooLarge`.
 
 ## Tamanho
@@ -49,7 +49,8 @@ Hub: [`../core.md`](../core.md). O módulo responde **o que** vira imagem e **de
 ## Imagem de referência
 
 - `crates/core/tests/export_golden.rs` exporta um mapa pequeno (chão texturizado, traço suave, parede com porta e janela, objeto girado, luz com sombra, grid) a 50 px por célula e compara com `tests/golden/mapa-de-referencia.png`, tolerância de 2 por canal. Falhou: grava `*.actual.png` ao lado (fora do git). Regravar: `DAIDALOS_BLESS_GOLDEN=1`, lida só no teste.
-- Texturas e objeto são sintéticos no teste, para a referência não depender dos arquivos do app.
+- No mesmo arquivo: `textura-girada.png` e `aberturas-com-sprite.png` (porta espelhada, porta aberta e janela).
+- Texturas, objeto e sprite são sintéticos no teste, para a referência não depender dos arquivos do app.
 
 ## Armadilhas
 

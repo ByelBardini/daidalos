@@ -55,6 +55,9 @@ editor-tool-cell-hint = Arraste para pintar células · [ ] ou Shift+roda mudam 
 editor-tool-eraser = Borracha
 editor-tool-eraser-hint = Arraste para apagar · [ ] ou Shift+roda mudam a largura · Esc desiste
 editor-tool-eraser-item-hint = Clique ou arraste para apagar o item de cima
+editor-tool-eraser-wall-hint = Arraste para recortar a parede · sobre uma porta ou janela, sai só ela
+editor-tool-eraser-wall-item-hint = Clique ou arraste para tirar a parede · sobre uma porta ou janela, sai só ela
+editor-tool-eraser-marker-hint = Clique ou arraste para apagar o que estiver sob o cursor
 editor-tool-rectangle = Retângulo
 editor-tool-rectangle-hint = Arraste para traçar o retângulo · Shift faz um quadrado · Alt inverte o snap
 editor-tool-ellipse = Elipse
@@ -232,6 +235,17 @@ editor-opening-next = Próxima abertura
 editor-opening-kind = Tipo da abertura
 editor-opening-door = Porta
 editor-opening-window = Janela
+editor-opening-open = Aberta
+editor-opening-flip-hinge = Trocar o lado da dobradiça (X)
+editor-opening-flip-side = Trocar o lado de abrir (Y)
+editor-opening-sprites = Desenho da abertura
+editor-opening-sprite-door-wood = Porta de madeira
+editor-opening-sprite-door-reinforced = Porta reforçada
+editor-opening-sprite-door-double = Porta dupla
+editor-opening-sprite-door-grate = Grade de ferro
+editor-opening-sprite-window-glass = Janela de vidro
+editor-opening-sprite-window-bars = Janela com grades
+editor-opening-sprite-window-shutter = Janela com venezianas
 editor-opening-width = { $cells ->
     [1] 1 célula
    *[other] { $cells } células
@@ -263,18 +277,19 @@ editor-selection-count = { $count ->
     [one] 1 forma selecionada
    *[other] { $count } formas selecionadas
 }
-editor-selection-hint = Arraste uma alça para redimensionar · Shift soma à seleção · Del apaga · Ctrl+C copia
+editor-selection-hint = Arraste uma alça para redimensionar · Shift soma à seleção · Del apaga · Ctrl+C copia · X e Y espelham · ] e [ mudam a ordem
 
 editor-wall-selection-count = { $count ->
     [one] 1 parede selecionada
    *[other] { $count } paredes selecionadas
 }
 editor-wall-selection-hint = Arraste um ponto para mover · duplo clique no segmento divide · Del apaga o ponto ou a parede · Ctrl+C copia
+editor-wall-arrange-hint = Arraste um ponto para mover · duplo clique no segmento divide · Del apaga o ponto ou a parede · Ctrl+C copia · X e Y espelham as paredes com as portas · ] e [ mudam a ordem
 editor-opening-selection-count = { $count ->
     [one] 1 abertura selecionada
    *[other] { $count } aberturas selecionadas
 }
-editor-opening-selection-hint = Arraste uma ponta para mudar a largura · arraste o meio para deslizar · Del apaga · Ctrl+C copia
+editor-opening-selection-hint = Arraste uma ponta para mudar a largura · arraste o meio para deslizar · X e Y viram · Del apaga · Ctrl+C copia
 editor-light-selection-count = { $count ->
     [one] 1 luz selecionada
    *[other] { $count } luzes selecionadas
@@ -366,6 +381,10 @@ texture-importing = Importando…
 texture-scale-label = Escala
 texture-scale-one = 1 célula
 texture-scale-many = { $cells } células
+texture-rotation-label = Rotação
+texture-rotation-value = { $degrees }°
+texture-offset-x-label = Deslocar X
+texture-offset-y-label = Deslocar Y
 texture-missing = A textura “{ $name }” não está neste computador. A forma usa a cor média até você importar o arquivo de novo.
 texture-error-too-large = A imagem tem { $width } × { $height } px; use até { $max } × { $max } px.
 texture-error-too-heavy = O arquivo tem { $size } MB; use até 4 MB.

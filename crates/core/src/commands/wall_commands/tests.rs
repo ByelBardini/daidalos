@@ -3,12 +3,14 @@ use uuid::Uuid;
 use super::super::fixtures::{document_with_layers, layer, layer_id, lighting, with_shapes};
 use crate::commands::{CommandError, EditCommand, HISTORY_LIMIT, History};
 use crate::document::{
-    Color, Layer, LayerId, LayerName, MapDocument, Opening, OpeningId, OpeningKind, OpeningWidth,
-    Paint, SegmentFraction, Wall, WallId, WallThickness,
+    Color, Layer, LayerId, LayerName, MapDocument, Opening, OpeningId, OpeningKind, OpeningSprite,
+    OpeningWidth, Paint, SegmentFraction, Wall, WallId, WallThickness,
 };
 use crate::geometry::WorldPoint;
 
 const WALLS: LayerId = LayerId::SECOND;
+
+mod arrange;
 
 fn wall_id(n: u128) -> WallId {
     WallId::from_uuid(Uuid::from_u128(n))
@@ -21,6 +23,10 @@ fn opening(n: u128, center: f32, width: f32) -> Opening {
         segment: 0,
         center: SegmentFraction::new(center).unwrap(),
         width: OpeningWidth::new(width).unwrap(),
+        sprite: OpeningSprite::DoorWood,
+        open: false,
+        flip_x: false,
+        flip_y: false,
     }
 }
 

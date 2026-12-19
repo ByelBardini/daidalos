@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use daidalos_core::document::{ContentHash, TextureId, TextureScale};
+use daidalos_core::document::{ContentHash, Rotation, TextureId, TextureOffset, TextureScale};
 
 use super::*;
 use crate::editor::frame::MAP_PALETTE;
@@ -245,6 +245,8 @@ fn pedra_lisa() -> Paint {
         },
         scale: TextureScale::DEFAULT,
         fallback: texture.fallback,
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     }
 }
 
@@ -254,6 +256,8 @@ fn missing_upload() -> Paint {
         texture: TextureRef::Upload { hash },
         scale: TextureScale::DEFAULT,
         fallback: Color::rgb(0x7b, 0x5a, 0x3c),
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     }
 }
 

@@ -120,6 +120,10 @@ fn walls(editing: &MapEditing) -> Result<Clipboard, CopyRefusal> {
         [only] => Ok(Clipboard::Opening {
             kind: only.kind,
             width: only.width,
+            sprite: only.sprite,
+            open: only.open,
+            flip_x: only.flip_x,
+            flip_y: only.flip_y,
         }),
         more => Err(CopyRefusal::ManyOpenings { count: more.len() }),
     }

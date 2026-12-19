@@ -3,8 +3,9 @@ use std::collections::HashMap;
 use super::*;
 use crate::document::{
     AreaFill, BrushPath, BrushWidth, CellSet, Color, DocumentName, FloorGeometry, Layer, LayerId,
-    LayerName, MAP_BACKGROUND_DEFAULT, MapDocument, ObjectRef, Opacity, Paint, ShapeId,
-    ShapeStroke, Softness, StrokeWidth, TextureId, TextureRef, TextureScale,
+    LayerName, MAP_BACKGROUND_DEFAULT, MapDocument, ObjectRef, Opacity, OpeningSprite, Paint,
+    Rotation, ShapeId, ShapeStroke, Softness, StrokeWidth, TextureId, TextureOffset, TextureRef,
+    TextureScale,
 };
 use crate::geometry::{CellCoord, PixelsPerCell, ShapeGeometry, WorldPoint, WorldRect};
 use crate::texture::png_of;
@@ -17,6 +18,7 @@ pub(super) const PPC: u32 = 20;
 pub(super) struct FakeAssets {
     pub(super) textures: HashMap<TextureRef, Vec<u8>>,
     pub(super) images: HashMap<ObjectRef, Vec<u8>>,
+    pub(super) sprites: HashMap<OpeningSprite, Vec<u8>>,
 }
 
 impl RenderAssets for FakeAssets {
@@ -26,6 +28,10 @@ impl RenderAssets for FakeAssets {
 
     fn object(&self, object: &ObjectRef) -> Option<&[u8]> {
         self.images.get(object).map(Vec::as_slice)
+    }
+
+    fn opening_sprite(&self, sprite: OpeningSprite) -> Option<&[u8]> {
+        self.sprites.get(&sprite).map(Vec::as_slice)
     }
 }
 
@@ -181,6 +187,8 @@ fn textured(shape: ShapeGeometry, texture: TextureRef) -> AreaFill {
         texture,
         scale: TextureScale::new(2.0).unwrap(),
         fallback: Color::rgb(1, 2, 3),
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     };
     AreaFill::new(id(1), shape, Some(paint), None)
 }

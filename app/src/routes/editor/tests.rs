@@ -141,10 +141,12 @@ fn select_tool_viewport_has_no_hand_cursor() {
 }
 
 mod area_tool;
+mod arrange;
 mod autosave;
 mod clipboard;
 mod closing;
 mod drawing;
+mod erasing;
 mod export;
 mod export_area;
 mod grid;
@@ -168,6 +170,7 @@ mod painting;
 mod scatter;
 mod selection;
 mod size_wheel;
+mod texture_turn;
 mod vertices;
 mod wall_selection;
 mod walls;

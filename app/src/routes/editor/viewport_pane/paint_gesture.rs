@@ -1,70 +1,110 @@
 //! O Pincel, a Célula e a Borracha ligados à tela: o traço em curso com a
 //! prévia, o cursor da ferramenta e, ao soltar, um comando só (um passo de
-//! undo) na camada em que o traço começou.
+//! undo) na camada em que o traço começou. A prévia do Chão vai ao viewport
+//! como `PendingPaint`; a da Borracha nas outras camadas é o documento com o
+//! comando aplicado num clone.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use daidalos_core::commands::EditCommand;
-use daidalos_core::document::{AreaFill, BrushWidth, LayerId};
+use daidalos_core::document::{BrushWidth, LayerId, MapDocument, WallId};
 use daidalos_core::geometry::WorldPoint;
 use dioxus::prelude::*;
+use uuid::Uuid;
 
 use super::DrawPointer;
 use crate::editor::brush_stroke::BrushStroke;
+use crate::editor::camera::Camera;
 use crate::editor::cell_painting::{CellStroke, square_bounds};
-use crate::editor::erasing::EraserStroke;
-use crate::editor::map_editing::MapEditing;
+use crate::editor::erasing::LayerEraser;
+use crate::editor::frame::eraser_has_modes;
+use crate::editor::map_editing::{LayerKind, MapEditing};
 use crate::editor::paint_settings::{EraserMode, PaintSettings, PaintTool, SizeStep};
 use crate::editor::viewport::{DraftShape, DraftView, PendingPaint};
 use crate::services::IdSource;
 
-/// O círculo da borracha em "Item inteiro", que não tem largura, em células.
+/// O círculo da borracha sem largura ("Item inteiro" e as camadas de um item
+/// por toque), em células.
 const ITEM_CURSOR_CELLS: f32 = 0.25;
 
 #[derive(Debug, Clone)]
 enum Stroke {
     Brush(BrushStroke),
     Cell(CellStroke),
-    /// `shapes`: os itens da camada como no começo do arraste.
-    Eraser {
-        stroke: EraserStroke,
-        shapes: Vec<AreaFill>,
-    },
+    /// Guarda o conteúdo da camada como no começo do arraste.
+    Eraser(LayerEraser),
 }
 
 impl Stroke {
-    fn extend(&mut self, at: WorldPoint) {
+    fn extend(&mut self, camera: Camera, at: WorldPoint) {
         match self {
             Self::Brush(stroke) => stroke.extend(at),
             Self::Cell(stroke) => stroke.extend(at),
-            Self::Eraser { stroke, shapes } => stroke.extend(at, shapes),
+            Self::Eraser(eraser) => eraser.extend(camera, at),
         }
     }
 
-    /// O que o traço mudaria na camada `layer`.
-    fn pending(&self, layer: LayerId) -> PendingPaint {
+    /// O que o traço mudaria nos itens do Chão `layer`; `None` na Borracha das
+    /// outras camadas.
+    fn pending(&self, layer: LayerId) -> Option<PendingPaint> {
         let (shapes, removed) = match self {
             Self::Brush(stroke) => (vec![stroke.item()], Vec::new()),
             Self::Cell(stroke) => (vec![stroke.item()], Vec::new()),
-            Self::Eraser { stroke, shapes } => {
-                let erasure = stroke.preview(shapes);
+            Self::Eraser(eraser) => {
+                let erasure = eraser.floor_preview()?;
                 (erasure.replaced, erasure.removed)
             }
         };
-        PendingPaint {
+        Some(PendingPaint {
             layer,
             shapes,
             removed,
-        }
+        })
     }
 
-    fn command(self, layer: LayerId) -> Option<EditCommand> {
+    fn command(self, layer: LayerId, new_id: impl FnMut() -> WallId) -> Option<EditCommand> {
         match self {
             Self::Brush(stroke) => Some(stroke.finish(layer)),
             Self::Cell(stroke) => Some(stroke.finish(layer)),
-            Self::Eraser { stroke, shapes } => stroke.finish(layer, &shapes),
+            Self::Eraser(eraser) => eraser.command(layer, new_id),
         }
     }
+}
+
+/// Ids provisórios para os pedaços de parede da prévia: contados de trás para
+/// a frente, sem gastar a `IdSource` a cada render.
+fn preview_wall_ids() -> impl FnMut() -> WallId {
+    let mut next = u128::MAX;
+    move || {
+        next -= 1;
+        WallId::from_uuid(Uuid::from_u128(next))
+    }
+}
+
+/// O documento como ficaria se a Borracha soltasse agora, fora do Chão. `None`
+/// sem nada atingido ou com a prévia recusada pelo core.
+fn erased(document: &MapDocument, current: &InProgress) -> Option<MapDocument> {
+    let Stroke::Eraser(eraser) = &current.stroke else {
+        return None;
+    };
+    if eraser.floor_preview().is_some() {
+        return None;
+    }
+    let command = eraser.command(current.layer, preview_wall_ids())?;
+    let mut copy = document.clone();
+    command
+        .apply(&mut copy)
+        .inspect_err(|error| tracing::warn!(%error, "erasing preview refused"))
+        .ok()?;
+    Some(copy)
+}
+
+/// O tipo da camada ativa; sem mapa ou sem camada, o Chão.
+fn active_kind(state: Option<&MapEditing>) -> LayerKind {
+    state
+        .and_then(|state| state.document().layer(state.active_layer()?))
+        .map_or(LayerKind::Floor, LayerKind::of)
 }
 
 /// Um traço em curso, com a ferramenta e a camada em que começou.
@@ -76,7 +116,7 @@ struct InProgress {
 }
 
 fn begin(
-    (tool, at): (PaintTool, WorldPoint),
+    (tool, camera, at): (PaintTool, Camera, WorldPoint),
     settings: &PaintSettings,
     state: &MapEditing,
     ids: &dyn IdSource,
@@ -90,9 +130,8 @@ fn begin(
                 .ok()?,
         ),
         PaintTool::Eraser => {
-            let shapes = state.document().layer(layer)?.shapes().to_vec();
-            let stroke = EraserStroke::start(settings, at, &shapes);
-            Stroke::Eraser { stroke, shapes }
+            let content = state.document().layer(layer)?.content();
+            Stroke::Eraser(LayerEraser::start(settings, camera, at, content))
         }
     };
     Some(InProgress {
@@ -102,14 +141,21 @@ fn begin(
     })
 }
 
-fn cursor_shape(tool: PaintTool, at: WorldPoint, settings: &PaintSettings) -> Option<DraftShape> {
+/// O cursor em `at`: na Borracha, a largura onde há modos e o por onde passa;
+/// senão o círculo pequeno.
+fn cursor_shape(
+    (tool, layer): (PaintTool, LayerKind),
+    at: WorldPoint,
+    settings: &PaintSettings,
+) -> Option<DraftShape> {
+    let by_width = eraser_has_modes(layer) && settings.eraser_mode == EraserMode::Piece;
     let width = match tool {
         PaintTool::Cell => {
             let square = square_bounds(at, settings.cell_size).ok()?;
             return Some(DraftShape::CellCursor(square));
         }
         PaintTool::Brush => settings.width,
-        PaintTool::Eraser if settings.eraser_mode == EraserMode::Piece => settings.eraser_width,
+        PaintTool::Eraser if by_width => settings.eraser_width,
         PaintTool::Eraser => BrushWidth::new(ITEM_CURSOR_CELLS).ok()?,
     };
     Some(DraftShape::BrushCursor { center: at, width })
@@ -123,7 +169,8 @@ pub(in super::super) struct PaintGestureState {
     settings: Signal<PaintSettings>,
     current: Signal<Option<InProgress>>,
     cursor: Signal<Option<WorldPoint>>,
-    start: Callback<(PaintTool, WorldPoint)>,
+    start: Callback<(PaintTool, Camera, WorldPoint)>,
+    ids: Signal<Option<Arc<dyn IdSource>>>,
     editing: Signal<Option<MapEditing>>,
 }
 
@@ -132,28 +179,29 @@ impl PaintGestureState {
     pub(in super::super) fn use_new(editing: Signal<Option<MapEditing>>) -> Self {
         let settings = use_signal(PaintSettings::default);
         let mut current = use_signal(|| None);
-        let ids = use_hook(try_consume_context::<Arc<dyn IdSource>>);
-        let start = use_callback(move |(tool, at)| {
-            let Some(ids) = ids.as_deref() else {
+        let ids = use_signal(try_consume_context::<Arc<dyn IdSource>>);
+        let start = use_callback(move |press| {
+            let Some(ids) = ids.peek().clone() else {
                 tracing::warn!("no id source; nothing painted");
                 return;
             };
             let guard = editing.peek();
             let Some(state) = guard.as_ref() else { return };
-            current.set(begin((tool, at), &settings.peek(), state, ids));
+            current.set(begin(press, &settings.peek(), state, ids.as_ref()));
         });
         Self {
             settings,
             current,
             cursor: use_signal(|| None),
             start,
+            ids,
             editing,
         }
     }
 
     pub(super) fn press(self, tool: PaintTool, mouse: DrawPointer) {
         if let Some(at) = mouse.raw_world() {
-            self.start.call((tool, at));
+            self.start.call((tool, mouse.camera, at));
         }
     }
 
@@ -166,7 +214,7 @@ impl PaintGestureState {
             return;
         };
         if let Some(current) = self.current.write().as_mut() {
-            current.stroke.extend(at);
+            current.stroke.extend(mouse.camera, at);
         }
     }
 
@@ -176,7 +224,7 @@ impl PaintGestureState {
         if self.current.peek().is_none() {
             return;
         }
-        let Some(done) = self.current.take() else {
+        let (Some(done), Some(ids)) = (self.current.take(), self.ids.peek().clone()) else {
             return;
         };
         let mut editing = self.editing;
@@ -185,7 +233,7 @@ impl PaintGestureState {
         if paints != Some(done.tool) || state.active_layer() != Some(done.layer) {
             return;
         }
-        let Some(command) = done.stroke.command(done.layer) else {
+        let Some(command) = done.stroke.command(done.layer, || ids.wall_id()) else {
             return;
         };
         if let Err(error) = state.execute(command) {
@@ -210,17 +258,37 @@ impl PaintGestureState {
         painting
     }
 
-    /// O traço em curso sobre o documento.
+    /// O traço em curso sobre os itens do Chão.
     pub(super) fn pending(self, paints: Option<PaintTool>) -> Option<PendingPaint> {
         let current = self.current.read();
         let current = current.as_ref().filter(|now| paints == Some(now.tool))?;
-        Some(current.stroke.pending(current.layer))
+        current.stroke.pending(current.layer)
+    }
+
+    /// `document` com a prévia da Borracha fora do Chão; sem ela, como veio.
+    pub(super) fn previewed(
+        self,
+        document: Option<Rc<MapDocument>>,
+        paints: Option<PaintTool>,
+    ) -> Option<Rc<MapDocument>> {
+        let current = self.current.read();
+        let current = current.as_ref().filter(|now| paints == Some(now.tool));
+        let preview = document
+            .as_deref()
+            .zip(current)
+            .and_then(|(document, current)| erased(document, current));
+        preview.map(Rc::new).or(document)
+    }
+
+    /// O tipo da camada ativa, que a barra, a dica e o cursor da Borracha seguem.
+    pub(in super::super) fn layer_kind(self) -> LayerKind {
+        active_kind(self.editing.read().as_ref())
     }
 
     /// O cursor da ferramenta `tool` onde o mouse está.
     pub(super) fn view(self, tool: PaintTool) -> Option<DraftView> {
         let at = (*self.cursor.read())?;
-        let shape = cursor_shape(tool, at, &self.settings.read())?;
+        let shape = cursor_shape((tool, self.layer_kind()), at, &self.settings.read())?;
         Some(DraftView {
             shape: Some(shape),
             snap_cross: None,
@@ -236,8 +304,13 @@ impl PaintGestureState {
         self.settings.set(settings);
     }
 
-    /// Um `[` ou `]` com `tool` ativa.
+    /// Um `[` ou `]` com `tool` ativa; a Borracha sem largura na camada não
+    /// muda nada.
     pub(in super::super) fn step(self, tool: PaintTool, step: SizeStep) {
+        let kind = active_kind(self.editing.peek().as_ref());
+        if tool == PaintTool::Eraser && !eraser_has_modes(kind) {
+            return;
+        }
         let next = self.settings.peek().stepped(tool, step);
         self.set_settings(next);
     }

@@ -1,4 +1,4 @@
-use daidalos_core::document::{TextureId, TextureRef, TextureScale};
+use daidalos_core::document::{Rotation, TextureId, TextureOffset, TextureRef, TextureScale};
 use daidalos_core::geometry::{WorldPoint, WorldRect};
 use uuid::Uuid;
 
@@ -19,6 +19,8 @@ fn sand_texture() -> Paint {
         },
         scale: TextureScale::DEFAULT,
         fallback: MAP_PALETTE[6].0,
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     }
 }
 

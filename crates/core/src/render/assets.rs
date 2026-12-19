@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use super::lighting::SceneCache;
 use super::paint::Mips;
-use crate::document::{ObjectRef, TextureRef};
+use crate::document::{ObjectRef, OpeningSprite, TextureRef};
 use crate::texture::decode_rgba;
 
 /// De onde o render lê os arquivos de textura e de objeto: quem exporta já os
@@ -35,6 +35,12 @@ pub trait RenderAssets {
 
     /// Os bytes do arquivo do objeto, se houver.
     fn object(&self, object: &ObjectRef) -> Option<&[u8]>;
+
+    /// Os bytes do PNG do sprite de porta ou janela; sem ele a abertura sai
+    /// como um retângulo liso.
+    fn opening_sprite(&self, _sprite: OpeningSprite) -> Option<&[u8]> {
+        None
+    }
 }
 
 /// As imagens de uma exportação: cada textura e cada objeto são decodificados
@@ -64,6 +70,7 @@ pub struct AssetCache<'a> {
     source: &'a dyn RenderAssets,
     textures: HashMap<TextureRef, Option<Rc<Mips>>>,
     images: HashMap<ObjectRef, Option<Rc<Mips>>>,
+    sprites: HashMap<OpeningSprite, Option<Rc<Mips>>>,
     /// A visibilidade custa caro e é a mesma em todos os ladrilhos.
     pub(super) scene: SceneCache,
 }
@@ -80,6 +87,7 @@ impl<'a> AssetCache<'a> {
             source,
             textures: HashMap::new(),
             images: HashMap::new(),
+            sprites: HashMap::new(),
             scene: SceneCache::default(),
         }
     }
@@ -102,6 +110,15 @@ impl<'a> AssetCache<'a> {
         let mips = decoded(self.source.object(object));
         self.images.insert(object.clone(), mips.clone());
         mips
+    }
+
+    /// `None` para sprite sem arquivo ou com um que não se decodifica.
+    pub(super) fn sprite(&mut self, sprite: OpeningSprite) -> Option<Rc<Mips>> {
+        let source = self.source;
+        let known = self.sprites.entry(sprite);
+        known
+            .or_insert_with(|| decoded(source.opening_sprite(sprite)))
+            .clone()
     }
 }
 
@@ -131,6 +148,23 @@ mod tests {
         fn object(&self, _object: &ObjectRef) -> Option<&[u8]> {
             None
         }
+
+        fn opening_sprite(&self, _sprite: OpeningSprite) -> Option<&[u8]> {
+            self.reads.set(self.reads.get() + 1);
+            Some(&self.bytes)
+        }
+    }
+
+    #[test]
+    fn each_sprite_is_read_once_per_export() {
+        let source = CountingAssets {
+            bytes: png_of(1, &[[1, 2, 3, 255]]),
+            reads: Cell::new(0),
+        };
+        let mut cache = AssetCache::new(&source);
+        assert!(cache.sprite(OpeningSprite::DoorWood).is_some());
+        assert!(cache.sprite(OpeningSprite::DoorWood).is_some());
+        assert_eq!(source.reads.get(), 1);
     }
 
     #[test]

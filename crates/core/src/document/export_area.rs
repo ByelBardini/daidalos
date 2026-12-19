@@ -331,21 +331,21 @@ mod tests {
     fn schema_8_opens_without_area_and_is_written_as_schema_11() {
         let old = map_json(None)
             .replace(r#""export_area":null,"#, "")
-            .replace(r#""schema_version":11"#, r#""schema_version":8"#);
+            .replace(r#""schema_version":12"#, r#""schema_version":8"#);
         assert!(old.starts_with(r#"{"schema_version":8,"#), "{old}");
         let migrated: MapDocument = serde_json::from_str(&old).unwrap();
         assert_eq!(migrated.export_area(), None);
         assert_eq!(migrated.schema_version(), SchemaVersion::CURRENT);
         let written = serde_json::to_string(&migrated).unwrap();
-        assert!(written.starts_with(r#"{"schema_version":11,"#), "{written}");
+        assert!(written.starts_with(r#"{"schema_version":12,"#), "{written}");
     }
 
     #[test]
     fn schema_12_is_refused_citing_it() {
-        let future = map_json(None).replace(r#""schema_version":11"#, r#""schema_version":12"#);
+        let future = map_json(None).replace(r#""schema_version":12"#, r#""schema_version":13"#);
         let refused = serde_json::from_str::<MapDocument>(&future).unwrap_err();
         assert!(
-            refused.to_string().contains("must be <= 11, got 12"),
+            refused.to_string().contains("must be <= 12, got 13"),
             "{refused}"
         );
     }

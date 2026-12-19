@@ -1,6 +1,6 @@
 use daidalos_core::document::{
-    Color, DocumentName, Layer, LayerName, MapDocument, OpeningKind, OpeningWidth, Paint,
-    SegmentFraction, WallThickness,
+    Color, DocumentName, Layer, LayerName, MapDocument, OpeningKind, OpeningSprite, OpeningWidth,
+    Paint, SegmentFraction, WallThickness,
 };
 use uuid::Uuid;
 
@@ -21,6 +21,10 @@ fn opening(n: u128, along: f32) -> Opening {
         segment: 0,
         center: SegmentFraction::new(along / 8.0).expect("fraction"),
         width: OpeningWidth::DEFAULT,
+        sprite: OpeningSprite::DoorWood,
+        open: false,
+        flip_x: false,
+        flip_y: false,
     }
 }
 

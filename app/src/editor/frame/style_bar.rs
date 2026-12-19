@@ -6,9 +6,11 @@
 use daidalos_core::document::{Color, Paint, StrokeWidth, TextureRef};
 use dioxus::prelude::*;
 
+use super::arrange_buttons::ArrangeButtons;
 use super::color_popover::ColorPopover;
 use super::shape_style::{MixedStyle, STROKE_PRESETS, ShapeStyle, StyleEdit};
 use super::texture_tab::{paint_background, provide_texture_session, use_missing_upload};
+use crate::editor::shape_actions::ArrangeAction;
 use crate::i18n::{MessageArg, Translator, use_translator};
 use crate::services::TexturePack;
 
@@ -70,7 +72,8 @@ impl StylePart {
 /// formas selecionadas"). A parte desligada mostra só o interruptor; a
 /// marcada em `mixed` mostra a amostra listrada e nenhuma espessura marcada.
 /// Cada mudança chama `on_change`; os cliques na barra não chegam ao
-/// viewport. `group_button` (Agrupar ou Desagrupar) fecha a barra.
+/// viewport. Com `on_arrange` (a barra da seleção), os espelhos e a ordem;
+/// `group_button` (Agrupar ou Desagrupar) fecha a barra.
 ///
 /// # Examples
 ///
@@ -93,6 +96,7 @@ pub fn StyleBar(
     style: ShapeStyle,
     #[props(default)] mixed: MixedStyle,
     on_change: EventHandler<StyleEdit>,
+    on_arrange: Option<EventHandler<ArrangeAction>>,
     group_button: Option<Element>,
 ) -> Element {
     let translator = use_translator();
@@ -124,6 +128,9 @@ pub fn StyleBar(
                     PartSwatch { part: StylePart::Outline, paint: style.outline.paint.clone(), known, mixed: mixed.outline, open, on_change }
                     StrokeWidths { style, mixed: mixed.outline, on_change }
                 }
+            }
+            if let Some(on_arrange) = on_arrange {
+                ArrangeButtons { on_arrange }
             }
             {group_button}
         }

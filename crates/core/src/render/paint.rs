@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use super::assets::AssetCache;
 use super::canvas::Projection;
-use crate::document::{Color, Paint, TextureScale};
+use crate::document::{Color, Paint, Rotation, TextureOffset, TextureScale};
 use crate::texture::Bitmap;
 
 /// A textura e as reduções dela pela metade, para o ladrilho menor que a
@@ -72,22 +72,34 @@ pub(super) enum Ink {
     Texture(TextureTile),
 }
 
-/// Um ladrilho de textura: o lado dele em pixels e o canto da imagem contado a
-/// partir da origem do mundo, em pixels.
+/// Um ladrilho de textura: o lado dele em pixels, o canto da imagem contado a
+/// partir da origem deslocada da textura, em pixels, e o seno e o cosseno do
+/// giro.
 pub(super) struct TextureTile {
     mips: Rc<Mips>,
     side: f64,
     corner: (f64, f64),
+    turn: (f64, f64),
 }
 
 impl Ink {
     /// A tinta de `paint`; textura ausente cai na cor de reserva.
     pub(super) fn of(paint: &Paint, assets: &mut AssetCache<'_>, projection: Projection) -> Self {
-        let Paint::Texture { texture, scale, .. } = paint else {
+        let Paint::Texture {
+            texture,
+            scale,
+            rotation,
+            offset,
+            ..
+        } = paint
+        else {
             return Self::solid(paint.fallback_color());
         };
         match assets.mips(texture) {
-            Some(mips) => Self::Texture(TextureTile::new(mips, *scale, projection)),
+            Some(mips) => {
+                let tile = TextureTile::new(mips, *scale, projection);
+                Self::Texture(tile.moved(*offset, projection).turned(*rotation))
+            }
             None => Self::solid(paint.fallback_color()),
         }
     }
@@ -113,7 +125,28 @@ impl TextureTile {
             mips,
             side: f64::from(scale.get()) * zoom,
             corner: (f64::from(corner.x()) * zoom, f64::from(corner.y()) * zoom),
+            turn: (0.0, 1.0),
         }
+    }
+
+    fn moved(mut self, offset: TextureOffset, projection: Projection) -> Self {
+        let zoom = f64::from(projection.zoom());
+        self.corner.0 -= f64::from(offset.x()) * zoom;
+        self.corner.1 -= f64::from(offset.y()) * zoom;
+        self
+    }
+
+    fn turned(mut self, rotation: Rotation) -> Self {
+        self.turn = f64::from(rotation.degrees()).to_radians().sin_cos();
+        self
+    }
+
+    /// O centro do pixel `(x, y)` nos eixos do ladrilho: o giro desfeito.
+    fn on_tile(&self, x: i32, y: i32) -> (f64, f64) {
+        let across = self.corner.0 + f64::from(x) + 0.5;
+        let down = self.corner.1 + f64::from(y) + 0.5;
+        let (sin, cos) = self.turn;
+        (cos * across + sin * down, cos * down - sin * across)
     }
 
     /// Amostra bilinear que dá a volta na borda da imagem.
@@ -123,8 +156,9 @@ impl TextureTile {
             let along = (pixel / self.side).rem_euclid(1.0);
             neighbours(along * f64::from(texels) - 0.5, texels)
         };
-        let (left, right, to_right) = across(self.corner.0 + f64::from(x) + 0.5, bitmap.width);
-        let (above, below, to_below) = across(self.corner.1 + f64::from(y) + 0.5, bitmap.height);
+        let (along_x, along_y) = self.on_tile(x, y);
+        let (left, right, to_right) = across(along_x, bitmap.width);
+        let (above, below, to_below) = across(along_y, bitmap.height);
         let row = |line: u32| {
             let from = texel(bitmap, left, line);
             mixed(from, texel(bitmap, right, line), to_right)
@@ -167,6 +201,10 @@ pub(super) fn mixed(from: [u8; 4], to: [u8; 4], weight: u16) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::{AreaFill, ShapeId, TextureId, TextureRef};
+    use crate::render::Tile;
+    use crate::render::tests::{PPC, Scene, pixel, rect};
+    use crate::texture::png_of;
 
     fn bitmap(width: u32, pixels: &[u8]) -> Bitmap {
         let height = u32::try_from(pixels.len()).unwrap() / width;
@@ -197,5 +235,77 @@ mod tests {
     fn neighbours_wrap_around_both_edges() {
         assert_eq!(neighbours(-0.25, 4), (3, 0, 192));
         assert_eq!(neighbours(3.5, 4), (3, 0, 128));
+    }
+
+    /// Um ladrilho de 2 células (40 px) com um tom em cada quadrante, numa
+    /// forma que cobre a área de 4 x 4 células com a origem do mundo no meio.
+    fn quadrants(rotation: f32, offset: (f32, f32)) -> Tile {
+        let texture = TextureRef::Builtin {
+            id: TextureId::new("quadrantes").unwrap(),
+        };
+        let paint = Paint::Texture {
+            texture: texture.clone(),
+            scale: TextureScale::new(2.0).unwrap(),
+            fallback: Color::rgb(1, 2, 3),
+            rotation: Rotation::new(rotation).unwrap(),
+            offset: TextureOffset::new(offset.0, offset.1).unwrap(),
+        };
+        let pixels = [10, 80, 160, 240].map(|grey| [grey, grey, grey, 255]);
+        let id = ShapeId::from_uuid(uuid::Uuid::from_u128(1));
+        let shape = rect(-2.0, -2.0, 2.0, 2.0);
+        let mut scene = Scene::of(vec![AreaFill::new(id, shape, Some(paint), None)]);
+        scene.assets.textures.insert(texture, png_of(2, &pixels));
+        (scene.corner, scene.cells) = ((-2, -2), (4, 4));
+        scene.whole()
+    }
+
+    /// Pixels do interior, longe da borda suavizada da forma.
+    fn inner() -> impl Iterator<Item = (u32, u32)> {
+        let side = 4 * PPC - 1;
+        (1..side).flat_map(move |x| (1..side).map(move |y| (x, y)))
+    }
+
+    /// O cosseno de 90° não é zero exato: o peso bilinear pode arredondar um
+    /// nível para o outro lado.
+    fn assert_near(found: [u8; 4], expected: [u8; 4], at: (u32, u32)) {
+        let near = found.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1);
+        assert!(near, "{at:?}: {found:?} != {expected:?}");
+    }
+
+    #[test]
+    fn offset_moves_the_tile_by_that_many_cells() {
+        let (plain, moved) = (quadrants(0.0, (0.0, 0.0)), quadrants(0.0, (0.5, 0.0)));
+        let shift = PPC / 2;
+        for (x, y) in inner().filter(|&(x, _)| x > shift) {
+            assert_eq!(
+                pixel(&moved, x, y),
+                pixel(&plain, x - shift, y),
+                "({x}, {y})"
+            );
+        }
+    }
+
+    #[test]
+    fn offset_of_one_whole_tile_looks_like_no_offset() {
+        let plain = quadrants(0.0, (0.0, 0.0));
+        assert_eq!(quadrants(0.0, (2.0, -2.0)).rgba(), plain.rgba());
+    }
+
+    #[test]
+    fn quarter_turn_samples_the_tile_turned_back_around_the_world_origin() {
+        let (plain, turned) = (quadrants(0.0, (0.0, 0.0)), quadrants(90.0, (0.0, 0.0)));
+        // R(-90) leva (x, y) a (y, -x); a origem do mundo é o pixel 40.
+        for (x, y) in inner() {
+            assert_near(pixel(&turned, x, y), pixel(&plain, y, 79 - x), (x, y));
+        }
+    }
+
+    #[test]
+    fn turn_happens_around_the_displaced_origin() {
+        let (plain, turned) = (quadrants(0.0, (0.0, 0.0)), quadrants(90.0, (0.5, 0.0)));
+        // (x - 10, y) girado: (y, 10 - x), em pixels contados da origem.
+        for (x, y) in inner().filter(|&(x, _)| x > 10) {
+            assert_near(pixel(&turned, x, y), pixel(&plain, y, 89 - x), (x, y));
+        }
     }
 }

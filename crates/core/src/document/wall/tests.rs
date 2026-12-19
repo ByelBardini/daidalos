@@ -1,7 +1,7 @@
 use uuid::Uuid;
 
 use super::*;
-use crate::document::{Color, GroupId, OpeningKind, OpeningWidth, SegmentFraction};
+use crate::document::{Color, GroupId, OpeningKind, OpeningSprite, OpeningWidth, SegmentFraction};
 
 fn point(x: f32, y: f32) -> WorldPoint {
     WorldPoint::new(x, y).unwrap()
@@ -18,6 +18,10 @@ fn opening(id: u128, segment: usize, center: f32, width: f32) -> Opening {
         segment,
         center: SegmentFraction::new(center).unwrap(),
         width: OpeningWidth::new(width).unwrap(),
+        sprite: OpeningSprite::DoorWood,
+        open: false,
+        flip_x: false,
+        flip_y: false,
     }
 }
 
@@ -197,7 +201,7 @@ fn repeated_opening_id_is_refused() {
     );
 }
 
-const WALL_JSON: &str = r##"{"id":"00000000-0000-0000-0000-000000000001","points":[[0.0,0.0],[6.0,0.0]],"closed":false,"thickness":0.2,"paint":{"kind":"color","color":"#5b564d"},"openings":[{"id":"00000000-0000-0000-0000-00000000000a","kind":"door","segment":0,"center":0.5,"width":1.0}]}"##;
+const WALL_JSON: &str = r##"{"id":"00000000-0000-0000-0000-000000000001","points":[[0.0,0.0],[6.0,0.0]],"closed":false,"thickness":0.2,"paint":{"kind":"color","color":"#5b564d"},"openings":[{"id":"00000000-0000-0000-0000-00000000000a","kind":"door","segment":0,"center":0.5,"width":1.0,"sprite":"door_wood"}]}"##;
 
 #[test]
 fn wall_json_reads_back_equal_and_writes_the_same_text() {
@@ -248,4 +252,45 @@ fn ungrouped_wall_writes_no_group_field() {
     let wall = build(line(6.0), false, vec![]).unwrap();
     let json = serde_json::to_string(&wall).unwrap();
     assert!(!json.contains("group"), "{json}");
+}
+
+#[test]
+fn a_door_sprite_on_a_window_is_refused_citing_it() {
+    let window = Opening {
+        kind: OpeningKind::Window,
+        sprite: OpeningSprite::DoorGrate,
+        ..opening(7, 0, 0.5, 1.0)
+    };
+    let refused = build(line(6.0), false, vec![window]).unwrap_err();
+    assert_eq!(
+        refused,
+        WallError::SpriteOfAnotherKind {
+            opening: OpeningId::from_uuid(Uuid::from_u128(7)),
+            kind: OpeningKind::Window,
+            sprite: OpeningSprite::DoorGrate,
+        }
+    );
+    let message = refused.to_string();
+    assert!(
+        message.ends_with("needs a Window sprite, got DoorGrate"),
+        "{message}"
+    );
+}
+
+#[test]
+fn an_open_window_is_refused() {
+    let window = Opening {
+        kind: OpeningKind::Window,
+        sprite: OpeningSprite::WindowGlass,
+        open: true,
+        ..opening(7, 0, 0.5, 1.0)
+    };
+    let id = window.id;
+    let refused = build(line(6.0), false, vec![window]).unwrap_err();
+    assert_eq!(refused, WallError::OpenWindow { opening: id });
+    let message = refused.to_string();
+    assert!(
+        message.ends_with("is a window: open must be false, got true"),
+        "{message}"
+    );
 }

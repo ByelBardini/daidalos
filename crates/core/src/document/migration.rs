@@ -17,8 +17,8 @@ use super::map_document::{DocumentName, SchemaVersion};
 /// use daidalos_core::document::MigrationError;
 ///
 /// assert_eq!(
-///     MigrationError::FromTheFuture { found: 12 }.to_string(),
-///     "map document schema_version must be <= 11, got 12",
+///     MigrationError::FromTheFuture { found: 13 }.to_string(),
+///     "map document schema_version must be <= 12, got 13",
 /// );
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -52,7 +52,8 @@ pub enum MigrationError {
 /// grava `null` na forma sem preenchimento, o 4 grava a pintura (`Paint`), o 5
 /// acrescenta o tipo de camada de Paredes, o 6 o de Objetos, o 7 a iluminação, o 8
 /// o traço, as células e os recortes no Chão, o 9 a área de exportação e o 10 o
-/// tipo de camada de Notas.
+/// tipo de camada de Notas, o 11 a tinta e os grupos e o 12 o desenho, a porta
+/// aberta e os espelhos da abertura.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawMapDocument {
@@ -97,7 +98,9 @@ pub(super) struct UpgradedDocument {
 /// padrão na leitura: o mapa antigo abre sem área. 9 → 10: o único acréscimo é o
 /// tipo de camada `notes`; mapa antigo não ganha a camada. 10 → 11:
 /// entram `tint` e `group` nos objetos e `group` nas formas e paredes, ausentes
-/// quando não há: o documento 10 já é um 11 válido.
+/// quando não há: o documento 10 já é um 11 válido. 11 → 12: a abertura ganha
+/// `sprite`, `open`, `flip_x` e `flip_y`; a leitura de `Opening` dá o desenho
+/// padrão do tipo e os `false`, então a passagem só muda a versão.
 pub(super) fn upgrade(raw: RawMapDocument) -> Result<UpgradedDocument, MigrationError> {
     let layers = upgraded_layers(raw.schema_version, raw.layers)?;
     Ok(UpgradedDocument {
@@ -200,11 +203,11 @@ mod tests {
 
     #[test]
     fn future_version_refuses_citing_it() {
-        let refused = upgrade(raw_at(12, Some(Vec::new()))).unwrap_err();
-        assert_eq!(refused, MigrationError::FromTheFuture { found: 12 });
+        let refused = upgrade(raw_at(13, Some(Vec::new()))).unwrap_err();
+        assert_eq!(refused, MigrationError::FromTheFuture { found: 13 });
         assert_eq!(
             refused.to_string(),
-            "map document schema_version must be <= 11, got 12"
+            "map document schema_version must be <= 12, got 13"
         );
     }
 
@@ -214,7 +217,7 @@ mod tests {
         assert_eq!(refused, MigrationError::Unknown { found: 0 });
         assert_eq!(
             refused.to_string(),
-            "map document schema_version must be 1..=11, got 0"
+            "map document schema_version must be 1..=12, got 0"
         );
     }
 }

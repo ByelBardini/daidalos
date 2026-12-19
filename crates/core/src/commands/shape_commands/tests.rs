@@ -3,10 +3,13 @@ use uuid::Uuid;
 use super::super::fixtures::{document_with_layers, layer_id, with_shapes};
 use crate::commands::{CommandError, EditCommand, History};
 use crate::document::{
-    AreaFill, BrushPath, BrushWidth, Color, DocumentName, LayerId, MapDocument, Paint, ShapeId,
-    ShapeStroke, Softness, StrokeWidth, TextureId, TextureRef, TextureScale,
+    AreaFill, BrushPath, BrushWidth, Color, DocumentName, LayerId, MapDocument, Paint, Rotation,
+    ShapeId, ShapeStroke, Softness, StrokeWidth, TextureId, TextureOffset, TextureRef,
+    TextureScale,
 };
 use crate::geometry::{ShapeGeometry, WorldPoint, WorldRect};
+
+mod arrange;
 
 fn solid(red: u8, green: u8, blue: u8) -> Paint {
     Paint::Solid(Color::rgb(red, green, blue))
@@ -19,6 +22,8 @@ fn stone() -> Paint {
         },
         scale: TextureScale::DEFAULT,
         fallback: Color::rgb(0x8a, 0x82, 0x73),
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     }
 }
 

@@ -400,7 +400,7 @@ pub(super) fn MapLayers(
     }
 }
 
-/// Um ladrilho de textura em pixels de tela, ancorado na origem do mundo.
+/// Um ladrilho de textura em pixels de tela, ancorado e girado no mundo.
 #[component]
 fn TexturePattern(pattern: PatternSvg) -> Element {
     let PatternSvg {
@@ -408,9 +408,11 @@ fn TexturePattern(pattern: PatternSvg) -> Element {
         x,
         y,
         size,
+        rotation,
         href,
     } = pattern;
     let href = href.to_string();
+    let turn = (rotation != 0.0).then(|| format!("rotate({rotation} {x} {y})"));
     rsx! {
         pattern {
             id,
@@ -419,6 +421,7 @@ fn TexturePattern(pattern: PatternSvg) -> Element {
             y: "{y}",
             width: "{size}",
             height: "{size}",
+            "patternTransform": turn,
             image { href, width: "{size}", height: "{size}", "preserveAspectRatio": "none" }
         }
     }

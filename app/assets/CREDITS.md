@@ -34,6 +34,10 @@ Texturas do pacote inicial (`app/assets/textures/`): geradas proceduralmente par
 
 Objetos do set inicial (`app/assets/objects/`): gerados proceduralmente para o Daidalos; sem material de terceiros.
 
+## Portas e janelas (`openings/`)
+
+Sprites de porta e janela (`app/assets/openings/`): gerados por código para o Daidalos (`cargo xtask opening-art`); sem material de terceiros.
+
 Licença do Lucide (ISC):
 
 ```

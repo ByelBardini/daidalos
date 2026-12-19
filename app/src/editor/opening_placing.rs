@@ -9,6 +9,10 @@ use daidalos_core::document::{
 use daidalos_core::geometry::{WorldPoint, nearest_segment};
 use uuid::Uuid;
 
+mod choice;
+
+pub use choice::{OpeningChoice, OpeningEdit};
+
 /// Até onde o cursor "pega" um segmento, em células.
 const REACH_CELLS: f32 = 0.5;
 
@@ -102,6 +106,18 @@ impl OpeningDraft {
             wall: aim.wall,
             span: fit.span,
         })
+    }
+
+    /// O vão que o clique ou o fim do arraste colocaria, quando cabe.
+    #[must_use]
+    pub fn placement(&self) -> Option<OpeningPlacement> {
+        match self {
+            Self::Idle => None,
+            Self::Hover(aim) | Self::Dragging(aim) => aim.fit.map(|fit| OpeningPlacement {
+                wall: aim.wall,
+                span: fit.span,
+            }),
+        }
     }
 
     /// A prévia do vão, quando ele cabe.

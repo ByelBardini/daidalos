@@ -53,7 +53,15 @@ Vale para formas, paredes e objetos; luzes e notas não agrupam.
 - Com seleção, a barra do topo do viewport ([`desenho.md`](desenho.md)) mostra "1 forma selecionada" / "<n> formas selecionadas" (plural do Fluent) no lugar de "Próxima forma", e cada mudança vira `StyleEdit::command(shown, layer, ids)` em `MapEditing::execute` (um passo de undo).
 - `SelectedShapes::of(shapes, selected)`: `ids` na ordem de desenho, `style` = o da primeira (parte desligada com a cor padrão), `mixed: MixedStyle { fill, outline }` (cor, espessura **ou** ligado diferem). Parte mista: amostra listrada "várias", nenhuma espessura marcada, popover com hex vazio. Mista inclui cor × textura ou texturas diferentes (a comparação é a da `Paint` inteira, escala incluída): o popover abre na aba Cor e a aba Textura não marca nenhuma textura; escolher uma textura (ou mudar a escala de uma textura única) vira **um** `SetShapeStyle` para todas as selecionadas, um passo de undo.
 - `command`: mexer no preenchimento manda `SetShapeStyle { fill: Some(edited.fill_color()), stroke: None }` (`Some(None)` desliga); mexer no contorno, `stroke: Some(edited.stroke())`, com `fill: None` (a outra parte de cada forma fica).
-- Rodapé com seleção (e camada livre): "Arraste uma alça para redimensionar · Shift soma à seleção · Del apaga" (`editor-selection-hint`).
+- Rodapé com seleção (e camada livre): `editor-selection-hint` ("Arraste uma alça para redimensionar … · X e Y espelham · ] e [ mudam a ordem").
+
+## Espelho e ordem (`editor/shape_actions.rs` e `editor/wall_actions.rs`, sem UI)
+
+- `ArrangeAction::from_key`: `X`/`Y` espelham, `]`/`[` mudam a ordem; com Ctrl, Meta ou Alt não age (lê `ObjectAction::from_key`).
+- Espelho: um só eixo, no centro da caixa da seleção (nas paredes, `selection_bounds`), sem arredondar; a seleção não leva célula nem traço, então o arredondamento de `AreaFill::mirrored` não entra. `shape_command` → `ReplaceShapes`; `wall_command` → `ReplaceWalls` (as portas e janelas viram junto, `Wall::mirrored`). A textura continua ancorada no mapa.
+- Ordem: `ArrangeShapes`/`ArrangeWalls` para o topo ou o fundo de **todos** os itens da camada (tinta inclusive), sem trocar os escolhidos entre si; já na ponta → nenhum comando (a tecla é usada mesmo assim).
+- Na tela: `SelectionStyle::selection_key` tenta objetos, depois formas e paredes (`style_dock/drawn.rs`), depois a abertura; só vale com `selects` (camada travada ou outra ferramenta não age; com o Pincel, `[`/`]` mudam o tamanho). Os 4 botões das barras são `ArrangeButtons` (`editor/frame/arrange_buttons.rs`), que também dá `ActionButton`, `MirrorButtons` e `OrderButtons` à barra dos objetos.
+- Testes: `editor::shape_actions`, `editor::wall_actions`, `editor::frame::arrange_buttons`, `routes::editor::tests::arrange`.
 
 ## Paredes e aberturas
 
@@ -63,7 +71,7 @@ Numa camada de Paredes a Selecionar usa outro gesto; a seleção é `WallSelecti
 - Clique, Shift e clique no vazio como nas formas; a caixa pega só **paredes** (a caixa delas, com meia espessura, toca o retângulo). Arrastar uma abertura a desliza, e as pontas mudam a largura ([`paredes.md`](paredes.md)). Com uma só parede selecionada há alças de vértice, que vencem o mover ([`paredes.md`](paredes.md)).
 - Mover: o mesmo deslocamento com snap das formas, um `ReplaceWalls`; as aberturas mantêm `segment` e `center`.
 - Del: `RemoveWalls` e, para aberturas de paredes que ficam, `ReplaceWalls` sem elas; com os dois, um `Batch` (um passo de undo).
-- Barra: "<n> paredes selecionadas" (`WallStyleBar` com `mixed_thickness` / `mixed_paint`); cada mudança troca só aquela parte em todas, num `ReplaceWalls`. Uma abertura só: barra Porta | Janela; várias aberturas sem parede: sem barra. Rodapé: `editor-wall-selection-hint`.
+- Barra: "<n> paredes selecionadas" (`WallStyleBar` com `mixed_thickness` / `mixed_paint`); cada mudança troca só aquela parte em todas, num `ReplaceWalls`. Uma abertura só: a barra da abertura ([`paredes.md`](paredes.md)); várias aberturas sem parede: sem barra. Rodapé: `editor-wall-arrange-hint` com parede selecionada; `editor-wall-selection-hint` só com aberturas.
 - Na tela: `viewport_pane/wall_gesture.rs` (`WallPointer`), chamado pelo `SelectionState`; a caixa não tem alças.
 - Testes: `editor::wall_selection`, `routes::editor::tests::wall_selection`.
 
