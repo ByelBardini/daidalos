@@ -24,6 +24,7 @@ mod draft_overlay;
 mod export_area_outline;
 mod light_markers;
 mod lighting_layer;
+mod note_pins;
 mod object_layer;
 mod paint_marks;
 mod paint_masks;
@@ -40,6 +41,7 @@ pub use draft_overlay::{DraftShape, DraftView};
 use export_area_outline::ExportAreaOutline;
 use light_markers::LightMarkers;
 use lighting_layer::LightingLayer;
+use note_pins::NotePins;
 pub use paint_marks::ItemOutline;
 pub use paint_masks::{MaskStroke, MaskSvg, ScreenBox};
 pub use pending_paint::PendingPaint;
@@ -302,7 +304,7 @@ pub fn grid_dash_array(style: GridLineStyle, stroke_width: f32) -> Option<String
 /// carga (só com `scene`), as camadas visíveis de `document` (um
 /// `g.map-layer` por camada, de Chão, de Paredes ou de Objetos, com a opacidade dela), com a iluminação ligada
 /// o mapa de luz (`g.lighting`) multiplicando o que está embaixo, grid das células visíveis
-/// por cima, cruz de origem, o contorno de cada área e o marcador de cada luz das camadas visíveis, com `selection` a caixa da seleção e as alças e,
+/// por cima, cruz de origem, o contorno de cada área, o marcador de cada luz e o pino de cada nota das camadas visíveis, com `selection` a caixa da seleção e as alças e,
 /// com `draft`, a prévia do traço por cima de tudo; `pending` é a pintura em
 /// andamento, desenhada na camada dela como se já estivesse no documento. A
 /// área de exportação do documento tem a borda tracejada; com `marking` (o modo
@@ -380,12 +382,15 @@ pub fn Viewport(
                 stroke_dasharray: grid_dash_array(grid.style, stroke_width),
             }
             path { class: "origin-cross", d: cross }
-            if let Some(document) = lit {
+            if let Some(document) = lit.clone() {
                 AreaOutlines { camera, document: document.clone() }
                 LightMarkers { camera, document }
             }
             if let Some(area) = export_area {
                 ExportAreaOutline { camera, area, handles: marking.is_some() }
+            }
+            if let Some(document) = lit {
+                NotePins { camera, size, document }
             }
             if let Some(selection) = selection {
                 SelectionOverlay { camera, selection }

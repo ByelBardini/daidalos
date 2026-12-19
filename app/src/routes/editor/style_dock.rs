@@ -33,8 +33,9 @@ use self::objects::{ObjectStyle, object_selection_bar, use_object_style};
 use super::viewport_pane::apply_lighting_action;
 
 /// O que está selecionado na camada ativa: formas, paredes, só aberturas,
-/// objetos ou luzes e áreas.
+/// objetos, luzes e áreas ou uma nota.
 pub(super) enum Selected {
+    Note,
     Shapes(SelectedShapes),
     Walls(SelectedWalls),
     Opening(Opening),
@@ -49,6 +50,9 @@ pub(super) enum Selected {
 impl Selected {
     /// A seleção de `state`; sem seleção, `None`.
     pub(super) fn of(state: &MapEditing) -> Option<Self> {
+        if state.note_selection().is_some() {
+            return Some(Self::Note);
+        }
         let chosen = state.object_selection();
         let objects: Vec<PlacedObject> = (state.active_objects().iter())
             .filter(|object| chosen.contains(&object.id))
@@ -82,6 +86,7 @@ impl Selected {
             Self::Walls(_) | Self::Openings => "editor-wall-selection-hint",
             Self::Opening(_) => "editor-opening-selection-hint",
             Self::Objects(_) => "editor-object-selection-hint",
+            Self::Note => "editor-note-selection-hint",
         }
     }
 }
@@ -192,7 +197,7 @@ pub(super) fn style_bar(
                 on_selection.opening,
             ));
         }
-        Some(Selected::Openings) => return None,
+        Some(Selected::Openings | Selected::Note) => return None,
         Some(Selected::Objects(objects)) => {
             return object_selection_bar(translator, &objects, on_selection.objects);
         }

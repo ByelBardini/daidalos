@@ -129,7 +129,7 @@ struct Layer {
     visible: bool,
     locked: bool,
     opacity: f32,
-    exportable: bool,            // Notes é sempre false
+    exportable: bool,            // Notes é sempre false (fora da imagem dos jogadores)
     content: LayerContent,       // conteúdo de acordo com o kind
 }
 ```
@@ -166,7 +166,7 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 - Sombras projetadas pelas paredes e pelos objetos que bloqueiam (polígono de visibilidade); porta bloqueia, janela deixa passar
 
 **Anotações (`Notes`)**
-- `Note`: posição, texto, ícone e cor. Só aparece no editor e **nunca é exportada**
+- `Note`: posição, texto (puro, até 2.000 caracteres), ícone e cor. Só o mestre vê: aparece no editor e, se ele pedir, na **imagem do mestre** (§7). A imagem dos jogadores **nunca** leva nota
 
 ---
 
@@ -190,7 +190,7 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 | Objeto | Escolhe na biblioteca e clica para posicionar |
 | Dispersão | Pincel que espalha objetos de um conjunto escolhido |
 | Luz | Posiciona luzes (fase 3) |
-| Nota | Cria anotação do mestre |
+| Nota (N) | Cria anotação do mestre presa a um ponto do mapa |
 
 ### Snap
 - Snap no grid liga/desliga (tecla segurada inverte temporariamente)
@@ -240,6 +240,7 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 - **Pixels por célula** configurável (ex.: 50, 70, 100, 140, 200)
 - Escolha de quais **camadas** entram e se o **grid** aparece
 - Área: todo o conteúdo ou a área de exportação definida no mapa
+- **Imagem do mestre** (opção do diálogo, sempre desmarcada ao abrir e só com nota em camada visível): o mapa com os pinos numerados e, à direita, a legenda com o texto de cada nota, no mesmo arquivo; o nome sugerido é "<mapa> (mestre)"
 - Mostra as dimensões finais em pixels e avisa quando a imagem fica muito grande (ex.: acima de 16.384 px de lado ou ~1 GB de memória)
 - Feita **no app**, com o renderizador do `daidalos-core`, em segundo plano com barra de progresso
 - Para usar no Lorkarium: salvar o arquivo e enviar manualmente

@@ -16,6 +16,9 @@ const HANDLE_PX: f32 = 8.0;
 /// Lado da caixa em volta do marcador de uma luz selecionada, em pixels de tela.
 const LIGHT_BOX_PX: f32 = 28.0;
 
+/// Lado da moldura em volta do pino de uma nota selecionada, em pixels de tela.
+const NOTE_FRAME_PX: f32 = 40.0;
+
 /// O que a seleção mostra no viewport, no mundo.
 ///
 /// # Examples
@@ -46,6 +49,8 @@ pub struct SelectionView {
     pub object_frame: Option<[WorldPoint; 4]>,
     /// As luzes selecionadas: onde estão e o raio, em células.
     pub lights: Vec<(WorldPoint, f32)>,
+    /// O pino da nota selecionada.
+    pub note: Option<WorldPoint>,
 }
 
 /// Uma caixa já na tela.
@@ -139,6 +144,9 @@ pub(super) fn SelectionOverlay(camera: Camera, selection: SelectionView) -> Elem
     let vertices = on_screen(&selection.vertices);
     let midpoints = on_screen(&selection.midpoints);
     let ends = on_screen(&selection.ends);
+    let note = selection
+        .note
+        .and_then(|at| camera.world_to_screen(at).inspect_err(warn).ok());
     let zoom = camera.zoom().get();
     let lights: Vec<(f32, f32, f32)> = (selection.lights.iter())
         .filter_map(|&(at, radius)| {
@@ -153,6 +161,15 @@ pub(super) fn SelectionOverlay(camera: Camera, selection: SelectionView) -> Elem
             }
             if let Some(frame) = object_frame {
                 ObjectFrame { frame }
+            }
+            if let Some(at) = note {
+                rect {
+                    class: "note-selection",
+                    x: "{at.x() - NOTE_FRAME_PX / 2.0}",
+                    y: "{at.y() - NOTE_FRAME_PX / 2.0}",
+                    width: "{NOTE_FRAME_PX}",
+                    height: "{NOTE_FRAME_PX}",
+                }
             }
             for (index, (x, y, radius)) in lights.into_iter().enumerate() {
                 LightFrame { key: "{index}", x, y, radius }
@@ -285,6 +302,20 @@ mod tests {
         );
         assert!(
             html.contains("class=\"selection-box\" x=\"126\" y=\"126\" width=\"28\" height=\"28\""),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn a_selected_note_gets_a_dashed_frame_of_fixed_size_around_its_pin() {
+        let html = render(SelectionView {
+            note: Some(point(1.0, 1.0)),
+            ..SelectionView::default()
+        });
+        assert!(
+            html.contains(
+                "<rect class=\"note-selection\" x=\"120\" y=\"120\" width=\"40\" height=\"40\""
+            ),
             "{html}"
         );
     }

@@ -8,7 +8,7 @@ use daidalos_core::geometry::{CellCoord, PixelsPerCell};
 
 use super::*;
 use crate::editor::export_options::FormatChoice;
-use crate::editor::export_options::fixtures::{room_map, run};
+use crate::editor::export_options::fixtures::{add_notes, check_box, room_map, run};
 use crate::i18n::Translator;
 use crate::i18n::recording::RecordingSubscriber;
 use crate::routes::library::fixtures::dom_events::{Listeners, mount, mouse, rerender, type_text};
@@ -108,6 +108,16 @@ fn layers_are_listed_from_the_top_one() {
         .map(|name| html.find(&format!(">{name}</label>")).expect(name))
         .collect();
     assert!(positions.is_sorted(), "{positions:?}: {html}");
+}
+
+#[test]
+fn the_notes_layer_has_no_checkbox() {
+    let map = room_map(10, 6);
+    let notes = map.layer(LayerId::FIFTH).expect("the notes layer");
+    assert!(notes.visible());
+    let html = render(map);
+    assert!(!html.contains(">Notas</label>"), "{html}");
+    assert!(html.contains(">Chão</label>"), "{html}");
 }
 
 #[test]
@@ -319,4 +329,111 @@ fn a_locked_map_disables_the_area_actions() {
     assert!(html.contains(actions), "{html}");
     let free = render(room_map(10, 6));
     assert!(!free.contains("export__area-actions\" disabled"), "{free}");
+}
+
+#[test]
+fn a_visible_notes_layer_does_not_enter_the_chosen_layers() {
+    let form = ExportForm::new(&room_map(10, 6), ExportMemory::default());
+    assert!(form.includes(LayerId::FIRST));
+    assert!(!form.includes(LayerId::FIFTH));
+}
+
+const MASTER: &str = "Imagem do mestre";
+const KEEP_AWAY: &str = "Não mande este arquivo para os jogadores.";
+
+fn noted_map(texts: &[&str]) -> MapDocument {
+    let mut map = room_map(10, 6);
+    add_notes(&mut map, texts);
+    map
+}
+
+/// O diálogo montado com "Imagem do mestre" marcada. A ordem dos ouvintes não é
+/// a do DOM, então marca todas as caixas: as outras já estão como o teste quer.
+fn master_checked(map: MapDocument, memory: ExportMemory) -> (VirtualDom, EventLog, Listeners) {
+    let (mut dom, log) = dialog(map, memory, false);
+    let listeners = mount(&mut dom);
+    for target in listeners.of("change") {
+        check_box(&dom, target);
+    }
+    let listeners = rerender(&mut dom).and(listeners);
+    (dom, log, listeners)
+}
+
+fn exported_layers(dom: &VirtualDom, log: &EventLog, listeners: &Listeners) -> Vec<LayerId> {
+    let confirm = listeners.with_attr("class", "primary-button primary-button--inline");
+    mouse(dom, "click", confirm);
+    let events = log.0.take();
+    let exported = events.iter().find_map(|event| match event {
+        ExportDialogEvent::Export(options) => Some(options.layers.clone()),
+        _ => None,
+    });
+    exported.expect("Exportar… asks for the export")
+}
+
+#[test]
+fn the_master_box_starts_unchecked_and_the_players_image_has_no_notes_layer() {
+    let map = noted_map(&["Armadilha"]);
+    let html = render(map.clone());
+    assert!(html.contains(MASTER), "{html}");
+    assert!(!html.contains(KEEP_AWAY), "{html}");
+    let (mut dom, log) = dialog(map, ExportMemory::default(), false);
+    let listeners = mount(&mut dom);
+    assert!(!exported_layers(&dom, &log, &listeners).contains(&LayerId::FIFTH));
+}
+
+#[test]
+fn checking_it_warns_with_the_count_and_sizes_the_legend() {
+    let map = noted_map(&["Armadilha", "Tesouro"]);
+    let (dom, log, listeners) = master_checked(map.clone(), ExportMemory::default());
+    let html = dioxus_ssr::render(&dom);
+    assert!(
+        html.contains(
+            "Sai com os pinos numerados e o texto das 2 notas numa legenda. \
+             Não mande este arquivo para os jogadores."
+        ),
+        "{html}"
+    );
+    assert!(html.contains("px, com a legenda"), "{html}");
+    assert!(!html.contains("840 × 560"), "{html}");
+    let layers = exported_layers(&dom, &log, &listeners);
+    assert!(layers.contains(&LayerId::FIFTH), "{layers:?}");
+}
+
+#[test]
+fn one_note_is_told_in_the_singular() {
+    let (dom, ..) = master_checked(noted_map(&["Chave"]), ExportMemory::default());
+    let html = dioxus_ssr::render(&dom);
+    assert!(
+        html.contains("Sai com o pino numerado e o texto da nota numa legenda."),
+        "{html}"
+    );
+}
+
+#[test]
+fn without_a_visible_note_there_is_no_box() {
+    assert!(!render(room_map(10, 6)).contains(MASTER));
+    let mut hidden = noted_map(&["Armadilha"]);
+    let id = LayerId::FIFTH;
+    run(
+        &mut hidden,
+        EditCommand::SetLayerVisible { id, visible: false },
+    );
+    assert!(!render(hidden).contains(MASTER));
+}
+
+#[test]
+fn the_legend_over_the_webp_limit_blocks_the_export() {
+    // 82 células a 200 px são 16.400; o mapa cabe no WebP, a legenda não.
+    let map_side = room_map(79, 6);
+    let webp = memory(FormatChoice::Webp, 200.0);
+    assert!(!disabled(
+        &render_with(map_side.clone(), webp, false),
+        "Exportar…"
+    ));
+    let mut wide = map_side;
+    add_notes(&mut wide, &["Armadilha"]);
+    let (dom, ..) = master_checked(wide, webp);
+    let html = dioxus_ssr::render(&dom);
+    assert!(html.contains("O WebP vai até 16.383 px de lado."), "{html}");
+    assert!(disabled(&html, "Exportar…"), "{html}");
 }

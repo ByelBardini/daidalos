@@ -1,6 +1,7 @@
 //! As operações de camada. Cada uma devolve o seu inverso; a camada travada
 //! aceita todas (senão não destrava): a trava só recusa edição de forma.
 
+use super::lighting_commands::check_new;
 use super::object_commands::check_new_objects;
 use super::{CommandError, EditCommand};
 use crate::document::{Layer, LayerId, LayerName, MapDocument, Opacity, ShapeId};
@@ -131,7 +132,7 @@ fn layer_index(document: &MapDocument, id: LayerId) -> Result<usize, CommandErro
 }
 
 /// O documento não abre com id repetido (`MapDocumentError`), então a camada
-/// que entra não pode trazer id de camada, forma, objeto, luz ou área que já exista.
+/// que entra não pode trazer id de camada, forma, objeto, luz, área ou nota que já exista.
 fn check_new_ids(document: &MapDocument, layer: &Layer) -> Result<(), CommandError> {
     if document.layer(layer.id()).is_some() {
         return Err(CommandError::DuplicateId {
@@ -148,6 +149,7 @@ fn check_new_ids(document: &MapDocument, layer: &Layer) -> Result<(), CommandErr
         });
     }
     check_new_lighting(document, layer)?;
+    check_new(document, layer.notes())?;
     check_new_objects(document, layer.objects())
 }
 
@@ -174,7 +176,10 @@ fn check_new_lighting(document: &MapDocument, layer: &Layer) -> Result<(), Comma
 mod tests {
     use super::*;
     use crate::commands::fixtures::{document_with_layers, layer, layer_id, lighting, with_shapes};
-    use crate::document::{AreaEffect, AreaId, LightArea, LightId, LightSource, PointLight};
+    use crate::document::{
+        AreaEffect, AreaId, Color, LightArea, LightId, LightSource, Note, NoteIcon, NoteId,
+        NoteText, PointLight,
+    };
     use crate::geometry::{ShapeGeometry, WorldPoint};
     use uuid::Uuid;
 
@@ -385,6 +390,42 @@ mod tests {
             );
         }
         assert_eq!(document, before);
+    }
+
+    // Regression: AddLayer aceitava nota de id já usado e o mapa salvo não
+    // reabria (DuplicateNoteId) — anotações do mestre, fase 2, 2026-12-15.
+    #[test]
+    fn add_layer_bringing_a_note_id_already_used_or_repeated_refuses_duplicate() {
+        let mut document = document_with_layers(1);
+        let add = EditCommand::AddLayer {
+            layer: noted(2, &[50]),
+            index: 1,
+        };
+        add.apply(&mut document).unwrap();
+        let before = document.clone();
+        for (layer, repeated) in [(noted(3, &[50]), 50), (noted(3, &[51, 51]), 51)] {
+            let add = EditCommand::AddLayer { layer, index: 2 };
+            let id = Uuid::from_u128(repeated);
+            assert_eq!(
+                add.apply(&mut document),
+                Err(CommandError::DuplicateId { id })
+            );
+            assert_eq!(document, before);
+        }
+    }
+
+    /// Camada de Notas `n` com uma nota por id de `ids`.
+    fn noted(n: u128, ids: &[u128]) -> Layer {
+        let mut target = Layer::notes_layer(layer_id(n), LayerName::new("Notas").unwrap());
+        let notes = target.notes_mut().unwrap();
+        notes.extend(ids.iter().map(|&id| Note {
+            id: NoteId::from_uuid(Uuid::from_u128(id)),
+            position: WorldPoint::new(0.0, 0.0).unwrap(),
+            text: NoteText::default(),
+            icon: NoteIcon::default(),
+            color: Color::rgb(0, 0, 0),
+        }));
+        target
     }
 
     /// Duas camadas novas: uma repete só a luz de `first`, a outra só a área.

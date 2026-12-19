@@ -41,8 +41,13 @@ pub(super) fn SummaryLines(
 }
 
 fn size_text(translator: &Translator, ready: &ExportSummary) -> String {
+    let key = if ready.legend {
+        "export-size-legend"
+    } else {
+        "export-size"
+    };
     translator.tr_with(
-        "export-size",
+        key,
         &[
             ("columns", MessageArg::from(ready.area.columns())),
             ("rows", MessageArg::from(ready.area.rows())),

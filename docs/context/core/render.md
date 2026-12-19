@@ -30,6 +30,8 @@ Hub: [`../core.md`](../core.md). Desenha o mapa em pixels, ladrilho a ladrilho, 
 | `paint.rs` | `Ink`: cor ou textura (amostra bilinear e reduções pela metade) |
 | `canvas.rs` | `PixelRect`, `Projection` (mundo → pixel) e o "sobre" pré-multiplicado |
 | `assets.rs` | `RenderAssets` e `AssetCache` |
+| `marks.rs` | `pub(crate)`, só para a imagem do mestre: `Mark` (pino no mapa, pino da legenda, linha de texto), `stamp` num `Tile`, `blank_tile`, `paste` |
+| `text.rs` | `pub(crate) Typeface`: a Hanken Grotesk embutida (`crates/core/assets/fonts/`, TTF) rasterizada pelo `ab_glyph`; o único lugar que o importa |
 
 O decode da imagem mora em `src/texture/decode.rs` (`decode_rgba -> Option<Bitmap>`, pré-multiplicado, interno do crate): `image` não entra em `render/`.
 
@@ -60,6 +62,8 @@ O decode da imagem mora em `src/texture/decode.rs` (`decode_rgba -> Option<Bitma
 - Textura e objeto são amostrados pela posição do pixel na imagem, não pelo `Pattern`/`draw_pixmap` do `tiny-skia`.
 
 ## Armadilhas
+
+- O `PxScale` do `ab_glyph` é a altura de ascendente a descendente, não o em: `text.rs` converte o `size` (em, como no CSS) por `height_unscaled / units_per_em`. Não há kerning, e letra fora da fonte (emoji, CJK) sai como o `.notdef`.
 
 - `Pixmap::fill_path` não preenche caminho de largura ou altura zero: o ponto único do pincel vira `push_circle`.
 - Fora do buffer do desfoque vale zero: teste de área chapada precisa de buffer com altura também.

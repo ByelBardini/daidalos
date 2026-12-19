@@ -4,15 +4,17 @@
 
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{ExportArea, MapDocument};
+use daidalos_core::export::ExportOptions;
 use dioxus::prelude::*;
 
 use super::viewport_pane::AreaMarking;
 use crate::editor::export_area_gesture::ExportAreaDraft;
-use crate::editor::export_options::ExportMemory;
+use crate::editor::export_options::{ExportMemory, is_master_image};
 use crate::editor::frame::{ExportAreaBarAction, ExportDialog, ExportDialogEvent};
 use crate::editor::map_editing::MapEditing;
 use crate::editor::navigation_keys::navigation_action;
 use crate::editor::pan_gesture::is_pan_key;
+use crate::i18n::{MessageArg, Translator, use_translator};
 use crate::state::{ExportDriver, ExportStatus};
 
 /// O foco volta à moldura, senão os atalhos morrem com o diálogo.
@@ -59,6 +61,7 @@ pub(super) fn use_export_link(editing: Signal<Option<MapEditing>>, stopped: bool
             open.set(true);
         }
     });
+    let translator = use_translator();
     let on_event = use_callback(move |event| {
         let chosen = match event {
             ExportDialogEvent::Export(options) => Some(options),
@@ -84,7 +87,7 @@ pub(super) fn use_export_link(editing: Signal<Option<MapEditing>>, stopped: bool
         // A cópia solta o mapa antes do "Salvar como", que prende a thread.
         let map = copy_of_map(editing);
         if let (Some(driver), Some(options), Some(map)) = (driver.as_ref(), chosen, map) {
-            driver.start(&map, options);
+            start_export(driver, &translator, &map, options);
         }
     });
     ExportLink {
@@ -103,6 +106,26 @@ pub(super) fn use_export_link(editing: Signal<Option<MapEditing>>, stopped: bool
 fn copy_of_map(editing: Signal<Option<MapEditing>>) -> Option<MapDocument> {
     let guard = editing.peek();
     guard.as_ref().map(|state| state.document().clone())
+}
+
+fn start_export(
+    driver: &ExportDriver,
+    translator: &Translator,
+    map: &MapDocument,
+    options: ExportOptions,
+) {
+    let name = suggested_name(translator, map, &options);
+    driver.start(map, options, &name);
+}
+
+/// O nome do mapa; a imagem do mestre diz no nome o que é.
+fn suggested_name(translator: &Translator, map: &MapDocument, options: &ExportOptions) -> String {
+    let name = map.name().as_str();
+    if !is_master_image(map, options) {
+        return name.to_owned();
+    }
+    let args = [("map", MessageArg::from(name.to_owned()))];
+    translator.tr_with("export-master-file", &args)
 }
 
 /// Grava a área como um passo de undo; igual à atual, o mapa fica como está.

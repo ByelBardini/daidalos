@@ -4,8 +4,8 @@ Hub: [`../editor.md`](../editor.md). Regras do que vira imagem e do tamanho: [`.
 
 | Arquivo | O quê |
 | ------- | ----- |
-| `src/editor/export_options.rs` | Modelo sem UI: `FormatChoice`, `ExportMemory` (formato, qualidade, sem perdas, pixels, grid, iluminação; `remember(&ExportOptions)`), `ExportForm` (`summary`, `options`), `ExportSummary`, `ExportRefusal`, `PIXEL_PRESETS`; fábricas de teste em `fixtures` |
-| `src/editor/frame/export_dialog/` | `ExportDialog { map, memory, busy, locked, on_event }` e `ExportDialogEvent::{Export(ExportOptions), MarkArea, ClearArea, Close}`; `fields.rs` (campos), `summary.rs` (tamanho, aviso, erro) |
+| `src/editor/export_options.rs` | Modelo sem UI: `FormatChoice`, `ExportMemory` (formato, qualidade, sem perdas, pixels, grid, iluminação; `remember(&ExportOptions)`), `ExportForm` (`summary`, `options`, `master`/`set_master`), `ExportSummary` (com `legend`), `visible_note_count`, `is_master_image`, `ExportRefusal`, `PIXEL_PRESETS`; fábricas de teste em `fixtures` |
+| `src/editor/frame/export_dialog/` | `ExportDialog { map, memory, busy, locked, on_event }` e `ExportDialogEvent::{Export(ExportOptions), MarkArea, ClearArea, Close}`; `fields.rs` (campos, inclusive `MasterField`), `summary.rs` (tamanho, aviso, erro) |
 | `src/routes/editor/export_events.rs` | `ExportLink`: liga o botão, o Ctrl+E e o diálogo ao mapa e ao `ExportDriver` |
 | `src/editor/export_area_gesture.rs` | `ExportAreaDraft`: o gesto sem UI (arraste cria, 8 alças ajustam, `cancel_drag`) |
 | `src/editor/viewport/export_area_outline.rs` | A borda tracejada da área (`.export-area-outline`) e, no modo, as alças |
@@ -23,6 +23,14 @@ Hub: [`../editor.md`](../editor.md). Regras do que vira imagem e do tamanho: [`.
 - "Escuridão e luzes" só aparece com a iluminação do mapa ligada; a escolha lembrada vai nas opções mesmo assim (o core ignora com a luz desligada).
 - `ExportMemory` é atualizada pelas opções exportadas (`remember`): o que o formato não usa fica como estava. Escolhas de um diálogo fechado sem exportar se perdem.
 - O diálogo é o `Dialog` compartilhado alargado por `.dialog:has(.export)` (640 px, rola quando não cabe).
+
+## Imagem do mestre
+
+- A caixa "Imagem do mestre" só existe com nota em camada de Notas **visível** (`visible_note_count`). Começa desmarcada a cada diálogo (inclusive ao voltar de "Marcar área") e **fora da `ExportMemory`**: lembrada, levaria as notas aos jogadores na exportação seguinte.
+- Marcada, o aviso conta as notas das camadas visíveis (inclusive as de fora da área marcada, que o core deixa fora da legenda) e `options.layers` ganha os ids dessas camadas. Desmarcada, nenhuma camada de Notas entra.
+- Não há campo "tipo de imagem" no pedido: `is_master_image(mapa, options)` diz que é do mestre quando `options.layers` tem uma camada de Notas. O trabalho chama `export_master_image` em vez de `export_image`, e o "Tentar de novo" repete o mesmo tipo.
+- Tamanho e veredito vêm de `master_image_size`; com coluna de legenda o resumo termina em ", com a legenda" e o limite do formato vale para a largura somada.
+- O nome sugerido é "<mapa> (mestre)" (`export-master-file`), montado em `export_events.rs` e passado a `ExportDriver::start`.
 
 ## Marcar a área
 

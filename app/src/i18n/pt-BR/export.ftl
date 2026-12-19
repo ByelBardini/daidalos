@@ -21,6 +21,14 @@ export-in-image = Na imagem
 export-grid = Grid
 export-lighting = Escuridão e luzes
 export-size = { $columns } × { $rows } células · { $width } × { $height } px
+export-size-legend = { $columns } × { $rows } células · { $width } × { $height } px, com a legenda
+export-master = Imagem do mestre
+export-master-hint = { $count ->
+    [1] Sai com o pino numerado e o texto da nota numa legenda. Não mande este arquivo para os jogadores.
+   *[other] Sai com os pinos numerados e o texto das { $count } notas numa legenda. Não mande este arquivo para os jogadores.
+}
+# Nome sugerido no "Salvar como" da imagem do mestre.
+export-master-file = { $map } (mestre)
 export-large = A imagem terá { $side } px de lado e vai usar cerca de { $gigabytes } GB de memória. Reduza os pixels por célula ou exporte só a área marcada.
 export-over-webp = O WebP vai até { $side } px de lado. Use PNG ou JPG, ou reduza os pixels por célula.
 export-over-jpg = O JPG vai até { $side } px de lado. Use PNG, ou reduza os pixels por célula.

@@ -17,14 +17,18 @@ mod glow;
 mod grid;
 mod layer_filter;
 mod lighting;
+mod marks;
 mod mask;
 mod objects;
 mod openings;
 mod paint;
 mod path;
+mod text;
 mod walls;
 
 pub use assets::{AssetCache, RenderAssets};
+pub(crate) use marks::{Mark, Pin, TextMark, blank_tile, paste, stamp};
+pub(crate) use text::Typeface;
 
 use canvas::{PixelRect, Projection, over, whole};
 use mask::Coverage;
@@ -308,7 +312,7 @@ impl<'a> Surface<'a> {
             }
             LayerContent::Walls { walls } => walls::draw(self, walls, assets),
             LayerContent::Objects { objects } => objects::draw(self, objects, assets),
-            LayerContent::Lighting { .. } => {}
+            LayerContent::Lighting { .. } | LayerContent::Notes { .. } => {}
         }
     }
 

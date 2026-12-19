@@ -23,6 +23,8 @@ use crate::services::{
     SinkError,
 };
 
+mod master;
+
 const DESTINATION: &str = "saida/Cripta.png";
 
 /// Guarda os trabalhos para o teste rodar quando quiser.
@@ -253,7 +255,7 @@ fn reason_of(status: &ExportStatus) -> Option<ExportFailure> {
 fn a_started_export_climbs_to_done_and_commits_the_file() {
     let (mut fixture, sink) = saving_to_memory(1);
     let map = room("Cripta", 20.0);
-    fixture.driver.start(&map, options());
+    fixture.driver.start(&map, options(), "Cripta");
     assert_eq!(fixture.status(), running(0));
 
     let seen = fixture.finish_jobs();
@@ -269,7 +271,9 @@ fn a_started_export_climbs_to_done_and_commits_the_file() {
 #[test]
 fn the_save_dialog_suggests_the_map_name_without_forbidden_characters() {
     let (fixture, _) = saving_to_memory(1);
-    fixture.driver.start(&room("Cripta: A/B?", 2.0), options());
+    fixture
+        .driver
+        .start(&room("Cripta: A/B?", 2.0), options(), "Cripta: A/B?");
     let asked = vec![("Cripta AB".to_owned(), ImageFormat::Png)];
     assert_eq!(fixture.picker.asked(), asked);
 }
@@ -280,7 +284,7 @@ fn a_cancelled_save_dialog_changes_nothing() {
     let fixture = Fixture::new(vec![None], sink);
     let mut chosen = options();
     chosen.grid = false;
-    fixture.driver.start(&room("Cripta", 2.0), chosen);
+    fixture.driver.start(&room("Cripta", 2.0), chosen, "Cripta");
     assert_eq!(fixture.status(), ExportStatus::Idle);
     assert_eq!(fixture.executor.held(), 0);
     assert_eq!(*fixture.memory.peek(), ExportMemory::default());
@@ -291,7 +295,7 @@ fn the_chosen_options_are_remembered_for_the_next_export() {
     let (fixture, _) = saving_to_memory(1);
     let mut chosen = options();
     chosen.format = ImageFormat::WebpLossless;
-    fixture.driver.start(&room("Cripta", 2.0), chosen);
+    fixture.driver.start(&room("Cripta", 2.0), chosen, "Cripta");
     let memory = *fixture.memory.peek();
     assert_eq!(memory.format, FormatChoice::Webp);
     assert!(memory.lossless && !memory.grid && !memory.lighting);
@@ -300,8 +304,12 @@ fn the_chosen_options_are_remembered_for_the_next_export() {
 #[test]
 fn a_second_start_while_running_is_ignored() {
     let (fixture, _) = saving_to_memory(2);
-    fixture.driver.start(&room("Cripta", 2.0), options());
-    fixture.driver.start(&room("Outra", 2.0), options());
+    fixture
+        .driver
+        .start(&room("Cripta", 2.0), options(), "Cripta");
+    fixture
+        .driver
+        .start(&room("Outra", 2.0), options(), "Cripta");
     assert_eq!(fixture.picker.asked().len(), 1);
     assert_eq!(fixture.executor.held(), 1);
 }
@@ -311,7 +319,7 @@ fn editing_the_map_after_start_does_not_change_the_file() {
     let (mut fixture, sink) = saving_to_memory(1);
     let mut map = room("Cripta", 4.0);
     let at_click = expected_image(&map);
-    fixture.driver.start(&map, options());
+    fixture.driver.start(&map, options(), "Cripta");
     let layer = LayerId::FIRST;
     let id = ShapeId::from_uuid(Uuid::from_u128(1));
     run(
@@ -346,7 +354,7 @@ fn objects_without_an_image_are_counted_when_done() {
     let layer = LayerId::THIRD;
     let objects = vec![object];
     run(&mut map, EditCommand::AddObjects { layer, objects });
-    fixture.driver.start(&map, options());
+    fixture.driver.start(&map, options(), "Cripta");
     fixture.finish_jobs();
     assert_eq!(fixture.status(), done(1));
 }
@@ -354,7 +362,9 @@ fn objects_without_an_image_are_counted_when_done() {
 #[test]
 fn cancelling_before_the_bands_writes_nothing_and_goes_idle() {
     let (mut fixture, sink) = saving_to_memory(1);
-    fixture.driver.start(&room("Cripta", 2.0), options());
+    fixture
+        .driver
+        .start(&room("Cripta", 2.0), options(), "Cripta");
     fixture.driver.cancel();
     assert_eq!(fixture.status(), ExportStatus::Idle);
     fixture.finish_jobs();
@@ -367,7 +377,9 @@ fn cancelling_during_the_encoding_discards_the_file() {
     let sink = Arc::new(CancellingSink::default());
     let picked = vec![Some(PathBuf::from(DESTINATION))];
     let mut fixture = Fixture::new(picked, sink.clone());
-    fixture.driver.start(&room("Cripta", 2.0), options());
+    fixture
+        .driver
+        .start(&room("Cripta", 2.0), options(), "Cripta");
     let current = lock(&fixture.driver.jobs);
     let flag = current.current.as_ref().map(|job| job.cancelled.clone());
     drop(current);
@@ -382,9 +394,13 @@ fn cancelling_during_the_encoding_discards_the_file() {
 #[test]
 fn a_cancelled_job_does_not_speak_for_the_next_one() {
     let (mut fixture, sink) = saving_to_memory(2);
-    fixture.driver.start(&room("Cripta", 2.0), options());
+    fixture
+        .driver
+        .start(&room("Cripta", 2.0), options(), "Cripta");
     fixture.driver.cancel();
-    fixture.driver.start(&room("Cripta", 2.0), options());
+    fixture
+        .driver
+        .start(&room("Cripta", 2.0), options(), "Cripta");
     let seen = fixture.finish_jobs();
     let failures = seen.iter().filter_map(reason_of).count();
     assert_eq!(failures, 0, "{seen:?}");
@@ -397,7 +413,9 @@ fn a_full_disk_fails_and_retry_writes_the_same_destination() {
     let sink = Arc::new(InMemoryExportSink::failing_once(io::ErrorKind::StorageFull));
     let picked = vec![Some(PathBuf::from(DESTINATION))];
     let mut fixture = Fixture::new(picked, sink.clone());
-    fixture.driver.start(&room("Cripta", 2.0), options());
+    fixture
+        .driver
+        .start(&room("Cripta", 2.0), options(), "Cripta");
     fixture.finish_jobs();
     let failed = fixture.status();
     assert_eq!(reason_of(&failed), Some(ExportFailure::DiskFull));
@@ -417,7 +435,9 @@ fn a_full_disk_fails_and_retry_writes_the_same_destination() {
 fn a_worker_that_panics_fails_instead_of_running_forever() {
     let picked = vec![Some(PathBuf::from(DESTINATION))];
     let mut fixture = Fixture::new(picked, Arc::new(PanickingSink));
-    fixture.driver.start(&room("Cripta", 2.0), options());
+    fixture
+        .driver
+        .start(&room("Cripta", 2.0), options(), "Cripta");
     fixture.finish_jobs();
     assert_eq!(reason_of(&fixture.status()), Some(ExportFailure::Other));
 }
@@ -425,7 +445,9 @@ fn a_worker_that_panics_fails_instead_of_running_forever() {
 #[test]
 fn dismiss_clears_what_finished_and_keeps_what_runs() {
     let (mut fixture, _) = saving_to_memory(1);
-    fixture.driver.start(&room("Cripta", 2.0), options());
+    fixture
+        .driver
+        .start(&room("Cripta", 2.0), options(), "Cripta");
     fixture.driver.dismiss();
     assert_eq!(fixture.status(), running(0));
     fixture.finish_jobs();
@@ -447,7 +469,9 @@ fn the_listening_loop_takes_the_news_to_the_state() {
     // Devolve o canal que a fábrica tomou para si.
     let events = std::mem::replace(&mut fixture.events, unbounded_channel().1);
     *lock(&fixture.driver.events) = Some(events);
-    fixture.driver.start(&room("Cripta", 2.0), options());
+    fixture
+        .driver
+        .start(&room("Cripta", 2.0), options(), "Cripta");
     fixture.executor.run_held();
     let mut listening = pin!(fixture.driver.run());
     let mut context = Context::from_waker(Waker::noop());

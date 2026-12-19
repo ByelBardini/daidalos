@@ -1,19 +1,17 @@
+mod bounds;
 mod unique_ids;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use super::area_fill::AreaFill;
 use super::color::Color;
 use super::export_area::ExportArea;
 use super::grid::{GridSettings, MAP_BACKGROUND_DEFAULT};
-use super::ids::{AreaId, LayerId, LightId, ObjectId, OpeningId, ShapeId, WallId};
+use super::ids::{AreaId, LayerId, LightId, NoteId, ObjectId, OpeningId, ShapeId, WallId};
 use super::layer::Layer;
 use super::lighting::LightingSettings;
 use super::migration::{MigrationError, RawMapDocument, UpgradedDocument, upgrade};
-use super::placed_object::PlacedObject;
-use super::wall::Wall;
-use crate::geometry::{WorldPoint, WorldRect};
+use crate::geometry::WorldRect;
 use unique_ids::check_unique_ids;
 
 /// Versão do esquema do documento do mapa. Só o caminho de leitura
@@ -25,7 +23,7 @@ use unique_ids::check_unique_ids;
 /// ```
 /// use daidalos_core::document::SchemaVersion;
 ///
-/// assert_eq!(SchemaVersion::CURRENT.get(), 9);
+/// assert_eq!(SchemaVersion::CURRENT.get(), 10);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(into = "u32")]
@@ -34,7 +32,7 @@ pub struct SchemaVersion(u32);
 impl SchemaVersion {
     /// A versão que este código escreve. Mudou a forma do documento: sobe
     /// este número e acrescenta o passo em `upgrade`.
-    pub const CURRENT: Self = Self(9);
+    pub const CURRENT: Self = Self(10);
 
     /// O número da versão.
     ///
@@ -204,6 +202,12 @@ pub enum MapDocumentError {
         /// O id repetido.
         id: LightId,
     },
+    /// Duas notas com o mesmo id, na mesma camada ou em camadas diferentes.
+    #[error("map document has duplicate note id {id}")]
+    DuplicateNoteId {
+        /// O id repetido.
+        id: NoteId,
+    },
     /// Duas áreas de luz com o mesmo id, na mesma camada ou em camadas diferentes.
     #[error("map document has duplicate light area id {id}")]
     DuplicateAreaId {
@@ -212,7 +216,7 @@ pub enum MapDocumentError {
     },
 }
 
-/// O documento do mapa (schema 9): nome, grid, fundo, iluminação, área de exportação e
+/// O documento do mapa (schema 10): nome, grid, fundo, iluminação, área de exportação e
 /// camadas de baixo para cima. Lê por um único caminho que conhece a versão do
 /// esquema e escreve sempre a atual. Fora do crate é só leitura: a edição passa pelos comandos.
 ///
@@ -224,7 +228,7 @@ pub enum MapDocumentError {
 /// let map = MapDocument::new(DocumentName::new("Cripta do Rei Afogado")?);
 /// assert_eq!(map.schema_version(), SchemaVersion::CURRENT);
 /// assert_eq!(map.name().as_str(), "Cripta do Rei Afogado");
-/// assert_eq!(map.layers().len(), 4);
+/// assert_eq!(map.layers().len(), 5);
 /// # Ok::<(), daidalos_core::document::DocumentNameError>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -241,9 +245,10 @@ pub struct MapDocument {
 
 impl MapDocument {
     /// Mapa novo no esquema atual, com o grid padrão, o fundo pergaminho, a
-    /// iluminação desligada e quatro camadas vazias, de baixo para cima: "Chão"
+    /// iluminação desligada e cinco camadas vazias, de baixo para cima: "Chão"
     /// ([`LayerId::FIRST`]), "Paredes" ([`LayerId::SECOND`]), "Objetos"
-    /// ([`LayerId::THIRD`]) e "Iluminação" ([`LayerId::FOURTH`]).
+    /// ([`LayerId::THIRD`]), "Iluminação" ([`LayerId::FOURTH`]) e "Notas"
+    /// ([`LayerId::FIFTH`]).
     ///
     /// # Examples
     ///
@@ -270,6 +275,7 @@ impl MapDocument {
                 Layer::first_walls(),
                 Layer::first_objects(),
                 Layer::first_lighting(),
+                Layer::first_notes(),
             ],
         }
     }
@@ -403,8 +409,8 @@ impl MapDocument {
     }
 
     /// A caixa que junta as formas, os pontos das paredes (sem a espessura), os
-    /// objetos (já girados e na escala), as luzes (sem o raio) e as áreas de luz
-    /// das camadas visíveis; `None` quando não há o que enquadrar.
+    /// objetos (já girados e na escala), as luzes (sem o raio), as áreas de luz e
+    /// os pinos das notas das camadas visíveis; `None` quando não há o que enquadrar.
     ///
     /// # Examples
     ///
@@ -417,18 +423,7 @@ impl MapDocument {
     /// ```
     #[must_use]
     pub fn content_bounds(&self) -> Option<WorldRect> {
-        let visible = self.layers.iter().filter(|layer| layer.visible());
-        visible
-            .flat_map(|layer| {
-                let shapes = layer.shapes().iter().map(AreaFill::bounds);
-                let walls = layer.walls().iter().filter_map(wall_bounds);
-                let objects = layer.objects().iter().map(PlacedObject::bounds);
-                shapes
-                    .chain(walls)
-                    .chain(objects)
-                    .chain(lighting_bounds(layer))
-            })
-            .reduce(WorldRect::union)
+        bounds::of_visible_layers(&self.layers)
     }
 }
 
@@ -463,24 +458,6 @@ impl TryFrom<RawMapDocument> for MapDocument {
             layers: current.layers,
         })
     }
-}
-
-/// A posição de cada luz (sem o raio) e a caixa de cada área.
-fn lighting_bounds(layer: &Layer) -> impl Iterator<Item = WorldRect> {
-    let point = |at: WorldPoint| WorldRect::from_corners(at, at);
-    let lights = layer
-        .lights()
-        .iter()
-        .map(move |light| point(light.position));
-    lights.chain(layer.areas().iter().map(|area| area.geometry.bounds()))
-}
-
-fn wall_bounds(wall: &Wall) -> Option<WorldRect> {
-    let first = *wall.points().first()?;
-    wall.points()
-        .iter()
-        .map(|point| WorldRect::from_corners(first, *point))
-        .reduce(WorldRect::union)
 }
 
 #[cfg(test)]

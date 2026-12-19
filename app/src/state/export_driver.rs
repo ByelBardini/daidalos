@@ -105,17 +105,17 @@ impl ExportDriver {
         }
     }
 
-    /// "Exportar…": pergunta o destino e gera uma cópia de `document`.
-    /// Desistir no diálogo não muda nada; com um trabalho rodando, nada.
+    /// "Exportar…": pergunta o destino, sugerindo `suggested` sem o que o
+    /// Windows recusa, e gera uma cópia de `document`. Desistir no diálogo não muda nada; com um trabalho rodando, nada.
     ///
     /// # Examples
     ///
     /// Ver [`ExportDriver`].
-    pub fn start(&self, document: &MapDocument, options: ExportOptions) {
+    pub fn start(&self, document: &MapDocument, options: ExportOptions, suggested: &str) {
         if self.is_running() {
             return;
         }
-        let stem = suggested_file_stem(document.name().as_str());
+        let stem = suggested_file_stem(suggested);
         let Some(destination) = self.ports.picker.pick(&stem, options.format) else {
             return;
         };

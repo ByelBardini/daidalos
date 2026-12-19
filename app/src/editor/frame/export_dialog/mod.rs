@@ -11,10 +11,10 @@ use daidalos_core::document::MapDocument;
 use daidalos_core::export::ExportOptions;
 use dioxus::prelude::*;
 
-use self::fields::{AreaField, FormatFields, LayerFields, PixelFields};
+use self::fields::{AreaField, FormatFields, LayerFields, MasterField, PixelFields};
 use self::summary::SummaryLines;
 use crate::components::{Dialog, PrimaryButton, PrimaryButtonKind, SecondaryButton};
-use crate::editor::export_options::{ExportForm, ExportMemory};
+use crate::editor::export_options::{ExportForm, ExportMemory, visible_note_count};
 use crate::i18n::use_translator;
 
 /// O que o diálogo pede a quem o abriu.
@@ -80,6 +80,7 @@ pub fn ExportDialog(
                         locked,
                         on_event,
                     }
+                    MasterField { form, notes: visible_note_count(&map) }
                 }
                 div { class: "export__col export__col--layers",
                     LayerFields { form, map: map.clone() }

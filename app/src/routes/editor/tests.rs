@@ -150,6 +150,10 @@ mod layers_panel;
 mod light_selection;
 mod light_tool;
 mod lighting;
+mod note_card;
+mod note_leaving;
+mod note_tool;
+mod notes_panel;
 mod object_selection;
 mod objects;
 mod opening_edit;
@@ -370,6 +374,7 @@ mod map_editing {
             LayerId::SECOND,
             LayerId::THIRD,
             LayerId::FOURTH,
+            LayerId::FIFTH,
         ];
         let mut dom = frame_after(every_layer.map(remove).to_vec());
         dom.rebuild_in_place();

@@ -1,5 +1,5 @@
-//! As operações de iluminação. Luz e área têm as mesmas quatro, escritas uma
-//! vez sobre [`LightingItem`]; cada uma devolve o inverso e confere tudo
+//! As operações de iluminação. Luz, área e nota (`note_commands`) têm as
+//! mesmas quatro, escritas uma vez sobre [`LightingItem`]; cada uma devolve o inverso e confere tudo
 //! (camada, tipo, trava, ids, posições) antes de mexer: recusada, o documento
 //! fica como estava.
 
@@ -11,13 +11,15 @@ use uuid::Uuid;
 use super::layer_commands::existing_layer_mut;
 use super::{CommandError, EditCommand};
 use crate::document::{
-    AreaId, Layer, LayerContent, LayerId, LightArea, LightId, LightingSettings, MapDocument,
-    PointLight,
+    AreaId, Layer, LayerId, LightArea, LightId, LightingSettings, MapDocument, PointLight,
 };
 
-/// O que mora na camada de Iluminação e é editado por id: luz e área.
+/// O que é editado por id dentro de uma camada: luz, área e nota.
 pub(super) trait LightingItem: Sized {
     type Id: Copy + Eq + Hash;
+
+    /// O tipo de camada em que o item mora, como o `WrongLayerKind` o cita.
+    const LAYER_KIND: &'static str;
 
     fn id(&self) -> Self::Id;
     fn all(layer: &Layer) -> &[Self];
@@ -31,6 +33,8 @@ pub(super) trait LightingItem: Sized {
 
 impl LightingItem for PointLight {
     type Id = LightId;
+
+    const LAYER_KIND: &'static str = "lighting";
 
     fn id(&self) -> LightId {
         self.id
@@ -67,6 +71,8 @@ impl LightingItem for PointLight {
 
 impl LightingItem for LightArea {
     type Id = AreaId;
+
+    const LAYER_KIND: &'static str = "lighting";
 
     fn id(&self) -> AreaId {
         self.id
@@ -170,18 +176,18 @@ pub(super) fn replace<T: LightingItem>(
     Ok(T::replacing(layer, previous))
 }
 
-/// As luzes ou áreas da camada, recusando camada de outro tipo e a travada,
+/// Os itens da camada, recusando camada de outro tipo e a travada,
 /// nesta ordem.
-fn editable_mut<T: LightingItem>(
+pub(super) fn editable_mut<T: LightingItem>(
     document: &mut MapDocument,
     id: LayerId,
 ) -> Result<&mut Vec<T>, CommandError> {
     let layer = existing_layer_mut(document, id)?;
     let wrong_kind = CommandError::WrongLayerKind {
         id,
-        expected: "lighting",
+        expected: T::LAYER_KIND,
     };
-    if !matches!(layer.content(), LayerContent::Lighting { .. }) {
+    if T::all_mut(layer).is_none() {
         return Err(wrong_kind);
     }
     if layer.locked() {
@@ -192,7 +198,7 @@ fn editable_mut<T: LightingItem>(
 
 /// O documento não abre com id de luz ou de área repetido, então o que entra
 /// não pode trazer id já usado em nenhuma camada nem repetir id entre si.
-fn check_new<'a, T: LightingItem + 'a>(
+pub(super) fn check_new<'a, T: LightingItem + 'a>(
     document: &MapDocument,
     incoming: impl IntoIterator<Item = &'a T>,
 ) -> Result<(), CommandError> {
@@ -214,7 +220,10 @@ fn duplicate<T: LightingItem>(id: T::Id) -> CommandError {
 
 /// A posição de cada id na camada, na ordem pedida; o primeiro id que não
 /// está na camada recusa tudo.
-fn item_indices<T: LightingItem>(items: &[T], ids: &[T::Id]) -> Result<Vec<usize>, CommandError> {
+pub(super) fn item_indices<T: LightingItem>(
+    items: &[T],
+    ids: &[T::Id],
+) -> Result<Vec<usize>, CommandError> {
     ids.iter()
         .map(|&id| {
             let position = items.iter().position(|item| item.id() == id);

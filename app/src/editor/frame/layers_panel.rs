@@ -168,7 +168,7 @@ pub fn LayersPanel(
 }
 
 /// O "+" do título: abre o menu dos tipos de camada (chão, paredes, objetos,
-/// iluminação); Esc ou o clique fora fecham sem criar.
+/// iluminação, notas); Esc ou o clique fora fecham sem criar.
 #[component]
 fn NewLayerButton(disabled: bool, on_event: EventHandler<LayersPanelEvent>) -> Element {
     let translator = use_translator();
@@ -187,6 +187,7 @@ fn NewLayerButton(disabled: bool, on_event: EventHandler<LayersPanelEvent>) -> E
         item("editor-layers-new-walls", LayerKind::Walls),
         item("editor-layers-new-objects", LayerKind::Objects),
         item("editor-layers-new-lighting", LayerKind::Lighting),
+        item("editor-layers-new-notes", LayerKind::Notes),
     ];
     rsx! {
         span { class: "layers-new",

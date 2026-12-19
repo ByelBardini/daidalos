@@ -3,11 +3,13 @@
 //! Toda edição do mapa passa por um [`EditCommand`]: aplicar devolve o
 //! inverso, e o [`History`] guarda os inversos para desfazer e refazer.
 
+mod batch;
 mod error;
 mod export_commands;
 mod history;
 mod layer_commands;
 mod lighting_commands;
+mod note_commands;
 mod object_commands;
 mod shape_commands;
 mod wall_commands;
@@ -17,8 +19,8 @@ pub use history::{HISTORY_LIMIT, History};
 
 use crate::document::{
     AreaFill, AreaId, ExportArea, Layer, LayerId, LayerName, LightArea, LightId, LightingSettings,
-    MapDocument, ObjectId, Opacity, Paint, PlacedObject, PointLight, ShapeId, ShapeStroke, Wall,
-    WallId,
+    MapDocument, Note, NoteId, ObjectId, Opacity, Paint, PlacedObject, PointLight, ShapeId,
+    ShapeStroke, Wall, WallId,
 };
 use shape_commands::StylePatch;
 
@@ -293,6 +295,45 @@ pub enum EditCommand {
         /// As áreas novas, cada uma com o id da que substitui.
         areas: Vec<LightArea>,
     },
+    /// Põe as notas no fim da camada de Notas. Inverso:
+    /// [`EditCommand::RemoveNotes`].
+    AddNotes {
+        /// A camada de Notas.
+        layer: LayerId,
+        /// As notas, com os ids novos.
+        notes: Vec<Note>,
+    },
+    /// Tira as notas da camada. Inverso: [`EditCommand::RestoreNotes`].
+    RemoveNotes {
+        /// A camada de Notas.
+        layer: LayerId,
+        /// Todas precisam estar na camada.
+        ids: Vec<NoteId>,
+    },
+    /// Devolve notas tiradas. Inverso: [`EditCommand::RemoveNotes`].
+    RestoreNotes {
+        /// A camada de Notas.
+        layer: LayerId,
+        /// `(índice, nota)`, do menor índice para o maior.
+        notes: Vec<(usize, Note)>,
+    },
+    /// Troca notas por id, mantendo a ordem. Inverso: o mesmo com as de antes.
+    ReplaceNotes {
+        /// A camada de Notas.
+        layer: LayerId,
+        /// As notas novas, cada uma com o id da que substitui.
+        notes: Vec<Note>,
+    },
+    /// Leva a nota para outra posição da camada (muda o número do pino).
+    /// Inverso: o mesmo comando para o índice de origem.
+    MoveNote {
+        /// A camada de Notas.
+        layer: LayerId,
+        /// A nota.
+        id: NoteId,
+        /// A posição final, `0..` número de notas.
+        to_index: usize,
+    },
     /// Marca, troca ou tira (`None`) a área de exportação; não depende de
     /// camada nem de trava. Inverso: o mesmo comando com a de antes.
     SetExportArea {
@@ -415,7 +456,22 @@ impl EditCommand {
                 lighting_commands::replace(document, layer, areas)
             }
             Self::SetExportArea { area } => Ok(export_commands::set_export_area(document, area)),
-            Self::Batch(commands) => apply_batch(document, commands),
+            Self::AddNotes { layer, notes } => lighting_commands::add(document, layer, notes),
+            Self::RemoveNotes { layer, ids } => {
+                lighting_commands::remove::<Note>(document, layer, &ids)
+            }
+            Self::RestoreNotes { layer, notes } => {
+                lighting_commands::restore(document, layer, notes)
+            }
+            Self::ReplaceNotes { layer, notes } => {
+                lighting_commands::replace(document, layer, notes)
+            }
+            Self::MoveNote {
+                layer,
+                id,
+                to_index,
+            } => note_commands::move_note(document, layer, id, to_index),
+            Self::Batch(commands) => batch::apply_batch(document, commands),
         }
     }
 
@@ -430,36 +486,6 @@ impl EditCommand {
             | Self::RestoreStyles { layer, .. } => Some(*layer),
             _ => None,
         }
-    }
-}
-
-fn apply_batch(
-    document: &mut MapDocument,
-    commands: Vec<EditCommand>,
-) -> Result<EditCommand, CommandError> {
-    let mut inverses = Vec::with_capacity(commands.len());
-    for command in commands {
-        match command.apply(document) {
-            Ok(inverse) => inverses.push(inverse),
-            Err(refused) => {
-                roll_back(document, inverses);
-                return Err(refused);
-            }
-        }
-    }
-    inverses.reverse();
-    Ok(EditCommand::Batch(inverses))
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "o inverso de um comando que acabou de ser aplicado vale no documento que ele deixou"
-)]
-fn roll_back(document: &mut MapDocument, inverses: Vec<EditCommand>) {
-    for inverse in inverses.into_iter().rev() {
-        inverse
-            .apply(document)
-            .expect("the inverse of a command just applied always applies");
     }
 }
 

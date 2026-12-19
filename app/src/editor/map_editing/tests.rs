@@ -53,7 +53,12 @@ fn three_layers_middle_active(ids: &SequentialIdSource) -> (MapEditing, LayerId)
 /// O mapa de uma camada só (o Chão), como era antes das outras camadas.
 fn floor_only() -> MapEditing {
     let mut editing = crypt();
-    for id in [LayerId::SECOND, LayerId::THIRD, LayerId::FOURTH] {
+    for id in [
+        LayerId::SECOND,
+        LayerId::THIRD,
+        LayerId::FOURTH,
+        LayerId::FIFTH,
+    ] {
         editing.execute(EditCommand::RemoveLayer { id }).unwrap();
     }
     MapEditing::new(editing.document().clone())
@@ -300,7 +305,7 @@ fn undoing_a_shape_drops_it_from_the_selection() {
 #[test]
 fn new_document_activates_the_floor_even_with_other_layers_on_top() {
     let editing = crypt();
-    assert_eq!(editing.document().layers().len(), 4);
+    assert_eq!(editing.document().layers().len(), 5);
     assert_eq!(editing.active_layer(), Some(LayerId::FIRST));
 }
 
@@ -451,6 +456,31 @@ fn every_drawing_tool_is_the_wrong_kind_on_the_objects_layer() {
         );
     }
     assert_eq!(editing.active_layer_block_for(EditorTool::Select), None);
+}
+
+#[test]
+fn every_tool_of_another_kind_is_refused_on_the_notes_layer() {
+    let mut editing = crypt();
+    editing.set_active_layer(LayerId::FIFTH);
+    let layer = editing.document().layer(LayerId::FIFTH).unwrap();
+    assert_eq!(LayerKind::of(layer), LayerKind::Notes);
+    let cases = [
+        (EditorTool::Rectangle, LayerKind::Floor),
+        (EditorTool::Wall, LayerKind::Walls),
+        (EditorTool::ObjectTool, LayerKind::Objects),
+        (EditorTool::Light, LayerKind::Lighting),
+    ];
+    for (tool, needs) in cases {
+        let expected = LayerBlock::WrongKind {
+            name: LayerName::new("Notas").unwrap(),
+            needs,
+        };
+        assert_eq!(
+            editing.active_layer_block_for(tool),
+            Some(expected),
+            "{tool:?}"
+        );
+    }
 }
 
 #[test]

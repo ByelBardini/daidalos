@@ -5,11 +5,12 @@ use std::io::{self, Write};
 
 use thiserror::Error;
 
-use crate::document::MapDocument;
+use crate::document::{ExportArea, MapDocument};
 use crate::render::{AssetCache, RenderAssets, RenderError, RenderView, render_report};
 
 mod compose;
 mod encode;
+mod master;
 mod options;
 mod progress;
 mod region;
@@ -17,6 +18,7 @@ mod size;
 
 use compose::compose;
 use encode::encode;
+pub use master::{export_master_image, master_image_size};
 pub use options::{AreaChoice, ExportOptions, ImageFormat, Quality, QualityError};
 pub use progress::{ExportProgress, Flow};
 pub(crate) use region::BLUR_REACH;
@@ -171,22 +173,34 @@ fn planned<'a>(
 ) -> Result<(RenderView<'a>, ImageSize), ExportError> {
     let area = export_region(map, options)?;
     let size = ImageSize::of(area, options.pixels_per_cell);
-    if let SizeVerdict::OverFormat { max_side } = size.verdict(options.format) {
-        return Err(ExportError::OverFormat {
-            width: size.width,
-            height: size.height,
-            max_side,
-        });
-    }
-    let view = RenderView {
+    refuse_over_format(size, options.format)?;
+    Ok((view_of(map, options, area), size))
+}
+
+fn view_of<'a>(
+    map: &'a MapDocument,
+    options: &'a ExportOptions,
+    area: ExportArea,
+) -> RenderView<'a> {
+    RenderView {
         document: map,
         area,
         pixels_per_cell: options.pixels_per_cell,
         layers: &options.layers,
         grid: options.grid,
         lighting: options.lighting,
+    }
+}
+
+fn refuse_over_format(size: ImageSize, format: ImageFormat) -> Result<(), ExportError> {
+    let SizeVerdict::OverFormat { max_side } = size.verdict(format) else {
+        return Ok(());
     };
-    Ok((view, size))
+    Err(ExportError::OverFormat {
+        width: size.width,
+        height: size.height,
+        max_side,
+    })
 }
 
 #[cfg(test)]

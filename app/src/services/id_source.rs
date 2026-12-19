@@ -2,7 +2,9 @@
 //! só carrega, e os da biblioteca local (mapas, pastas e tags).
 
 use daidalos_api::library::{FolderId, MapId, TagId};
-use daidalos_core::document::{AreaId, LayerId, LightId, ObjectId, OpeningId, ShapeId, WallId};
+use daidalos_core::document::{
+    AreaId, LayerId, LightId, NoteId, ObjectId, OpeningId, ShapeId, WallId,
+};
 use uuid::Uuid;
 
 /// Gera ids novos do documento e da biblioteca; o fake é o `SequentialIdSource`
@@ -32,6 +34,8 @@ pub trait IdSource: Send + Sync {
     fn light_id(&self) -> LightId;
     /// Um id de área de luz que o documento ainda não usa.
     fn area_id(&self) -> AreaId;
+    /// Um id de nota que o documento ainda não usa.
+    fn note_id(&self) -> NoteId;
     /// Um id de mapa que a biblioteca ainda não usa.
     fn map_id(&self) -> MapId;
     /// Um id de pasta que a biblioteca ainda não usa.
@@ -82,6 +86,10 @@ impl IdSource for UuidV7IdSource {
         AreaId::from_uuid(Uuid::now_v7())
     }
 
+    fn note_id(&self) -> NoteId {
+        NoteId::from_uuid(Uuid::now_v7())
+    }
+
     fn map_id(&self) -> MapId {
         MapId::new(Uuid::now_v7().to_string())
     }
@@ -114,6 +122,13 @@ mod tests {
         assert_ne!(ids.light_id(), ids.light_id());
         assert_eq!(ids.light_id().as_uuid().get_version_num(), 7);
         assert_eq!(ids.area_id().as_uuid().get_version_num(), 7);
+    }
+
+    #[test]
+    fn note_ids_are_fresh_version_7() {
+        let ids = UuidV7IdSource;
+        assert_ne!(ids.note_id(), ids.note_id());
+        assert_eq!(ids.note_id().as_uuid().get_version_num(), 7);
     }
 
     #[test]

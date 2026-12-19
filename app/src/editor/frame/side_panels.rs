@@ -1,5 +1,5 @@
 //! Painéis da direita da moldura: Camadas (`layers_panel.rs`), Iluminação do
-//! mapa (`lighting_panel.rs`) e, nas
+//! mapa (`lighting_panel.rs`), Notas (`notes_panel.rs`) e, nas
 //! ferramentas de objeto, Objetos (`objects_panel.rs`). O estilo da forma mora
 //! na barra sobre o viewport (`style_bar.rs`).
 
@@ -8,12 +8,14 @@ use dioxus::prelude::*;
 
 use super::layers_panel::{LayerRow, LayersPanel, LayersPanelEvent};
 use super::lighting_panel::LightingPanel;
+use super::notes_panel::{NoteRow, NotesPanel, NotesPanelEvent};
 use super::objects_panel::{ObjectsPanel, ObjectsPanelEvent, ObjectsPanelState};
 
 /// Coluna dos painéis: Camadas com `layers` (de cima para baixo), a ativa e a
 /// opacidade dela (0–100). Sem `on_layer_event` (sem documento) o painel
 /// Camadas não cria nada. A Iluminação do mapa aparece sempre que há
-/// `lighting` (sem `on_lighting`, desabilitada). O painel Objetos aparece
+/// `lighting` (sem `on_lighting`, desabilitada). A seção Notas vem abaixo
+/// quando há `notes` (o mapa tem camada de Notas). O painel Objetos aparece
 /// abaixo quando há `objects` e `on_object_event`.
 ///
 /// # Examples
@@ -39,6 +41,8 @@ pub fn SidePanels(
     #[props(default)] on_layer_event: Option<EventHandler<LayersPanelEvent>>,
     #[props(default)] lighting: Option<LightingSettings>,
     #[props(default)] on_lighting: Option<EventHandler<LightingSettings>>,
+    #[props(default)] notes: Option<Vec<NoteRow>>,
+    #[props(default)] on_note_event: Option<EventHandler<NotesPanelEvent>>,
     #[props(default)] objects: Option<ObjectsPanelState>,
     #[props(default)] on_object_event: Option<EventHandler<ObjectsPanelEvent>>,
 ) -> Element {
@@ -60,6 +64,9 @@ pub fn SidePanels(
                         }
                     },
                 }
+            }
+            if let Some(rows) = notes {
+                NotesPanel { rows, on_event: on_note_event }
             }
             if let (Some(state), Some(on_event)) = (objects, on_object_event) {
                 ObjectsPanel { state, on_event }

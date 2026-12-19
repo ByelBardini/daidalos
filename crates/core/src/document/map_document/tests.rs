@@ -1,6 +1,7 @@
 use uuid::Uuid;
 
 use super::*;
+use crate::document::AreaFill;
 use crate::document::{
     LayerName, MAP_BACKGROUND_DEFAULT, Opening, OpeningId, OpeningKind, OpeningWidth, Paint,
     SegmentFraction, Wall, WallId, WallThickness,
@@ -9,11 +10,11 @@ use crate::geometry::{ShapeGeometry, WorldPoint};
 
 const SCHEMA_1_JSON: &str = r##"{"schema_version":1,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8"}"##;
 
-const REFERENCE_JSON: &str = r##"{"schema_version":9,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8","lighting":{"enabled":false,"ambient":{"color":"#1b2440","darkness":0.7}},"export_area":null,"layers":[{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"floor","shapes":[]}},{"id":"00000000-0000-7000-8000-000000000002","name":"Paredes","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"walls","walls":[]}},{"id":"00000000-0000-7000-8000-000000000003","name":"Objetos","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"objects","objects":[]}},{"id":"00000000-0000-7000-8000-000000000004","name":"Iluminação","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"lighting","lights":[],"areas":[]}}]}"##;
+const REFERENCE_JSON: &str = r##"{"schema_version":10,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8","lighting":{"enabled":false,"ambient":{"color":"#1b2440","darkness":0.7}},"export_area":null,"layers":[{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"floor","shapes":[]}},{"id":"00000000-0000-7000-8000-000000000002","name":"Paredes","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"walls","walls":[]}},{"id":"00000000-0000-7000-8000-000000000003","name":"Objetos","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"objects","objects":[]}},{"id":"00000000-0000-7000-8000-000000000004","name":"Iluminação","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"lighting","lights":[],"areas":[]}},{"id":"00000000-0000-7000-8000-000000000005","name":"Notas","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"notes","notes":[]}}]}"##;
 
 const SCHEMA_5_JSON: &str = r##"{"schema_version":5,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8","layers":[{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"floor","shapes":[]}},{"id":"00000000-0000-7000-8000-000000000002","name":"Paredes","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"walls","walls":[]}}]}"##;
 
-const FLOOR_ONLY_JSON: &str = r##"{"schema_version":9,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8","lighting":{"enabled":false,"ambient":{"color":"#1b2440","darkness":0.7}},"export_area":null,"layers":[{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"floor","shapes":[]}}]}"##;
+const FLOOR_ONLY_JSON: &str = r##"{"schema_version":10,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8","lighting":{"enabled":false,"ambient":{"color":"#1b2440","darkness":0.7}},"export_area":null,"layers":[{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"floor","shapes":[]}}]}"##;
 
 const SCHEMA_4_JSON: &str = r##"{"schema_version":4,"name":"Cripta do Rei Afogado","grid":{"color":"#000000","opacity":0.25,"thickness":0.02,"style":"line","visible":true},"background":"#d9cfb8","layers":[{"id":"00000000-0000-7000-8000-000000000001","name":"Chão","visible":true,"locked":false,"opacity":1.0,"content":{"kind":"floor","shapes":[]}}]}"##;
 
@@ -73,7 +74,7 @@ fn read(json: &str) -> Result<MapDocument, serde_json::Error> {
 }
 
 #[test]
-fn new_document_has_floor_walls_objects_and_lighting_from_bottom_to_top() {
+fn new_document_has_floor_walls_objects_lighting_and_notes_from_bottom_to_top() {
     let map = MapDocument::new(DocumentName::new("Taverna").unwrap());
     let ids: Vec<_> = map.layers().iter().map(Layer::id).collect();
     assert_eq!(
@@ -82,7 +83,8 @@ fn new_document_has_floor_walls_objects_and_lighting_from_bottom_to_top() {
             LayerId::FIRST,
             LayerId::SECOND,
             LayerId::THIRD,
-            LayerId::FOURTH
+            LayerId::FOURTH,
+            LayerId::FIFTH
         ]
     );
     let names: Vec<_> = map
@@ -90,7 +92,7 @@ fn new_document_has_floor_walls_objects_and_lighting_from_bottom_to_top() {
         .iter()
         .map(|layer| layer.name().as_str())
         .collect();
-    assert_eq!(names, ["Chão", "Paredes", "Objetos", "Iluminação"]);
+    assert_eq!(names, ["Chão", "Paredes", "Objetos", "Iluminação", "Notas"]);
 }
 
 #[test]
@@ -123,12 +125,12 @@ fn reference_json_reads_back_the_same_document() {
 fn schema_1_json_opens_as_current_schema_with_the_floor_layer() {
     let migrated = read(SCHEMA_1_JSON).unwrap();
     assert_eq!(migrated, floor_only());
-    assert_eq!(migrated.schema_version().get(), 9);
+    assert_eq!(migrated.schema_version().get(), 10);
     assert_eq!(serde_json::to_string(&migrated).unwrap(), FLOOR_ONLY_JSON);
 }
 
 #[test]
-fn schema_2_shape_opens_with_its_fill_on_and_writes_back_as_schema_9() {
+fn schema_2_shape_opens_with_its_fill_on_and_writes_back_as_schema_10() {
     let shape = r##"{"id":"00000000-0000-0000-0000-000000000001","geometry":{"kind":"rect","min":[1.0,1.0],"max":[9.0,7.0]},"fill":"#8a8273","stroke":null}"##;
     let json = SCHEMA_4_JSON
         .replace(r#""schema_version":4"#, r#""schema_version":2"#)
@@ -137,7 +139,7 @@ fn schema_2_shape_opens_with_its_fill_on_and_writes_back_as_schema_9() {
     let fill = migrated.layers()[0].shapes()[0].fill();
     assert_eq!(fill, Some(&Paint::Solid(Color::rgb(0x8a, 0x82, 0x73))));
     let written = serde_json::to_string(&migrated).unwrap();
-    assert!(written.starts_with(r#"{"schema_version":9,"#), "{written}");
+    assert!(written.starts_with(r#"{"schema_version":10,"#), "{written}");
 }
 
 const SCHEMA_3_SHAPE: &str = r##"{"id":"00000000-0000-0000-0000-000000000001","geometry":{"kind":"rect","min":[1.0,1.0],"max":[9.0,7.0]},"fill":"#8a8273","stroke":{"color":"#5b564d","width":0.1}}"##;
@@ -151,7 +153,7 @@ fn schema_3_document(shape: &str) -> String {
 #[test]
 fn schema_3_shape_migrates_to_solid_paints_with_the_same_color_and_width() {
     let migrated = read(&schema_3_document(SCHEMA_3_SHAPE)).unwrap();
-    assert_eq!(migrated.schema_version().get(), 9);
+    assert_eq!(migrated.schema_version().get(), 10);
     let shape = &migrated.layers()[0].shapes()[0];
     assert_eq!(
         shape.fill(),
@@ -176,10 +178,10 @@ fn schema_3_shape_without_fill_nor_stroke_migrates_without_paint() {
 }
 
 #[test]
-fn schema_3_document_writes_back_as_schema_9_and_reads_the_same() {
+fn schema_3_document_writes_back_as_schema_10_and_reads_the_same() {
     let migrated = read(&schema_3_document(SCHEMA_3_SHAPE)).unwrap();
     let written = serde_json::to_string(&migrated).unwrap();
-    assert!(written.starts_with(r#"{"schema_version":9,"#), "{written}");
+    assert!(written.starts_with(r#"{"schema_version":10,"#), "{written}");
     assert!(
         written.contains(r##""fill":{"kind":"color","color":"#8a8273"}"##),
         "{written}"
@@ -205,7 +207,7 @@ fn empty_layer_list_is_valid() {
 #[test]
 fn new_document_has_current_schema_default_grid_and_parchment() {
     let map = crypt();
-    assert_eq!(map.schema_version().get(), 9);
+    assert_eq!(map.schema_version().get(), 10);
     assert_eq!(map.grid(), GridSettings::default());
     assert_eq!(map.background(), MAP_BACKGROUND_DEFAULT);
 }
@@ -224,7 +226,7 @@ fn schema_2_without_layers_is_refused() {
 
 #[test]
 fn schema_1_with_layers_is_refused() {
-    let json = REFERENCE_JSON.replace(r#""schema_version":9"#, r#""schema_version":1"#);
+    let json = REFERENCE_JSON.replace(r#""schema_version":10"#, r#""schema_version":1"#);
     let refused = read(&json).unwrap_err();
     assert!(
         refused
@@ -236,10 +238,10 @@ fn schema_1_with_layers_is_refused() {
 
 #[test]
 fn future_schema_version_in_json_is_refused_citing_it() {
-    let json = REFERENCE_JSON.replace(r#""schema_version":9"#, r#""schema_version":10"#);
+    let json = REFERENCE_JSON.replace(r#""schema_version":10"#, r#""schema_version":11"#);
     let refused = read(&json).unwrap_err();
     assert!(
-        refused.to_string().contains("must be <= 9, got 10"),
+        refused.to_string().contains("must be <= 10, got 11"),
         "{refused}"
     );
 }
@@ -249,7 +251,7 @@ fn schema_version_zero_in_json_is_refused() {
     let json = SCHEMA_1_JSON.replace(r#""schema_version":1"#, r#""schema_version":0"#);
     let refused = read(&json).unwrap_err();
     assert!(
-        refused.to_string().contains("must be 1..=9, got 0"),
+        refused.to_string().contains("must be 1..=10, got 0"),
         "{refused}"
     );
 }
@@ -447,9 +449,9 @@ fn hall() -> Wall {
 }
 
 #[test]
-fn schema_4_reference_opens_as_schema_9_with_only_the_floor() {
+fn schema_4_reference_opens_as_schema_10_with_only_the_floor() {
     let migrated = read(SCHEMA_4_JSON).unwrap();
-    assert_eq!(migrated.schema_version().get(), 9);
+    assert_eq!(migrated.schema_version().get(), 10);
     assert_eq!(migrated, floor_only());
     assert_eq!(serde_json::to_string(&migrated).unwrap(), FLOOR_ONLY_JSON);
 }
@@ -541,5 +543,6 @@ fn content_bounds_joins_shapes_and_walls_and_skips_a_hidden_walls_layer() {
 }
 
 mod lighting;
+mod notes;
 mod objects;
 mod painting;

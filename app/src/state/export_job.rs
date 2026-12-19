@@ -10,9 +10,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use daidalos_core::document::MapDocument;
 use daidalos_core::export::{
     ExportError, ExportOptions, ExportProgress, ExportReport, Flow, export_image,
+    export_master_image,
 };
 use tokio::sync::mpsc::UnboundedSender;
 
+use crate::editor::export_options::is_master_image;
 use crate::services::{ExportSink, PackRenderAssets, SinkError};
 
 /// Um pedido de exportação: o que "Tentar de novo" refaz, com o mesmo destino
@@ -272,8 +274,12 @@ impl ExportWork {
         let opened = self.sink.open(&request.destination);
         let mut file = opened.map_err(|error| sink_failed(&error))?;
         let (map, options) = (&request.document, &request.options);
-        let report = export_image(map, options, &self.assets, reporter, &mut file)
-            .map_err(|error| image_failed(&error))?;
+        let report = if is_master_image(map, options) {
+            export_master_image(map, options, &self.assets, reporter, &mut file)
+        } else {
+            export_image(map, options, &self.assets, reporter, &mut file)
+        };
+        let report = report.map_err(|error| image_failed(&error))?;
         // `Flow::Cancel` só é ouvido entre as faixas: durante a codificação o
         // pedido de parar chega aqui, e o arquivo é descartado sem `commit`.
         reporter.ensure_wanted()?;
