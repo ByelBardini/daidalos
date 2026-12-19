@@ -1,6 +1,6 @@
 //! Rodapé da moldura: a célula sob o cursor, os botões de zoom e
-//! enquadramento, o interruptor do snap e, na cena de carga, o fps à
-//! esquerda; a dica da ferramenta ativa à direita.
+//! enquadramento, o interruptor do snap, o controle do grid e, na cena de
+//! carga, o fps à esquerda; a dica da ferramenta ativa à direita.
 
 use daidalos_core::geometry::CellCoord;
 use dioxus::prelude::*;
@@ -15,7 +15,8 @@ use crate::i18n::{Translator, use_translator};
 /// viewport); os botões Afastar, o zoom em porcentagem, Aproximar,
 /// Enquadrar tudo e Ir para a origem, que pedem a [`NavigationAction`] a
 /// `on_navigate`; o interruptor do snap (`snap_on`, que `on_toggle_snap`
-/// troca); e a dica de `tool` ("Arraste para mover a vista" para a Mão). Com
+/// troca); o `grid_control` (o [`GridControl`](super::GridControl) de quem
+/// monta), logo depois do snap; e a dica de `tool` ("Arraste para mover a vista" para a Mão). Com
 /// `frame_rate` diferente de [`FrameRateReadout::Off`] (a cena de carga),
 /// mostra o fps ("58 fps · 17,2 ms") depois do snap e troca a dica pela da
 /// cena de carga. Com `hint` (a camada ativa recusa desenho), esse texto
@@ -49,6 +50,7 @@ pub fn StatusBar(
     #[props(default = true)] snap_on: bool,
     #[props(default)] on_navigate: Option<EventHandler<NavigationAction>>,
     #[props(default)] on_toggle_snap: Option<EventHandler<()>>,
+    #[props(default)] grid_control: Option<Element>,
     #[props(default)] hint: Option<String>,
     #[props(default)] warn: bool,
 ) -> Element {
@@ -65,6 +67,7 @@ pub fn StatusBar(
             span { class: "status-bar__cell", {cell} }
             ZoomControls { zoom_percent, on_navigate }
             SnapSwitch { snap_on, on_toggle_snap }
+            {grid_control}
             if let Some(fps) = fps {
                 span { class: "status-bar__fps", {fps} }
             }
@@ -177,6 +180,7 @@ mod tests {
             snap_on: true,
             on_navigate: None,
             on_toggle_snap: None,
+            grid_control: None,
             hint: None,
             warn: false,
         })
@@ -191,6 +195,7 @@ mod tests {
             snap_on: true,
             on_navigate: None,
             on_toggle_snap: None,
+            grid_control: None,
             hint: None,
             warn: false,
         })
@@ -232,6 +237,7 @@ mod tests {
             snap_on: true,
             on_navigate: None,
             on_toggle_snap: None,
+            grid_control: None,
             hint: Some("Crie uma camada para desenhar.".to_owned()),
             warn: false,
         });
@@ -342,6 +348,7 @@ mod tests {
             snap_on,
             on_navigate: None,
             on_toggle_snap: None,
+            grid_control: None,
             hint: None,
             warn: false,
         })
@@ -361,6 +368,27 @@ mod tests {
         assert!(html.contains("aria-pressed=\"true\""), "{html}");
         assert!(html.contains("aria-label=\"Snap ligado\""), "{html}");
         assert!(html.contains(">snap</button>"), "{html}");
+    }
+
+    #[test]
+    fn grid_control_is_drawn_right_after_the_snap_switch() {
+        fn footer() -> Element {
+            rsx! {
+                StatusBar {
+                    tool: EditorTool::Select,
+                    cursor: None,
+                    frame_rate: FrameRateReadout::Waiting,
+                    grid_control: rsx! { span { "slot do grid" } },
+                }
+            }
+        }
+        let mut dom = VirtualDom::new(footer);
+        dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        let at = |text: &str| html.find(text).expect("the footer shows every part");
+        assert!(at("status-bar__snap") < at("slot do grid"), "{html}");
+        assert!(at("slot do grid") < at("status-bar__fps"), "{html}");
     }
 
     #[test]

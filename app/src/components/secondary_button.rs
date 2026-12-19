@@ -81,7 +81,8 @@ const fn text_button_class(destructive: bool) -> &'static str {
 }
 
 /// Botão de texto (`button.text-button`): sem contorno nem fundo, para a ação
-/// discreta de uma linha ("Restaurar", "Apagar de vez").
+/// discreta de uma linha ("Restaurar", "Apagar de vez"). Com `disabled`, não
+/// responde ao clique.
 ///
 /// # Examples
 ///
@@ -100,12 +101,14 @@ const fn text_button_class(destructive: bool) -> &'static str {
 pub fn TextButton(
     #[props(into)] label: String,
     #[props(default)] destructive: bool,
+    #[props(default)] disabled: bool,
     #[props(default)] onclick: Option<EventHandler<MouseEvent>>,
 ) -> Element {
     rsx! {
         button {
             class: text_button_class(destructive),
             r#type: "button",
+            disabled,
             onclick: move |event| {
                 if let Some(callback) = onclick {
                     callback.call(event);
@@ -179,12 +182,14 @@ mod tests {
         let quiet = render_text(TextButtonProps {
             label: "Restaurar".to_owned(),
             destructive: false,
+            disabled: false,
             onclick: None,
         });
         assert!(quiet.contains("class=\"text-button\""), "{quiet}");
         let destructive = render_text(TextButtonProps {
             label: "Apagar de vez".to_owned(),
             destructive: true,
+            disabled: false,
             onclick: None,
         });
         assert!(
@@ -192,5 +197,17 @@ mod tests {
             "{destructive}"
         );
         assert!(destructive.contains("type=\"button\""), "{destructive}");
+    }
+
+    #[test]
+    fn a_disabled_text_button_is_marked_so() {
+        let props = |disabled| TextButtonProps {
+            label: "Restaurar padrão".to_owned(),
+            destructive: false,
+            disabled,
+            onclick: None,
+        };
+        assert!(render_text(props(true)).contains(" disabled"));
+        assert!(!render_text(props(false)).contains(" disabled"));
     }
 }
