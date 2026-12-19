@@ -81,6 +81,14 @@ fn visible_spans(openings: &[Opening], segment: usize, length: f32) -> Vec<(f32,
     spans
 }
 
+/// As pontas do vão de `opening` no eixo da parede; `None` quando o segmento
+/// não existe.
+pub(crate) fn opening_gap(wall: &Wall, opening: &Opening) -> Option<(WorldPoint, WorldPoint)> {
+    let segment = wall.segments().nth(opening.segment)?;
+    let (from, to) = gap_of(opening, segment.length());
+    Some((point_at(segment, from), point_at(segment, to)))
+}
+
 fn gap_of(opening: &Opening, length: f32) -> (f32, f32) {
     let center = opening.center.get() * length;
     let half = opening.width.get() / 2.0;

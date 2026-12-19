@@ -10,6 +10,7 @@ use crate::render::{AssetCache, RenderAssets, RenderError, RenderView, render_re
 
 mod compose;
 mod encode;
+mod lorkarium;
 mod master;
 mod options;
 mod preview;
@@ -19,6 +20,7 @@ mod size;
 
 use compose::compose;
 use encode::encode;
+pub use lorkarium::{LorkariumError, LorkariumSummary, export_lorkarium, lorkarium_summary};
 pub use master::{export_master_image, master_image_size};
 pub use options::{AreaChoice, ExportOptions, ImageFormat, Quality, QualityError};
 pub use preview::{Preview, PreviewRequest, render_preview};
