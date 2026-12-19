@@ -23,7 +23,7 @@ Hub: [`../editor.md`](../editor.md). Documento, numeração e comandos: [`../cor
 - O digitado fica em `NoteDraft` e vira **um** `ReplaceNotes` ao sair do campo, em Ctrl+Enter, em "Fechar", no clique no mapa (antes do gesto, para o arraste nascer com a revisão nova), quando a nota deixa de ser a selecionada (efeito: ferramenta, camada, lista) e antes de sair do mapa ou fechar a janela ([`salvamento.md`](salvamento.md)). Texto igual não gera passo; nota que já não existe descarta o rascunho.
 - Esc (no campo ou na moldura) descarta o rascunho.
 - Acima de 2.000 caracteres: aviso, contador e `aria-invalid`, nenhum comando; "Fechar", Ctrl+Enter e o clique no mapa não fecham. Trocar de ferramenta ou camada fecha o cartão, mas o rascunho fica e volta se a mesma nota for reaberta (até outra nota ser digitada).
-- O campo para a propagação das teclas; o cartão, a de `mousedown`, `mousemove`, duplo clique, roda e menu de contexto. O `mouseup` sobe, para soltar um pan começado no mapa.
+- O campo para a propagação das teclas; o cartão, a de `resize` ([`armadilhas.md`](armadilhas.md)), `mousedown`, `mousemove`, duplo clique, roda e menu de contexto. O `mouseup` sobe, para soltar um pan começado no mapa.
 
 ## Seção Notas do painel
 
