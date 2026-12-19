@@ -20,6 +20,7 @@ mod placed_object;
 mod texture_ref;
 mod tint;
 mod wall;
+mod wall_cut;
 mod wall_edit;
 mod wall_mirror;
 
