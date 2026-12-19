@@ -8,7 +8,7 @@ A ferramenta Selecionar (V) pega formas da camada ativa, move, redimensiona pela
 
 - Só **formas**: traço e célula (itens do Chão sem `geometry().shape()`) são tinta e não entram no clique, na caixa, na seleção do `MapEditing` (`select` os descarta), nem na barra de estilo (o viewport os desenha como os outros itens, [`viewport.md`](viewport.md)).
 - Só a **camada ativa**: o gesto lê `layer(active_layer).shapes()` e a seleção do `MapEditing`. Camada travada, oculta ou ausente: o `ViewportPane` recebe `selects = false` (nenhum gesto) e a seleção é limpa. Sair da Selecionar também limpa a seleção (a barra de estilo some, ou vira "Próxima forma" com uma forma escolhida).
-- Clique: a forma **de cima** que pinta o ponto (`AreaFill::paints`, de trás para a frente; o buraco aberto pela borracha não a pega). Sem Shift, a forma que não estava selecionada vira a única (já selecionada: a seleção fica, para mover todas); com Shift, entra ou sai. Depois do clique numa forma o gesto é **mover**.
+- Clique: a forma **de cima** que pinta o ponto (`AreaFill::paints`, de trás para a frente; o buraco aberto pela borracha não a pega). Sem Shift, a forma que não estava selecionada vira a única, com o grupo dela (já selecionada: a seleção fica, para mover todas); com Shift, entra ou sai. Depois do clique numa forma o gesto é **mover**.
 - Clique no vazio: sem Shift limpa a seleção; o arraste vira **caixa de seleção**, que pega as formas cuja caixa (`bounds`) toca o retângulo, borda encostando conta (`WorldRect::intersects`); com Shift soma. Caixa de um ponto só (clique sem arrastar) não seleciona nada.
 - Alça: a até `HANDLE_REACH_PX` = 6 px **de tela** do centro de uma das 8 alças da caixa da seleção (a união das caixas das selecionadas) → **redimensionar**. A distância sai da `Camera`.
 - Mover: deslocamento = ponto − início; com snap efetivo (interruptor XOR Alt) arredondado a 0,5 célula pelo `snap_to_grid` do core (`(3,3)` → `(4,3; 3,2)` = `(1,5; 0)`; sem snap, `(1,3; 0,2)`).
@@ -16,6 +16,19 @@ A ferramenta Selecionar (V) pega formas da camada ativa, move, redimensiona pela
 - Soltar: mover com deslocamento ≠ 0 → um `ReplaceShapes` com cada forma `translated`; redimensionar → um `ReplaceShapes` com cada forma `fitted(caixa do início, caixa nova)`. Nos dois, `AreaFill::moved_to` leva os recortes junto. Geometria recusada pelo core (ou nada mudou) → nenhum comando.
 - Teclas na moldura (depois do histórico e antes do traço): Del/Backspace → `RemoveShapes` com os ids selecionados; Esc → limpa a seleção. Sem seleção, a tecla segue para os outros atalhos. Os campos do painel param a propagação, então nada disso vale com o foco num campo.
 - O cursor sair do viewport desiste do gesto (o documento não muda).
+
+## Grupo (`app/src/editor/grouping.rs`, sem UI)
+
+Vale para formas, paredes e objetos; luzes e notas não agrupam.
+
+- A unidade do clique é o grupo: clicar num membro não selecionado seleciona o grupo; Shift soma ou tira o grupo inteiro; a caixa que toca um membro o pega. Clicar num item **já selecionado** mantém a seleção (é o que deixa mover o item isolado). A abertura não entra em grupo.
+- Duplo clique com a Selecionar (`isolate_at`, chamado por `SelectionState::double_click`): num membro, seleciona só ele. Parede agrupada: o primeiro duplo clique isola; com ela já isolada, o seguinte divide o segmento.
+- `group_command(&MapEditing, &dyn IdSource) -> Option<EditCommand>`: 2+ selecionados → um `Replace*` com o mesmo `GroupId` novo (dois grupos viram um); menos de 2 ou já um grupo inteiro → `None`.
+- `ungroup_command(&MapEditing)`: solta todos os membros dos grupos tocados pela seleção; sem grupo → `None`.
+- `selected_group(&MapEditing) -> Option<GroupId>`: a seleção é exatamente um grupo inteiro (2+, sem abertura junto).
+- Mover, apagar, estilo e as demais ações valem só sobre o que está selecionado.
+- Na tela (`routes/editor/group_events.rs`): Ctrl+G agrupa e Ctrl+Shift+G desagrupa; com 2+ formas, paredes ou objetos a tecla nunca chega ao WebView2. No fim das barras da seleção (formas, paredes e a linha da tinta dos objetos), o botão "Agrupar" (2+ que não são um grupo) ou "Desagrupar" (grupo inteiro ou membro isolado, inclusive o grupo que sobrou com 1); item solto não tem botão. Salvamento parado ou camada recusando: sem atalho nem botão. Com um grupo inteiro, o título dos objetos é "Grupo de N objetos" e o rodapé diz "Duplo clique pega um item · Ctrl+Shift+G desagrupa".
+- Testes: `editor::grouping`, `routes::editor::tests::{grouping, group_keys}`.
 
 ## Gesto (`app/src/editor/selection_gesture.rs`, sem UI)
 
