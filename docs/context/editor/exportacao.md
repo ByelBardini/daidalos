@@ -4,7 +4,7 @@ Hub: [`../editor.md`](../editor.md). Regras do que vira imagem e do tamanho: [`.
 
 | Arquivo | O quê |
 | ------- | ----- |
-| `src/editor/export_options.rs` | Modelo sem UI: `FormatChoice`, `ExportMemory` (formato, qualidade, sem perdas, pixels, grid, iluminação; `remember(&ExportOptions)`), `ExportForm` (`summary`, `options`, `master`/`set_master`), `ExportSummary` (com `legend`), `visible_note_count`, `is_master_image`, `ExportRefusal`, `PIXEL_PRESETS`; fábricas de teste em `fixtures` |
+| `src/editor/export_options.rs` | Modelo sem UI: `FormatChoice`, `ExportMemory` (formato, qualidade, sem perdas, pixels, iluminação; `remember(&ExportOptions)`), `ExportForm` (`summary`, `options`, `grid`/`set_grid`, `master`/`set_master`), `ExportSummary` (com `legend`), `visible_note_count`, `is_master_image`, `ExportRefusal`, `PIXEL_PRESETS`; fábricas de teste em `fixtures` |
 | `src/editor/frame/export_dialog/` | `ExportDialog { map, memory, busy, locked, on_event }` e `ExportDialogEvent::{Export(ExportOptions), MarkArea, ClearArea, Close}`; `fields.rs` (campos, inclusive `MasterField`), `summary.rs` (tamanho, aviso, erro) |
 | `src/routes/editor/export_events.rs` | `ExportLink`: liga o botão, o Ctrl+E e o diálogo ao mapa e ao `ExportDriver` |
 | `src/editor/export_area_gesture.rs` | `ExportAreaDraft`: o gesto sem UI (arraste cria, 8 alças ajustam, `cancel_drag`) |
@@ -18,6 +18,7 @@ Hub: [`../editor.md`](../editor.md). Regras do que vira imagem e do tamanho: [`.
 
 - A região, o tamanho e o veredito saem de `export_region`, `ImageSize::of` e `verdict` do core; o app não refaz a conta.
 - Camadas começam marcadas se visíveis. Com área marcada no mapa, "Área marcada" já vem escolhida; sem área ela fica desligada (e uma área removida volta para o conteúdo).
+- A caixa "Grid" abre como o mapa (`map.grid().visible`): o que se vê é o que se exporta. Mudá-la vale só para aquela imagem, não altera o documento e fica **fora da `ExportMemory`** (ao voltar de "Marcar área", segue o mapa de novo).
 - "outro" aceita inteiro de 10 a 400 e recusa o resto no próprio campo; enquanto tem texto, nenhum valor pronto fica marcado.
 - "Exportar…" fica desligado sem região, acima do limite do formato, com "outro" recusado e com `busy` (exportação rodando). Imagem grande só avisa.
 - "Escuridão e luzes" só aparece com a iluminação do mapa ligada; a escolha lembrada vai nas opções mesmo assim (o core ignora com a luz desligada).

@@ -11,7 +11,7 @@ use crate::editor::pan_gesture::{PanGesture, wheel_zoom_factor};
 use crate::editor::viewport::{cell_under, screen_point_from, viewport_size_from};
 use crate::launch_options::SceneMode;
 
-/// O que o viewport e o painel Grid desenham: o fundo e o grid do documento;
+/// O que o viewport desenha em volta das camadas: o fundo e o grid do documento;
 /// sem documento (a cena de carga), os padrões do core.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct MapLook {

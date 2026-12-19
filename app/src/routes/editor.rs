@@ -7,6 +7,7 @@
 
 mod autosave;
 mod export_events;
+mod grid_events;
 mod layer_events;
 mod lighting_events;
 mod note_events;
@@ -14,6 +15,7 @@ mod note_list;
 mod open_map;
 mod paint_events;
 mod save_notice;
+mod status_hint;
 mod stress;
 mod style_dock;
 #[cfg(test)]
@@ -28,12 +30,16 @@ use dioxus::prelude::*;
 
 use self::autosave::{LeavePrompt, MapSaving, use_leave_guard, use_map_saving, use_opened_map};
 use self::export_events::use_export_link;
+use self::grid_events::use_grid_link;
 use self::layer_events::{active_opacity_percent, layer_rows, use_layer_events};
 use self::lighting_events::use_lighting_events;
 use self::note_events::NoteLink;
 use self::note_list::use_note_list;
 use self::paint_events::{paint_bar, paint_hint_key, paint_key};
 use self::save_notice::{SaveNotice, vertex_refusal_text};
+#[cfg(test)]
+use self::status_hint::blocked_hint;
+use self::status_hint::status_hint;
 use self::stress::{StressState, use_scene_mode};
 use self::style_dock::{NextStyle, Selected, style_bar, use_selection_style};
 use self::view_state::{MapLook, ViewState};
@@ -49,12 +55,12 @@ use crate::editor::frame::{
     ShapeStyle, SidePanels, StatusBar, TitleBar, TitleBarHistory, TitleCrumb, ToolBar, WallStyle,
 };
 use crate::editor::history_keys::{HistoryAction, history_action};
-use crate::editor::map_editing::{LayerBlock, LayerKind, MapEditing};
+use crate::editor::map_editing::{LayerKind, MapEditing};
 use crate::editor::navigation_keys::navigation_action;
 use crate::editor::pan_gesture::is_pan_key;
 use crate::editor::selection_gesture::selection_key;
 use crate::editor::tool::EditorTool;
-use crate::i18n::{MessageArg, Translator, use_translator};
+use crate::i18n::use_translator;
 use crate::state::SaveStatus;
 
 pub use self::autosave::MapSaveLink;
@@ -88,36 +94,6 @@ fn use_title_bar_history(editing: Signal<Option<MapEditing>>) -> Option<TitleBar
     })
 }
 
-/// O texto do rodapé quando a camada ativa recusa desenho e seleção.
-fn blocked_hint(translator: &Translator, block: &LayerBlock) -> String {
-    let (key, name) = match block {
-        LayerBlock::NoLayer => return translator.tr("editor-layer-blocked-none"),
-        LayerBlock::WrongKind {
-            name,
-            needs: LayerKind::Walls,
-        } => ("editor-layer-blocked-walls-only", name),
-        LayerBlock::WrongKind {
-            name,
-            needs: LayerKind::Floor,
-        } => ("editor-layer-blocked-floor-only", name),
-        LayerBlock::WrongKind {
-            name,
-            needs: LayerKind::Objects,
-        } => ("editor-layer-blocked-objects-only", name),
-        LayerBlock::WrongKind {
-            name,
-            needs: LayerKind::Lighting,
-        } => ("editor-layer-blocked-lighting-only", name),
-        LayerBlock::WrongKind {
-            name,
-            needs: LayerKind::Notes,
-        } => ("editor-layer-blocked-notes-only", name),
-        LayerBlock::Locked { name } => ("editor-layer-blocked-locked", name),
-        LayerBlock::Hidden { name } => ("editor-layer-blocked-hidden", name),
-    };
-    translator.tr_with(key, &[("name", MessageArg::from(name.as_str()))])
-}
-
 /// As ferramentas de camada que a barra desabilita: todas com o salvamento
 /// parado; senão, as que a camada ativa recusa (travada, oculta, ausente ou de
 /// outro tipo). Sem mapa em edição, nenhuma.
@@ -133,24 +109,6 @@ fn unavailable_tools(editing: Signal<Option<MapEditing>>, stopped: bool) -> Vec<
                     .is_some_and(|state| state.active_layer_block_for(*tool).is_some())
         })
         .collect()
-}
-
-/// O texto do rodapé: a edição parada pelo salvamento; o motivo da camada
-/// recusar edição; sem eles, com seleção, como mexer nela; senão, a dica da
-/// ferramenta (`None`).
-fn status_hint(
-    translator: &Translator,
-    stopped: bool,
-    block: Option<&LayerBlock>,
-    selection_hint: Option<&str>,
-) -> Option<String> {
-    if stopped {
-        return Some(translator.tr("editor-save-stopped-hint"));
-    }
-    if let Some(block) = block {
-        return Some(blocked_hint(translator, block));
-    }
-    selection_hint.map(|key| translator.tr(key))
 }
 
 /// A moldura do editor. Com `document`, o viewport desenha o fundo, as
@@ -203,7 +161,9 @@ fn status_hint(
 /// navegam; o snap nasce ligado e o rodapé o troca. Com
 /// [`SceneMode::Stress`](crate::launch_options::SceneMode::Stress) no contexto
 /// (a flag `--stress-scene`), desenha a cena de carga a 25 % e mostra o fps
-/// no rodapé. "Exportar" e Ctrl+E abrem o diálogo de exportar o mapa; a faixa
+/// no rodapé. O botão "grid" do rodapé muda cor, opacidade, espessura, traço e
+/// visibilidade do grid por comando (o arraste só mostra a prévia), e `#` o
+/// mostra ou oculta. "Exportar" e Ctrl+E abrem o diálogo de exportar o mapa; a faixa
 /// da exportação fica acima do rodapé.
 ///
 /// # Examples
@@ -247,7 +207,7 @@ fn EditorFrame(
             .as_ref()
             .map(|state| Rc::new(state.document().clone()))
     })();
-    let look = MapLook::of(map.as_deref());
+    let mut look = MapLook::of(map.as_deref());
     let content = map.as_deref().and_then(MapDocument::content_bounds);
     let mut active = use_signal(EditorTool::default);
     let block = editing
@@ -344,6 +304,9 @@ fn EditorFrame(
     let stress = StressState::use_new(mode);
     let leave = use_leave_guard(saving.clone());
     let export = use_export_link(editing, stopped);
+    let grid = use_grid_link(editing, stopped);
+    look.grid = grid.shown(look.grid);
+    let grid_control = grid.control(map.as_deref().map(MapDocument::grid));
     let path = leave.guard_path(path);
     let map_name = map
         .as_deref()
@@ -360,7 +323,7 @@ fn EditorFrame(
             tabindex: "-1",
             onmounted: move |event| note_link.frame_mounted(&event),
             onkeydown: move |event| {
-                if export.takes_key(&event) {
+                if export.takes_key(&event) || grid.takes_key(&event) {
                     tip_shown.set(false);
                     return;
                 }
@@ -485,6 +448,7 @@ fn EditorFrame(
                 zoom_percent: (view.camera)().zoom_percent(),
                 frame_rate: stress.readout(),
                 snap_on: snap_on(),
+                grid_control,
                 on_navigate: move |action| view.navigate(action, content),
                 on_toggle_snap: move |()| snap_on.toggle(),
                 hint,

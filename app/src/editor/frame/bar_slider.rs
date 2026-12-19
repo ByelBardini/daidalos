@@ -1,4 +1,5 @@
-//! O controle deslizante das barras sobre o viewport (Dispersão e Luz).
+//! O controle deslizante das barras sobre o viewport (Dispersão e Luz) e do
+//! popover do grid.
 
 use dioxus::prelude::*;
 
@@ -16,6 +17,7 @@ pub(super) struct Track {
 #[component]
 pub(super) fn BarSlider(
     track: Track,
+    #[props(default)] disabled: bool,
     on_slide: EventHandler<f32>,
     #[props(default)] on_release: Option<EventHandler<f32>>,
 ) -> Element {
@@ -24,6 +26,7 @@ pub(super) fn BarSlider(
         input {
             class: "slider object-bar__slider",
             r#type: "range",
+            disabled,
             min: "{track.min}",
             max: "{track.max}",
             step: "{track.step}",

@@ -1638,6 +1638,120 @@ kbd {
   font-family: var(--font-sans);
 }
 
+/* O grid no rodapé (editor/frame/grid_control.rs e grid_popover.rs): o botão
+   e o popover, que abre para cima. */
+.grid-control {
+  position: relative;
+}
+
+.grid-control__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  background: var(--color-muted);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  font: inherit;
+  color: var(--color-foreground);
+  cursor: pointer;
+}
+
+.grid-control__button .icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* A seta aponta para cima, de onde o popover sai, e vira com ele aberto. */
+.grid-control__chevron {
+  display: inline-flex;
+  color: var(--color-muted-foreground);
+  transform: rotate(180deg);
+}
+
+.grid-control__button[aria-expanded='true'] .grid-control__chevron {
+  transform: none;
+}
+
+.grid-control__button:hover:enabled,
+.grid-control__button[aria-expanded='true'] {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.grid-control__button:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+
+/* Acima das barras sobre o viewport: o clique nelas também fecha. */
+.grid-popover__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+}
+
+.grid-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  width: 264px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font: 13px/1.4 var(--font-sans);
+  color: var(--color-label);
+}
+
+.grid-popover__title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-muted-foreground);
+}
+
+.grid-popover__row {
+  display: grid;
+  grid-template-columns: 74px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+.grid-popover__row .slider {
+  width: 100%;
+  min-width: 0;
+}
+
+.grid-popover__color {
+  position: relative;
+  justify-self: start;
+}
+
+/* O seletor de cor abre ao lado do popover, não por cima dele. */
+.grid-popover__color .color-popover {
+  top: auto;
+  bottom: -100px;
+  left: 188px;
+}
+
+.grid-popover__row .segmented {
+  grid-column: 2 / -1;
+  justify-self: start;
+}
+
+.grid-popover__foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
 /* Campos (components/text_field.rs): rótulo acima, erro em linha */
 .form-field {
   display: flex;
@@ -1983,6 +2097,12 @@ kbd {
 
 .text-button--destructive {
   color: var(--color-destructive-text);
+}
+
+.text-button:disabled {
+  color: var(--color-muted-foreground);
+  opacity: var(--opacity-disabled);
+  cursor: default;
 }
 
 /* Diálogo (components/dialog.rs): card com borda, sem sombra nem desfoque */

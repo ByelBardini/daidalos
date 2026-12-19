@@ -230,6 +230,7 @@ pub(super) fn MasterField(mut form: Signal<ExportForm>, notes: usize) -> Element
 pub(super) fn LayerFields(mut form: Signal<ExportForm>, map: MapDocument) -> Element {
     let translator = use_translator();
     let choices = form.read().choices;
+    let grid = form.read().grid();
     rsx! {
         span { class: "export__label", {translator.tr("export-layers")} }
         for layer in map.layers().iter().rev().filter(|layer| offers_in_export(layer)) {
@@ -247,9 +248,9 @@ pub(super) fn LayerFields(mut form: Signal<ExportForm>, map: MapDocument) -> Ele
         }
         span { class: "export__label", {translator.tr("export-in-image")} }
         CheckboxField {
-            checked: choices.grid,
+            checked: grid,
             label: translator.tr("export-grid"),
-            onchange: move |grid| form.write().choices.grid = grid,
+            onchange: move |grid| form.write().set_grid(grid),
         }
         if map.lighting().enabled {
             CheckboxField {

@@ -26,7 +26,7 @@ pub enum FormatChoice {
     Webp,
 }
 
-/// As escolhas lembradas enquanto o app está aberto. Camadas e área não
+/// As escolhas lembradas enquanto o app está aberto. Camadas, área e grid não
 /// entram: saem sempre do mapa.
 ///
 /// # Examples
@@ -37,7 +37,7 @@ pub enum FormatChoice {
 /// let memory = ExportMemory::default();
 /// assert_eq!(memory.format, FormatChoice::Png);
 /// assert_eq!(memory.pixels_per_cell.get(), 70.0);
-/// assert!(memory.grid && memory.lighting);
+/// assert!(memory.lighting);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ExportMemory {
@@ -49,8 +49,6 @@ pub struct ExportMemory {
     pub lossless: bool,
     /// Resolução da imagem.
     pub pixels_per_cell: PixelsPerCell,
-    /// Se o grid sai na imagem.
-    pub grid: bool,
     /// Se a escuridão e as luzes saem na imagem.
     pub lighting: bool,
 }
@@ -62,7 +60,6 @@ impl Default for ExportMemory {
             quality: Quality::DEFAULT,
             lossless: false,
             pixels_per_cell: PixelsPerCell::DEFAULT,
-            grid: true,
             lighting: true,
         }
     }
@@ -89,7 +86,7 @@ impl ExportMemory {
     /// };
     /// let memory = ExportMemory::default().remember(&options);
     /// assert_eq!(memory.format, FormatChoice::Webp);
-    /// assert!(memory.lossless && !memory.grid);
+    /// assert!(memory.lossless);
     /// ```
     #[must_use]
     pub fn remember(self, options: &ExportOptions) -> Self {
@@ -104,7 +101,6 @@ impl ExportMemory {
             quality,
             lossless,
             pixels_per_cell: options.pixels_per_cell,
-            grid: options.grid,
             lighting: options.lighting,
         }
     }
@@ -169,17 +165,18 @@ pub enum ExportRefusal {
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExportForm {
-    /// Formato, qualidade, sem perdas, pixels prontos, grid e iluminação.
+    /// Formato, qualidade, sem perdas, pixels prontos e iluminação.
     pub choices: ExportMemory,
     custom_pixels: String,
     layers: Vec<LayerId>,
     area: AreaChoice,
+    grid: bool,
     master: bool,
 }
 
 impl ExportForm {
     /// Camadas visíveis marcadas (as de Notas nunca); a área marcada do mapa, se houver, já
-    /// escolhida.
+    /// escolhida; o grid como o mapa o mostra.
     #[must_use]
     pub fn new(map: &MapDocument, memory: ExportMemory) -> Self {
         let visible = map
@@ -198,8 +195,46 @@ impl ExportForm {
             custom_pixels,
             layers: visible.map(Layer::id).collect(),
             area,
+            grid: map.grid().visible,
             master: false,
         }
+    }
+
+    /// Se o grid sai na imagem. Nunca vem da memória: cada diálogo segue o
+    /// mapa.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::editor::export_options::{ExportForm, ExportMemory};
+    /// use daidalos_core::document::{DocumentName, MapDocument};
+    ///
+    /// let map = MapDocument::new(DocumentName::new("Cripta")?);
+    /// let form = ExportForm::new(&map, ExportMemory::default());
+    /// assert_eq!(form.grid(), map.grid().visible);
+    /// # Ok::<(), daidalos_core::document::DocumentNameError>(())
+    /// ```
+    #[must_use]
+    pub fn grid(&self) -> bool {
+        self.grid
+    }
+
+    /// Marca ou desmarca "Grid" só para esta imagem; o mapa não muda.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_app::editor::export_options::{ExportForm, ExportMemory};
+    /// use daidalos_core::document::{DocumentName, MapDocument};
+    ///
+    /// let map = MapDocument::new(DocumentName::new("Cripta")?);
+    /// let mut form = ExportForm::new(&map, ExportMemory::default());
+    /// form.set_grid(false);
+    /// assert!(!form.grid() && map.grid().visible);
+    /// # Ok::<(), daidalos_core::document::DocumentNameError>(())
+    /// ```
+    pub fn set_grid(&mut self, grid: bool) {
+        self.grid = grid;
     }
 
     /// Se sai a imagem do mestre. Nunca vem da memória: cada diálogo começa sem.
@@ -333,7 +368,7 @@ impl ExportForm {
             format: self.choices.image_format(),
             pixels_per_cell,
             layers,
-            grid: self.choices.grid,
+            grid: self.grid,
             lighting: self.choices.lighting,
             area: self.area(map),
         }
@@ -401,6 +436,13 @@ pub(crate) mod fixtures {
         let layer = LayerId::FIRST;
         run(&mut map, EditCommand::AddShape { layer, shape });
         map
+    }
+
+    /// O mesmo mapa com o grid oculto, como o documento salvo o traria.
+    pub(crate) fn hide_grid(map: &MapDocument) -> MapDocument {
+        let mut saved = serde_json::to_value(map).expect("a map serializes");
+        saved["grid"]["visible"] = false.into();
+        serde_json::from_value(saved).expect("a saved map loads")
     }
 
     /// Põe uma nota com cada texto na camada de Notas do mapa novo.

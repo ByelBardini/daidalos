@@ -9,6 +9,7 @@ Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a 
 | `Camera` (mundo ↔ tela, pan, zoom, `fit`, `centered_on`) e a navegação pelo teclado e pelo rodapé | [`camera.md`](editor/camera.md) |
 | `EditorTool` e atalhos, a moldura (`EditorScreen`/`EditorFrame`, teclado, barra de título, onde mora cada parte) e a rota `/maps/:id` | [`moldura.md`](editor/moldura.md) |
 | `Viewport` (fundo, camadas, grid, culling) e o gesto de pan e zoom | [`viewport.md`](editor/viewport.md) |
+| Grid: botão do rodapé, popover, prévia do arraste, `SetGrid` e o atalho `#` | [`grid.md`](editor/grid.md) |
 | Paredes, portas e janelas: ferramentas, seleção, vértices, edição da abertura e o SVG | [`paredes.md`](editor/paredes.md) |
 | `MapEditing` (histórico, revisão, camada ativa, seleção, bloqueio), Ctrl+Z/Y e o painel Camadas | [`edicao.md`](editor/edicao.md) |
 | Retângulo, Elipse e Polígono: snap XOR Alt, prévia, barra de estilo, seletor de cor e aba Textura (com os kits) | [`desenho.md`](editor/desenho.md) |

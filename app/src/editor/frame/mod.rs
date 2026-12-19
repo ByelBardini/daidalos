@@ -9,6 +9,8 @@ mod bar_slider;
 mod color_popover;
 mod export_area_bar;
 mod export_dialog;
+mod grid_control;
+mod grid_popover;
 mod hsv;
 mod layers_panel;
 mod light_bar;
@@ -34,6 +36,8 @@ pub use area_bar::{AreaBar, AreaBarProps, AreaShapeChoice, AreaShapeChoiceProps}
 pub use color_popover::{ColorPopover, ColorPopoverProps};
 pub use export_area_bar::{ExportAreaBar, ExportAreaBarAction, ExportAreaBarProps};
 pub use export_dialog::{ExportDialog, ExportDialogEvent, ExportDialogProps};
+pub use grid_control::{GridControl, GridControlProps};
+pub use grid_popover::{GridPopover, GridPopoverProps};
 pub use hsv::{Hsv, track_fraction};
 pub use layers_panel::{
     LayerRow, LayersPanel, LayersPanelEvent, LayersPanelProps, drop_index, next_layer_name,
