@@ -73,7 +73,7 @@ editor-tool-area-light = Área de luz
 editor-tool-area-light-hint = Arraste para desenhar a área
 editor-tool-note = Nota
 editor-tool-note-hint = Clique para pôr uma nota · arraste um pino para mover · Alt inverte o snap
-editor-note-selection-hint = Arraste para mover · Del apaga
+editor-note-selection-hint = Arraste para mover · Del apaga · Ctrl+C copia
 editor-panel-notes = Notas
 editor-notes-list = Notas do mapa
 editor-notes-untitled = Sem texto
@@ -263,18 +263,18 @@ editor-selection-count = { $count ->
     [one] 1 forma selecionada
    *[other] { $count } formas selecionadas
 }
-editor-selection-hint = Arraste uma alça para redimensionar · Shift soma à seleção · Del apaga
+editor-selection-hint = Arraste uma alça para redimensionar · Shift soma à seleção · Del apaga · Ctrl+C copia
 
 editor-wall-selection-count = { $count ->
     [one] 1 parede selecionada
    *[other] { $count } paredes selecionadas
 }
-editor-wall-selection-hint = Arraste um ponto para mover · duplo clique no segmento divide · Del apaga o ponto ou a parede
+editor-wall-selection-hint = Arraste um ponto para mover · duplo clique no segmento divide · Del apaga o ponto ou a parede · Ctrl+C copia
 editor-opening-selection-count = { $count ->
     [one] 1 abertura selecionada
    *[other] { $count } aberturas selecionadas
 }
-editor-opening-selection-hint = Arraste uma ponta para mudar a largura · arraste o meio para deslizar · Del apaga
+editor-opening-selection-hint = Arraste uma ponta para mudar a largura · arraste o meio para deslizar · Del apaga · Ctrl+C copia
 editor-light-selection-count = { $count ->
     [one] 1 luz selecionada
    *[other] { $count } luzes selecionadas
@@ -284,8 +284,8 @@ editor-area-selection-count = { $count ->
    *[other] { $count } áreas selecionadas
 }
 editor-lighting-selection-count = { $count } itens selecionados
-editor-light-selection-hint = Arraste para mover · Ctrl+D duplica · Del apaga
-editor-area-selection-hint = Arraste para mover · alças redimensionam · Ctrl+D duplica · Del apaga
+editor-light-selection-hint = Arraste para mover · Ctrl+D duplica · Del apaga · Ctrl+C copia
+editor-area-selection-hint = Arraste para mover · alças redimensionam · Ctrl+D duplica · Del apaga · Ctrl+C copia
 editor-vertex-does-not-fit = Esse ponto não vai até lá: { $kind ->
     [window] a janela
    *[door] a porta
@@ -402,7 +402,7 @@ editor-object-selection-count = { $count ->
     [one] 1 objeto selecionado
    *[other] { $count } objetos selecionados
 }
-editor-object-selection-hint = Arraste para mover · cantos escalam · alça redonda gira · Ctrl+D duplica · Del apaga
+editor-object-selection-hint = Arraste para mover · cantos escalam · alça redonda gira · Ctrl+D duplica · Del apaga · Ctrl+C copia
 object-panel-title = Objetos
 object-search = Buscar objeto
 object-search-placeholder = Buscar objeto…
@@ -498,3 +498,17 @@ object-rede = Rede
 object-caixas-empilhadas = Caixas empilhadas
 object-bebedouro = Bebedouro
 object-canteiro = Canteiro
+
+## Recusas de copiar e colar (rodapé)
+
+editor-paste-no-layer = Nada colado: não há camada de { $kind ->
+    [walls] paredes
+    [objects] objetos
+    [lighting] iluminação
+    [notes] notas
+   *[floor] chão
+} visível e destravada.
+editor-paste-no-wall = Passe o cursor sobre uma parede para colar a porta ou janela.
+editor-paste-no-room = A porta ou janela não cabe nesse trecho.
+editor-copy-many-openings = Copie uma porta ou janela por vez.
+editor-paste-out-of-world = Nada colado: ficaria fora do mapa.

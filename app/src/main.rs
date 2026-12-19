@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use daidalos_app::editor::clipboard::Clipboard;
 use daidalos_app::editor::export_options::ExportMemory;
 use daidalos_app::i18n::Translator;
 use daidalos_app::launch_options::{LaunchOptions, SceneMode};
@@ -205,6 +206,8 @@ fn pt_br_translator() -> Translator {
 #[component]
 fn App() -> Element {
     let _ = use_desktop_window_chrome();
+    // Na raiz: o copiado sobrevive à troca de mapa.
+    use_context_provider(|| Signal::new(Clipboard::default()));
     rsx! {
         ThemeHead {}
         UpdateHost {

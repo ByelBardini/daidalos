@@ -6,6 +6,7 @@
 //! medidor de fps.
 
 mod autosave;
+mod clipboard_events;
 mod export_events;
 mod grid_events;
 mod layer_events;
@@ -29,6 +30,7 @@ use daidalos_core::document::{MapDocument, OpeningKind};
 use dioxus::prelude::*;
 
 use self::autosave::{LeavePrompt, MapSaving, use_leave_guard, use_map_saving, use_opened_map};
+use self::clipboard_events::{ClipboardTargets, use_clipboard};
 use self::export_events::use_export_link;
 use self::grid_events::use_grid_link;
 use self::layer_events::{active_opacity_percent, layer_rows, use_layer_events};
@@ -163,7 +165,9 @@ fn unavailable_tools(editing: Signal<Option<MapEditing>>, stopped: bool) -> Vec<
 /// (a flag `--stress-scene`), desenha a cena de carga a 25 % e mostra o fps
 /// no rodapé. O botão "grid" do rodapé muda cor, opacidade, espessura, traço e
 /// visibilidade do grid por comando (o arraste só mostra a prévia), e `#` o
-/// mostra ou oculta. "Exportar" e Ctrl+E abrem o diálogo de exportar o mapa; a faixa
+/// mostra ou oculta. Ctrl+C, X, V e D copiam, recortam, colam no cursor (ou no
+/// centro da vista) e duplicam a seleção. "Exportar" e Ctrl+E abrem o diálogo de
+/// exportar o mapa; a faixa
 /// da exportação fica acima do rodapé.
 ///
 /// # Examples
@@ -300,6 +304,16 @@ fn EditorFrame(
         .or_else(|| paints.map(|tool| paint_bar(painting, tool)));
     let mode = use_scene_mode();
     let view = ViewState::use_new(mode);
+    let clipboard = use_clipboard(&ClipboardTargets {
+        editing,
+        view,
+        snap_on,
+        active,
+        note_link,
+    });
+    let not_pasted = clipboard.refusal_text(&translator);
+    let warn = warn || not_pasted.is_some();
+    let hint = not_pasted.or(hint);
     let note_list = use_note_list(editing, active, view, stopped);
     let stress = StressState::use_new(mode);
     let leave = use_leave_guard(saving.clone());
@@ -322,6 +336,7 @@ fn EditorFrame(
             // em qualquer clique dentro dela (tabindex -1 fica fora do Tab).
             tabindex: "-1",
             onmounted: move |event| note_link.frame_mounted(&event),
+            onmousedown: move |_| clipboard.dismiss(),
             onkeydown: move |event| {
                 if export.takes_key(&event) || grid.takes_key(&event) {
                     tip_shown.set(false);
@@ -347,6 +362,10 @@ fn EditorFrame(
                     return;
                 }
                 if event.key() == Key::Escape && scatter.cancel() {
+                    return;
+                }
+                if clipboard.takes_key(&event, stopped) {
+                    tip_shown.set(false);
                     return;
                 }
                 if let Some(key) = selection_key(&event.key())

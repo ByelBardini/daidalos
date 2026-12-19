@@ -42,6 +42,8 @@ pub(super) struct ViewState {
     pub(super) size: Signal<ViewportSize>,
     pub(super) pan: Signal<PanGesture>,
     pub(super) cursor: Signal<Option<CellCoord>>,
+    /// Onde o ponteiro esteve por último; só vale com `cursor`.
+    pointer: Signal<Option<ScreenPoint>>,
 }
 
 impl ViewState {
@@ -51,6 +53,7 @@ impl ViewState {
             size: use_signal(empty_viewport),
             pan: use_signal(PanGesture::default),
             cursor: use_signal(|| None),
+            pointer: use_signal(|| None),
         }
     }
 
@@ -63,12 +66,25 @@ impl ViewState {
             Err(error) => tracing::warn!(%error, "pan delta out of range"),
         }
         self.cursor.set(cell_under((self.camera)(), at).ok());
+        self.pointer.set(Some(at));
     }
 
     pub(super) fn zoom_wheel(mut self, at: ScreenPoint, delta_y: f32) {
         let factor = wheel_zoom_factor(delta_y);
         warn_on_error(self.camera.write().zoom_at(at, factor));
         self.cursor.set(cell_under((self.camera)(), at).ok());
+        self.pointer.set(Some(at));
+    }
+
+    /// Onde o Ctrl+V cai: o ponto sob o cursor; com ele fora do viewport, o
+    /// centro da vista.
+    pub(super) fn paste_point(self) -> Option<WorldPoint> {
+        let over = self.cursor.peek().and(*self.pointer.peek());
+        let at = paste_screen_point(over, *self.size.peek())?;
+        let point = self.camera.peek().screen_to_world(at);
+        point
+            .inspect_err(|error| tracing::warn!(%error, "paste point outside the world"))
+            .ok()
     }
 
     /// Aplica a navegação do teclado ou do rodapé; `content` é a caixa das
@@ -100,6 +116,16 @@ impl ViewState {
         }
         "editor-viewport"
     }
+}
+
+/// O ponteiro sobre o viewport ou, sem ele, o meio do viewport.
+fn paste_screen_point(over: Option<ScreenPoint>, size: ViewportSize) -> Option<ScreenPoint> {
+    over.or_else(|| {
+        let (width, height) = size.sides();
+        ScreenPoint::new(width / 2.0, height / 2.0)
+            .inspect_err(|error| tracing::warn!(%error, "viewport center outside the screen"))
+            .ok()
+    })
 }
 
 /// A câmera ao abrir: a origem no canto a 100 %; na cena de carga, 25 %
@@ -139,4 +165,20 @@ pub(super) fn pointer_at(event: &impl InteractionElementOffset) -> Option<Screen
     screen_point_from(point.x, point.y)
         .inspect_err(|error| tracing::warn!(%error, "pointer outside the screen"))
         .ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pasting_uses_the_pointer_and_falls_back_to_the_middle_of_the_view() {
+        let size = ViewportSize::new(800.0, 600.0).expect("valid size");
+        let over = ScreenPoint::new(10.0, 20.0).expect("finite");
+        assert_eq!(paste_screen_point(Some(over), size), Some(over));
+        assert_eq!(
+            paste_screen_point(None, size),
+            ScreenPoint::new(400.0, 300.0).ok()
+        );
+    }
 }

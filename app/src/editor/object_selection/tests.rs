@@ -1,6 +1,7 @@
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{
-    LayerId, ObjectAssetId, ObjectId, ObjectRef, ObjectScale, ObjectSize, PlacedObject, Rotation,
+    GroupId, LayerId, ObjectAssetId, ObjectId, ObjectRef, ObjectScale, ObjectSize, PlacedObject,
+    Rotation,
 };
 use daidalos_core::geometry::{PixelsPerCell, WorldPoint};
 use dioxus::prelude::{Key, Modifiers};
@@ -245,6 +246,40 @@ fn duplicating_offsets_half_a_cell_and_selects_the_copies() {
     near(objects[0].position, 6.5, 2.5);
     assert_ne!(objects[0].id, id(2));
     assert_eq!(edit.select, Some(vec![objects[0].id]));
+}
+
+/// As cópias que o Ctrl+D acrescentaria.
+fn copies_of(objects: &[PlacedObject], selected: &[ObjectId]) -> Vec<PlacedObject> {
+    let ids = SequentialIdSource::default();
+    let edit = ObjectAction::Duplicate.edit(LayerId::FIRST, of(objects, selected), Some(&ids));
+    match edit.map(|edit| edit.command) {
+        Some(EditCommand::AddObjects { objects, .. }) => objects,
+        _ => Vec::new(),
+    }
+}
+
+fn grouped_pair() -> Vec<PlacedObject> {
+    let mut objects = pair();
+    for object in &mut objects {
+        object.group = Some(GroupId::from_uuid(Uuid::from_u128(7_000)));
+    }
+    objects
+}
+
+#[test]
+fn duplicating_a_group_makes_a_new_group_that_leaves_the_original_alone() {
+    let objects = grouped_pair();
+    let copies = copies_of(&objects, &[id(1), id(2)]);
+    let new = copies[0].group;
+    assert!(new.is_some() && new != objects[0].group, "{new:?}");
+    assert_eq!(copies[1].group, new);
+}
+
+#[test]
+fn duplicating_one_member_leaves_the_copy_without_group() {
+    let copies = copies_of(&grouped_pair(), &[id(2)]);
+    assert_eq!(copies.len(), 1);
+    assert_eq!(copies[0].group, None);
 }
 
 #[test]

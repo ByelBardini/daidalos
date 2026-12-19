@@ -127,6 +127,10 @@ impl IdSource for SequentialIdSource {
         daidalos_core::document::NoteId::from_uuid(self.next_uuid())
     }
 
+    fn group_id(&self) -> daidalos_core::document::GroupId {
+        daidalos_core::document::GroupId::from_uuid(self.next_uuid())
+    }
+
     fn map_id(&self) -> daidalos_api::library::MapId {
         daidalos_api::library::MapId::new(self.next_uuid().to_string())
     }

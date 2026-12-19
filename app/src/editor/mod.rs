@@ -5,6 +5,7 @@ pub mod area_drawing;
 pub mod brush_stroke;
 pub mod camera;
 pub mod cell_painting;
+pub mod clipboard;
 pub mod erasing;
 pub mod export_area_gesture;
 pub mod export_options;
