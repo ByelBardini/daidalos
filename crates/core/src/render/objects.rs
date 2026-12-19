@@ -1,5 +1,5 @@
 //! Os objetos de uma camada: a imagem esticada na caixa girada do objeto, com
-//! espelhamento e amostra bilinear. A conta parte da posição do pixel na imagem,
+//! espelhamento, amostra bilinear e a tinta dele. A conta parte da posição do pixel na imagem,
 //! então não muda com o ladrilho.
 
 use tiny_skia::{Path, PathBuilder};
@@ -8,7 +8,7 @@ use super::Surface;
 use super::assets::AssetCache;
 use super::canvas::Projection;
 use super::paint::{Mips, fixed, mixed, texel};
-use crate::document::PlacedObject;
+use crate::document::{PlacedObject, Tint};
 use crate::texture::Bitmap;
 
 pub(super) fn draw(
@@ -71,7 +71,20 @@ fn stamp(surface: &mut Surface<'_>, object: &PlacedObject, image: &Mips) {
     };
     let placement = Placement::of(object, surface.projection);
     let bitmap = image.level_for(placement.longest_side());
-    surface.paint(&outline, |x, y| sample(bitmap, placement.unit(x, y)));
+    surface.paint(&outline, |x, y| {
+        tinted(sample(bitmap, placement.unit(x, y)), object.tint)
+    });
+}
+
+/// A amostra com a tinta do objeto. A conta é linear, então vale com o alfa já
+/// multiplicado, que fica como está.
+fn tinted(sample: [u8; 4], tint: Option<Tint>) -> [u8; 4] {
+    let Some(tint) = tint else {
+        return sample;
+    };
+    let [red, green, blue, alpha] = sample;
+    let [red, green, blue] = tint.apply([red, green, blue]);
+    [red, green, blue, alpha]
 }
 
 fn outline_of_box(object: &PlacedObject, projection: Projection) -> Option<Path> {
@@ -110,8 +123,8 @@ fn clamped(unit: f64, texels: u32) -> (u32, u32, u16) {
 #[cfg(test)]
 mod tests {
     use crate::document::{
-        LayerId, MAP_BACKGROUND_DEFAULT, ObjectAssetId, ObjectId, ObjectRef, ObjectScale,
-        ObjectSize, Paint, PlacedObject, Rotation, Wall, WallId, WallThickness,
+        Color, LayerId, MAP_BACKGROUND_DEFAULT, ObjectAssetId, ObjectId, ObjectRef, ObjectScale,
+        ObjectSize, Paint, PlacedObject, Rotation, Tint, TintStrength, Wall, WallId, WallThickness,
     };
     use crate::render::tests::{BLUE, RED, Scene, assert_same_pixels, opaque, pixel, point};
     use crate::render::{AssetCache, RenderReport, TileRect, render_report};
@@ -258,6 +271,68 @@ mod tests {
         let mut turned = object(2.7, 1.3);
         turned.rotation = Rotation::new(33.0).unwrap();
         let scene = with_green_wall_across(scene_with(turned, 2));
+        let whole = scene.whole();
+        for left in (0..100).step_by(7) {
+            for top in (0..100).step_by(7) {
+                let part = scene.tile(TileRect {
+                    x: left,
+                    y: top,
+                    width: 7.min(100 - left),
+                    height: 7.min(100 - top),
+                });
+                assert_same_pixels(&whole, &part, (left, top));
+            }
+        }
+    }
+
+    fn tinted(red: u8, green: u8, blue: u8, strength: f32) -> PlacedObject {
+        let mut object = object(2.0, 1.0);
+        object.tint = Some(Tint {
+            color: Color::rgb(red, green, blue),
+            strength: TintStrength::new(strength).unwrap(),
+        });
+        object
+    }
+
+    /// A cena de [`scene_with`] com os dois pixels da imagem trocados.
+    fn scene_of_pixels(object: PlacedObject, pixels: [[u8; 4]; 2]) -> Scene {
+        let mut scene = scene_with(object, 2);
+        let bytes = png_of(2, &pixels);
+        scene.assets.images.insert(asset("mesa"), bytes);
+        scene
+    }
+
+    #[test]
+    fn full_green_tint_turns_a_red_and_blue_image_black() {
+        let tile = scene_with(tinted(0, 255, 0, 1.0), 2).whole();
+        assert_eq!(pixel(&tile, 33, 50), [0, 0, 0, 255]);
+        assert_eq!(pixel(&tile, 66, 50), [0, 0, 0, 255]);
+        assert_eq!(pixel(&tile, 28, 50), background());
+    }
+
+    #[test]
+    fn half_green_tint_halves_the_red_and_blue_channels() {
+        let tile = scene_with(tinted(0, 255, 0, 0.5), 2).whole();
+        assert_eq!(pixel(&tile, 33, 50), [100, 0, 0, 255]);
+        assert_eq!(pixel(&tile, 66, 50), [0, 0, 100, 255]);
+    }
+
+    #[test]
+    fn tinting_keeps_the_transparency_of_the_image() {
+        let pixels = [[200, 100, 50, 0], [200, 100, 50, 128]];
+        let tile = scene_of_pixels(tinted(0, 0, 0, 1.0), pixels).whole();
+        let black = [[0, 0, 0, 0], [0, 0, 0, 128]];
+        let expected = scene_of_pixels(object(2.0, 1.0), black).whole();
+        assert_eq!(pixel(&tile, 33, 50), background());
+        assert_eq!(pixel(&tile, 66, 50), pixel(&expected, 66, 50));
+        assert_ne!(pixel(&tile, 66, 50), background());
+    }
+
+    #[test]
+    fn tinted_object_is_identical_in_small_tiles() {
+        let mut turned = tinted(74, 127, 208, 0.6);
+        turned.rotation = Rotation::new(33.0).unwrap();
+        let scene = scene_with(turned, 2);
         let whole = scene.whole();
         for left in (0..100).step_by(7) {
             for top in (0..100).step_by(7) {

@@ -46,7 +46,7 @@ O decode da imagem mora em `src/texture/decode.rs` (`decode_rgba -> Option<Bitma
 
 - Parede: junta em miter, ponta reta, mínimo 0,5 px; por cima de cada uma, as portas e janelas dela. Parede **fechada e sem vãos** fecha o caminho, com junta também no canto de fechamento (a `polyline` da tela deixa um dente ali).
 - Porta `#8b6a46`, janela `#9fc4cf` com a linha central (os `--color-map-door`/`--color-map-glass` do tema, repetidos como constantes); contorno na cor de reserva da parede, 1,5 px a 70 px por célula, proporcional nas outras.
-- Objeto: `translate · rotate · scale(±largura, ±altura)`, amostra bilinear presa à borda da imagem, redução pela metade quando muito menor. Sem imagem, não sai (o marcador "?" é do editor).
+- Objeto: `translate · rotate · scale(±largura, ±altura)`, amostra bilinear presa à borda da imagem, redução pela metade quando muito menor. Sem imagem, não sai (o marcador "?" é do editor). Objeto com `tint`: o RGB de cada amostra passa por `Tint::apply` (`Tint::factors`), o alfa fica; a conta é linear, então vale com o alfa pré-multiplicado.
 - Grid: por cima de tudo, cor, opacidade, estilo e espessura do documento (mínimo 0,5 px); um caminho só, para o cruzamento não somar. Pontilhado "largura, 2 × largura" contado do canto da área.
 
 ## Iluminação
