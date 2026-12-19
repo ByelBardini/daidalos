@@ -5,9 +5,11 @@ use daidalos_core::document::{Paint, Wall, WallError, WallId, WallThickness};
 use daidalos_core::geometry::WorldPoint;
 use dioxus::prelude::*;
 
+use super::arrange_buttons::ArrangeButtons;
 use super::shape_style::MAP_PALETTE;
 use super::style_bar::{ColorSwatch, SwatchKeys};
 use super::texture_tab::provide_texture_session;
+use crate::editor::shape_actions::ArrangeAction;
 use crate::i18n::use_translator;
 
 /// As espessuras que a barra oferece, em células, com a chave Fluent do nome e
@@ -109,8 +111,8 @@ impl WallStyle {
 }
 
 /// A barra da parede: o título, as 4 espessuras, a amostra da pintura e, na
-/// seleção, `group_button` (Agrupar ou Desagrupar). Os cliques nela não chegam
-/// ao viewport.
+/// seleção, os espelhos e a ordem (`on_arrange`) e `group_button` (Agrupar ou
+/// Desagrupar). Os cliques nela não chegam ao viewport.
 ///
 /// # Examples
 ///
@@ -138,6 +140,7 @@ pub fn WallStyleBar(
     /// A seleção mistura pinturas.
     #[props(default)]
     mixed_paint: bool,
+    on_arrange: Option<EventHandler<ArrangeAction>>,
     group_button: Option<Element>,
 ) -> Element {
     let translator = use_translator();
@@ -171,6 +174,9 @@ pub fn WallStyleBar(
                     on_open: move |next| open.set(next),
                     on_paint: move |paint| on_change.call(WallStyleEdit::Paint(paint)),
                 }
+            }
+            if let Some(on_arrange) = on_arrange {
+                ArrangeButtons { on_arrange }
             }
             {group_button}
         }

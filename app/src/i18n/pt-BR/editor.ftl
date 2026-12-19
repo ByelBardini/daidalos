@@ -274,13 +274,14 @@ editor-selection-count = { $count ->
     [one] 1 forma selecionada
    *[other] { $count } formas selecionadas
 }
-editor-selection-hint = Arraste uma alça para redimensionar · Shift soma à seleção · Del apaga · Ctrl+C copia
+editor-selection-hint = Arraste uma alça para redimensionar · Shift soma à seleção · Del apaga · Ctrl+C copia · X e Y espelham · ] e [ mudam a ordem
 
 editor-wall-selection-count = { $count ->
     [one] 1 parede selecionada
    *[other] { $count } paredes selecionadas
 }
 editor-wall-selection-hint = Arraste um ponto para mover · duplo clique no segmento divide · Del apaga o ponto ou a parede · Ctrl+C copia
+editor-wall-arrange-hint = Arraste um ponto para mover · duplo clique no segmento divide · Del apaga o ponto ou a parede · Ctrl+C copia · X e Y espelham as paredes com as portas · ] e [ mudam a ordem
 editor-opening-selection-count = { $count ->
     [one] 1 abertura selecionada
    *[other] { $count } aberturas selecionadas

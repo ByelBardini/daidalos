@@ -141,6 +141,7 @@ fn select_tool_viewport_has_no_hand_cursor() {
 }
 
 mod area_tool;
+mod arrange;
 mod autosave;
 mod clipboard;
 mod closing;

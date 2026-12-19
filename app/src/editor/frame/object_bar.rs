@@ -4,7 +4,8 @@
 use daidalos_core::document::{ObjectScale, Rotation};
 use dioxus::prelude::*;
 
-use crate::components::{Icon, IconName};
+use super::arrange_buttons::{ActionButton, MirrorButtons, OrderButtons};
+use crate::components::IconName;
 use crate::editor::object_placing::Mirror;
 use crate::i18n::use_translator;
 
@@ -91,16 +92,7 @@ pub fn ObjectBar(
                 MirrorButtons { flipped, on_mirror }
                 if let Some(on_arrange) = on_arrange {
                     span { class: "style-bar__divider" }
-                    ActionButton {
-                        action: "to-front",
-                        icon: IconName::ToFront,
-                        on_press: move |()| on_arrange.call(true),
-                    }
-                    ActionButton {
-                        action: "to-back",
-                        icon: IconName::ToBack,
-                        on_press: move |()| on_arrange.call(false),
-                    }
+                    OrderButtons { on_arrange }
                 }
                 if on_duplicate.is_some() || on_delete.is_some() {
                     span { class: "style-bar__divider" }
@@ -114,47 +106,6 @@ pub fn ObjectBar(
             }
             {tint_row}
             {second_row}
-        }
-    }
-}
-
-#[component]
-fn MirrorButtons(flipped: (bool, bool), on_mirror: EventHandler<Mirror>) -> Element {
-    rsx! {
-        ActionButton {
-            action: "mirror-horizontal",
-            icon: IconName::FlipHorizontal,
-            pressed: flipped.0,
-            on_press: move |()| on_mirror.call(Mirror::Horizontal),
-        }
-        ActionButton {
-            action: "mirror-vertical",
-            icon: IconName::FlipVertical,
-            pressed: flipped.1,
-            on_press: move |()| on_mirror.call(Mirror::Vertical),
-        }
-    }
-}
-
-/// Botão só com ícone; o nome e o atalho ficam na dica e no leitor de tela.
-#[component]
-fn ActionButton(
-    action: &'static str,
-    icon: IconName,
-    pressed: Option<bool>,
-    on_press: EventHandler<()>,
-) -> Element {
-    let label = use_translator().tr(&format!("object-bar-{action}"));
-    rsx! {
-        button {
-            r#type: "button",
-            class: "icon-button icon-button--small object-bar__action",
-            title: label.clone(),
-            aria_label: label,
-            aria_pressed: pressed.map(|on| on.to_string()),
-            "data-action": action,
-            onclick: move |_| on_press.call(()),
-            Icon { name: icon }
         }
     }
 }
