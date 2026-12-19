@@ -3,6 +3,7 @@
 Pegadinhas que valem para o editor inteiro. As do desenho, da seleção e do salvamento ficam no filho delas ([`desenho.md`](desenho.md), [`selecao.md`](selecao.md), [`salvamento.md`](salvamento.md)). Hub: [`../editor.md`](../editor.md).
 
 - `WorldPoint` não tem constante de origem: a câmera inicial nasce de `WorldPoint::new(0.0, 0.0)?` (o `?` nunca falha com literal finito, mas o tipo pede).
+- No popover, o controle focado pode sumir ou travar (fechar o seletor de cor, "Restaurar padrão"): devolva o foco ao popover, e à `.editor-frame` quando ele fecha, senão Esc e os atalhos param de chegar ([`grid.md`](grid.md)).
 - Sem foco, o webview manda o `keydown` ao `body` e nenhum handler do Dioxus o vê: a moldura precisa segurar o foco (`tabindex="-1"` + `set_focus` no `onmounted`) para os atalhos funcionarem. No build `--release` esse `set_focus` falha no WebView2 (log `editor frame did not take the focus`, `Deserialize("invalid type: null, expected a boolean")`): os atalhos só respondem depois do primeiro clique na moldura. Não corrigido.
 - `EventHandler` só nasce dentro do runtime do Dioxus: no teste, um componente raiz cria o `on_select` em vez de `EventHandler::new` fora dele.
 - Não troque o `EventHandler` passado a um componente conforme a ferramenta: o Dioxus reaponta o handler antigo para o novo. Passe um callback só, que decide pela ferramenta ativa (`AreaToolState::use_commit`).
