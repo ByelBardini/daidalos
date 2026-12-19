@@ -2,6 +2,7 @@
 //! tamanho. Puro: recebe os caminhos e o texto do `kit.json` já lidos.
 
 use daidalos_core::document::{LightSource, ObjectSize};
+use daidalos_core::library::TagName;
 
 use super::manifest::{KitManifest, KitPixelsPerCell, MAX_NAME_CHARS, ManifestProblem};
 
@@ -68,6 +69,8 @@ pub struct PlannedAsset {
     pub light: Option<LightSource>,
     /// Bloqueio de luz de nascença (só objeto).
     pub blocks_light: bool,
+    /// Tags de fábrica (só objeto).
+    pub tags: Vec<TagName>,
 }
 
 /// O que uma pasta vira ao ser importada.
@@ -234,6 +237,7 @@ fn classify(path: &str) -> Option<PlannedAsset> {
         cells: None,
         light: None,
         blocks_light: false,
+        tags: Vec::new(),
     })
 }
 
@@ -246,6 +250,7 @@ fn with_rules(mut entry: PlannedAsset, manifest: &KitManifest) -> PlannedAsset {
             entry.cells = rules.cells;
             entry.light = rules.light;
             entry.blocks_light = rules.blocks_light;
+            entry.tags = rules.tags;
             rules.name
         }
     };

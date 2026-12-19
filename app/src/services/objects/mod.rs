@@ -4,7 +4,9 @@
 
 mod kits;
 mod pack;
+mod scatter_sets;
 mod store;
+mod tags;
 
 pub use kits::{
     InMemoryKitFolder, InMemoryKitStore, Kit, KitAssetKind, KitFolder, KitFolderError,
@@ -14,7 +16,15 @@ pub use kits::{
     SkippedFile, import_kit,
 };
 pub use pack::{ObjectPack, ObjectTheme, PackObject};
+pub use scatter_sets::{
+    InMemoryScatterSetStore, LocalScatterSetStore, ScatterSet, ScatterSetError, ScatterSetName,
+    ScatterSetStore, ScatterSetStoreError, SetBrush, SetObject,
+};
 pub use store::{
     InMemoryObjectStore, LocalObjectStore, MAX_UPLOAD_WIDTH, MIN_UPLOAD_WIDTH, ObjectStore,
     ObjectStoreError, UploadedObject,
+};
+pub use tags::{
+    AssetTagStore, AssetTagStoreError, AssetTags, InMemoryAssetTagStore, LocalAssetTagStore,
+    TagCount,
 };

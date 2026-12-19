@@ -123,6 +123,7 @@ fn object(digit: char, name: &str, group: Option<&str>) -> KitObject {
         size: ObjectSize::new(2.0, 3.0).expect("valid size"),
         light: None,
         blocks_light: false,
+        tags: Vec::new(),
     }
 }
 

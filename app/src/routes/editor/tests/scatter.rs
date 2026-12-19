@@ -20,6 +20,8 @@ use crate::routes::library::fixtures::dom_events::{
     Listeners, mount, mouse, press_with, rerender, type_text,
 };
 
+mod sets;
+
 const EMPTY_HINT: &str = "Escolha um ou mais objetos no painel para espalhar";
 
 struct Scene {
@@ -32,7 +34,10 @@ struct Scene {
 
 /// A camada de Objetos ativa, a Dispersão e a origem em (−1, −1) da tela.
 fn scene() -> Scene {
-    let (mut dom, listeners, snapshot) = watched_frame();
+    scene_over(watched_frame())
+}
+
+fn scene_over((mut dom, listeners, snapshot): (VirtualDom, Listeners, Snapshot)) -> Scene {
     let viewport = listeners.with_attr("aria-label", "Viewport do mapa");
     let frame = listeners.of("keydown")[0];
     pan_one_cell(&mut dom, viewport);

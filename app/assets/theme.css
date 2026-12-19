@@ -1459,6 +1459,112 @@ kbd {
   border-left: 2px solid var(--color-input);
 }
 
+/* Tags dos objetos (editor/frame/objects_panel/tags.rs) */
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag-chip {
+  height: 24px;
+  padding: 0 8px;
+  background: none;
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  color: var(--color-label);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tag-chip:focus-visible,
+.object-cell__more:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-primary);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.tag-chip[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.object-cell {
+  position: relative;
+  min-width: 0;
+}
+
+.object-cell .object-tile {
+  width: 100%;
+}
+
+.object-cell__more {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: var(--color-card);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  color: var(--color-label);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.object-cell:hover .object-cell__more,
+.object-cell:focus-within .object-cell__more {
+  opacity: 1;
+}
+
+.object-cell .menu {
+  position: absolute;
+  top: 24px;
+  right: 0;
+  z-index: 5;
+  min-width: 130px;
+}
+
+/* Na primeira coluna o menu abre para a direita, senão sai do painel. */
+.object-cell:nth-child(3n + 1) .menu {
+  right: auto;
+  left: 0;
+}
+
+/* Conjuntos da Dispersão (editor/frame/objects_panel/scatter_sets.rs) */
+.scatter-set {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.scatter-set__row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.scatter-set__row select {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  background: var(--color-card);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  color: var(--color-foreground);
+  font: inherit;
+}
+
+.scatter-set__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
 /* Prévia do traço no viewport (editor/viewport/draft_overlay.rs): por cima
    do grid, nunca no documento. */
 .draft-shape,
@@ -1690,6 +1796,61 @@ kbd {
 .status-bar__hint {
   margin-left: auto;
   font-family: var(--font-sans);
+}
+
+/* O botão do minimapa no rodapé (editor/frame/status_bar.rs). */
+.status-bar__minimap {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-muted-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.status-bar__minimap[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+/* Minimapa (editor/frame/minimap.rs): 200 × 150 por dentro da borda, o tamanho
+   que a conta do quadro usa. O SVG não recebe o ponteiro: as coordenadas do
+   evento são sempre as do minimapa. */
+.minimap {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  box-sizing: content-box;
+  width: 200px;
+  height: 150px;
+  overflow: hidden;
+  background: var(--color-panel);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.minimap svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.minimap__view {
+  fill: var(--color-selection);
+  fill-opacity: 0.08;
+  stroke: var(--color-selection);
+  vector-effect: non-scaling-stroke;
+}
+
+.minimap__capture {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  cursor: pointer;
 }
 
 /* O grid no rodapé (editor/frame/grid_control.rs e grid_popover.rs): o botão
@@ -2700,7 +2861,7 @@ kbd {
   cursor: default;
 }
 
-/* Tags de um mapa (routes/library/tags_dialog.rs) */
+/* Tags de um mapa ou de um objeto (components/tags_dialog.rs) */
 .tag-picker {
   display: flex;
   flex-direction: column;

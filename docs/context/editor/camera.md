@@ -22,6 +22,7 @@ Operações:
 - `zoom_percent() -> f32`: `zoom ÷ 70 × 100` (17,5 px → 25 %).
 - Erro não muda a câmera: `pan_by` e `zoom_at` só gravam depois de tudo validado.
 - Enquadramentos em `app/src/editor/camera/framing.rs` (submódulo, mesmo `impl Camera`): `fit(self, WorldRect, ViewportSize, margin_px) -> Result<Camera>` = o maior zoom (travado em 10..=400) em que a caixa cabe com `margin_px` de cada lado, centrada; lado de tamanho 0 não limita; caixa num ponto mantém o zoom e só centra. `centered_on(self, WorldPoint, ViewportSize) -> Result<Camera>` mantém o zoom e põe o ponto no centro (`(0, 0)` em 956×718 a 70 px → origem `(−6,83, −5,13)`). `zoom_at_center(&mut self, ViewportSize, factor)` = `zoom_at` no centro do viewport.
+- Minimapa em `app/src/editor/camera/minimap.rs` (submódulo; a conta; a tela é o `Minimap`, ligado em [`moldura.md`](moldura.md)): `Camera::visible_rect(ViewportSize) -> WorldRect` = o retângulo do mundo na vista (canto que estoura `f32` cai na origem). `MinimapFrame::new(content: Option<WorldRect>, view: WorldRect, size: ViewportSize)` = união do conteúdo com a vista, centrada como o `preserveAspectRatio="xMidYMid meet"`; `view_box() -> WorldRect` é a união (o SVG centra) e `world_at(ScreenPoint) -> WorldPoint` converte o pixel do minimapa, sobras inclusive. Escala própria, sem a faixa 10..=400; lado sem extensão não limita; sem escala (quadro num ponto, minimapa zero) devolve o centro. Quem clica usa `Camera::centered_on`.
 
 ## Navegação pelo teclado e pelo rodapé (`app/src/editor/navigation_keys.rs`)
 
@@ -34,3 +35,4 @@ Operações:
 
 - `cargo test -p daidalos-app editor::camera`: unit sem UI em `app/src/editor/camera/tests.rs` (o `camera.rs` com os testes passaria de 500 linhas; conversão, ida e volta, pan, zoom no cursor, faixa, fator inválido, células visíveis, porcentagem, estouro), mais um doctest por item público.
 - `cargo test -p daidalos-app editor::camera::framing` e `editor::navigation_keys`: enquadrar (margem, centro, zoom travado, ponto, linha), centralizar, zoom no centro, teclas e modificadores, `applied_to` (sem UI).
+- `cargo test -p daidalos-app editor::camera::minimap`: retângulo visível, união, clique no centro, sobras, mapa de 1000 células, casos sem área e coordenadas negativas (unit no próprio arquivo).

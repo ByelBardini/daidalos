@@ -14,7 +14,7 @@ use super::{LibraryEvents, LibraryScreen, NewItemName, NewItemRequest, RenameReq
 use crate::i18n::relative_time::LocalNow;
 use crate::routes::Route;
 use crate::services::{LibraryFailure, WallClock};
-use crate::state::{LibraryDriver, LibraryView};
+use crate::state::{LibraryDriver, LibraryView, LoadState, ThumbnailDriver};
 
 /// A biblioteca. Na chegada relê o lugar aberto (na
 /// primeira vez, a raiz); o "agora" da data relativa é relido a cada vista
@@ -39,6 +39,7 @@ pub fn LibraryRoute() -> Element {
     let writing = use_signal(|| 0_u32);
     use_install_when_ready(writing);
     use_kits_link();
+    use_thumbnail_requests(view);
     let now = use_memo(move || {
         // Ler a vista inscreve o memo: cada leitura nova relê o relógio.
         let _ = view.read();
@@ -60,6 +61,18 @@ fn open_on_arrival(driver: LibraryDriver, view: Signal<LibraryView>) {
     spawn(async move {
         let place = view.peek().place.clone();
         driver.open(place).await;
+    });
+}
+
+/// Pede as miniaturas dos mapas a cada vista pronta; sem o `ThumbnailDriver`
+/// no contexto, nada acontece.
+fn use_thumbnail_requests(view: Signal<LibraryView>) {
+    let thumbnails = try_use_context::<ThumbnailDriver>();
+    use_effect(move || {
+        let view = view.read();
+        if let (LoadState::Ready, Some(thumbnails)) = (&view.load, &thumbnails) {
+            thumbnails.request(&view.maps);
+        }
     });
 }
 

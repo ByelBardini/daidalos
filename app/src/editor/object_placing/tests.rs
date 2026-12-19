@@ -42,6 +42,7 @@ fn of_kit(light: Option<LightSource>, blocks_light: bool) -> ObjectChoice {
         size: ObjectSize::new(2.0, 3.0).expect("valid size"),
         light,
         blocks_light,
+        tags: Vec::new(),
     })
 }
 

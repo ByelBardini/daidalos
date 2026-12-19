@@ -490,6 +490,9 @@ impl Camera {
 }
 
 mod framing;
+mod minimap;
+
+pub use minimap::MinimapFrame;
 
 #[cfg(test)]
 mod tests;

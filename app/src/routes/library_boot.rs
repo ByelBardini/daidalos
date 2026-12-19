@@ -10,8 +10,13 @@ use crate::components::{
     use_window_control_labels,
 };
 use crate::i18n::use_translator;
-use crate::services::{LibraryOpener, LibraryRepository, WallClock, WindowChromeHandle};
-use crate::state::{LibraryDriver, LibraryView};
+use crate::services::{
+    LibraryOpener, LibraryRepository, ObjectStore, TextureStore, ThumbnailStore, WallClock,
+    WindowChromeHandle,
+};
+use crate::state::{
+    LibraryDriver, LibraryView, ThreadExecutor, ThumbnailDriver, ThumbnailPorts, Thumbnails,
+};
 
 /// A asa no disco. Fixa, do próprio repositório; a cor crua mora no arquivo
 /// da marca, fora de `app/src/`.
@@ -37,8 +42,10 @@ impl PartialEq for OpenedPort {
 }
 
 /// Abre a biblioteca com as [`LibraryPorts`] do contexto e só então mostra
-/// `children`, já com o repositório, o driver e o relógio no contexto. Se não
-/// abre, "Tentar de novo" pede outra vez; nada é apagado.
+/// `children`, já com o repositório, os drivers, o `Signal<Thumbnails>` e o
+/// relógio no contexto. Se não abre, "Tentar de novo" pede outra vez; nada é
+/// apagado. Também pede do contexto os `Arc` de `ThumbnailStore`,
+/// `TextureStore` e `ObjectStore`, com que desenha as miniaturas.
 ///
 /// # Examples
 ///
@@ -84,9 +91,32 @@ fn OpenedLibrary(library: OpenedPort, children: Element) -> Element {
     let repository = library.0;
     let driven = Arc::clone(&repository);
     use_context_provider(move || LibraryDriver::new(driven, view));
+    use_thumbnails(Arc::clone(&repository));
     use_context_provider(move || repository);
     use_context_provider(move || clock);
     children
+}
+
+/// Põe no contexto o `Signal<Thumbnails>`, que a grade lê, e o
+/// `ThumbnailDriver`, com o laço de desenho vivo enquanto a biblioteca vive.
+fn use_thumbnails(repository: Arc<dyn LibraryRepository>) {
+    let store = use_context::<Arc<dyn ThumbnailStore>>();
+    let textures = use_context::<Arc<dyn TextureStore>>();
+    let objects = use_context::<Arc<dyn ObjectStore>>();
+    let thumbnails = use_context_provider(|| Signal::new(Thumbnails::default()));
+    let driver = use_context_provider(move || {
+        let ports = ThumbnailPorts {
+            repository,
+            store,
+            textures,
+            objects,
+            executor: Arc::new(ThreadExecutor),
+        };
+        ThumbnailDriver::new(ports, thumbnails)
+    });
+    use_hook(move || {
+        spawn(async move { driver.run().await });
+    });
 }
 
 /// A tela antes da biblioteca: com a janela sem moldura, a barra com a marca,

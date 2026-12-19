@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use daidalos_core::document::{Color, ContentHash, LightSource, ObjectSize};
+use daidalos_core::library::TagName;
 use serde::{Deserialize, Serialize};
 
 const INDEX_FILE: &str = "index.json";
@@ -49,6 +50,7 @@ pub struct Kit {
 ///     size: ObjectSize::new(1.0, 1.0)?,
 ///     light: None,
 ///     blocks_light: true,
+///     tags: vec![],
 /// };
 /// assert!(pillar.blocks_light);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -68,6 +70,9 @@ pub struct KitObject {
     pub light: Option<LightSource>,
     /// Se o objeto nasce fazendo sombra.
     pub blocks_light: bool,
+    /// Tags que o `kit.json` declarou; índice gravado antes delas abre sem.
+    #[serde(default)]
+    pub tags: Vec<TagName>,
 }
 
 /// Uma textura de um kit.

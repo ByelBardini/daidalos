@@ -1,13 +1,13 @@
 # editor
 
-Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a moldura, o viewport SVG (grid, pan e zoom), o estado de edição (documento, histórico, camada ativa, seleção), o desenho das formas e das paredes (com portas e janelas), a pintura do chão (pincel, célula, borracha), os objetos, a iluminação, a seleção (com grupos), a área de transferência e o autosave. A tela que junta tudo é `app/src/routes/editor.rs` (rota `/maps/:id`); os componentes da moldura (props e HTML) estão em [`app/interface-moldura.md`](app/interface-moldura.md). Composição do app, tema e i18n: [`app.md`](app.md). Valores do mundo, formas, documento e comandos: [`core.md`](core.md).
+Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a moldura, o viewport SVG (grid, pan e zoom), o estado de edição (documento, histórico, camada ativa, seleção), o desenho das formas e das paredes (com portas e janelas), a pintura do chão (pincel, célula, borracha), os objetos (com tags e conjuntos da Dispersão), o minimapa, a iluminação, a seleção (com grupos), a área de transferência e o autosave. A tela que junta tudo é `app/src/routes/editor.rs` (rota `/maps/:id`); os componentes da moldura (props e HTML) estão em [`app/interface-moldura.md`](app/interface-moldura.md). Composição do app, tema e i18n: [`app.md`](app.md). Valores do mundo, formas, documento e comandos: [`core.md`](core.md).
 
 > **Detalhe por assunto em [`editor/`](editor/) — abra só o arquivo da tarefa.** Este hub guarda as regras que valem para o editor inteiro.
 
 | Assunto | Arquivo |
 | ------- | ------- |
-| `Camera` (mundo ↔ tela, pan, zoom, `fit`, `centered_on`) e a navegação pelo teclado e pelo rodapé | [`camera.md`](editor/camera.md) |
-| `EditorTool` e atalhos, a moldura (`EditorScreen`/`EditorFrame`, teclado, barra de título, onde mora cada parte) e a rota `/maps/:id` | [`moldura.md`](editor/moldura.md) |
+| `Camera` (mundo ↔ tela, pan, zoom, `fit`, `centered_on`), a conta do minimapa (`MinimapFrame`) e a navegação pelo teclado e pelo rodapé | [`camera.md`](editor/camera.md) |
+| `EditorTool` e atalhos, a moldura (`EditorScreen`/`EditorFrame`, teclado, barra de título, onde mora cada parte), o minimapa na tela (M) e a rota `/maps/:id` | [`moldura.md`](editor/moldura.md) |
 | `Viewport` (fundo, camadas, grid, culling) e o gesto de pan e zoom | [`viewport.md`](editor/viewport.md) |
 | Grid: botão do rodapé, popover, prévia do arraste, `SetGrid` e o atalho `#` | [`grid.md`](editor/grid.md) |
 | Paredes, portas e janelas: ferramentas, seleção, vértices, edição da abertura e o SVG | [`paredes.md`](editor/paredes.md) |
@@ -16,7 +16,7 @@ Hub do editor de mapas no app (`app/src/editor/`): a câmera, as ferramentas, a 
 | Selecionar (formas e paredes): clique, Shift, caixa, mover, alças, Del, estilo da seleção; grupos (também de objetos), Ctrl+G e os botões Agrupar/Desagrupar | [`selecao.md`](editor/selecao.md) |
 | Copiar, recortar, colar e duplicar a seleção (`clipboard.rs`): o que entra, camada de destino, ponto, ids e grupos | [`area-de-transferencia.md`](editor/area-de-transferencia.md) |
 | Pincel, Pintar célula e Borracha: valores das barras, `[` e `]` e os gestos puros | [`pintura.md`](editor/pintura.md) |
-| Ferramenta Objeto (próximo objeto, prévia, painel com os kits, roda, X/Y), a Dispersão, a Selecionar na camada de Objetos e a tinta | [`objetos.md`](editor/objetos.md) |
+| Ferramenta Objeto (próximo objeto, prévia, painel com os kits e as tags, roda, X/Y), a Dispersão e os conjuntos salvos, a Selecionar na camada de Objetos e a tinta | [`objetos.md`](editor/objetos.md) |
 | Iluminação: painel e camada, luz no viewport, ferramentas Luz (I) e Área de luz (A), seleção de luzes e áreas | [`iluminacao.md`](editor/iluminacao.md) |
 | Notas do mestre: ferramenta Nota (N), pino selecionado, arrastar e apagar, a Selecionar na camada de Notas, o cartão da nota e o rascunho do texto | [`notas.md`](editor/notas.md) |
 | Autosave: `MapAutosave`, `MapSaveDriver`, avisos, só leitura, guarda da saída | [`salvamento.md`](editor/salvamento.md) |

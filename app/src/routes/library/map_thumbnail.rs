@@ -46,8 +46,11 @@ fn pattern_id(map: &MapId) -> String {
     format!("map-grid-{safe}")
 }
 
-/// A miniatura (`svg.map-tile__thumb`, `aria-hidden`): `rect` do fundo e um
-/// `pattern` de grid; grid invisível → só o fundo.
+/// A miniatura (`.map-tile__thumb`, `aria-hidden`). Com `image` (um `data:`
+/// URI), um `img` com o desenho inteiro sobre a cor de fundo do mapa; sem ela,
+/// um `svg` com o `rect` do fundo e um `pattern` de grid (grid invisível → só o
+/// fundo). `fill_box` faz a imagem caber numa caixa de tamanho fixo (a linha
+/// da lixeira).
 ///
 /// # Examples
 ///
@@ -67,7 +70,15 @@ fn pattern_id(map: &MapId) -> String {
 /// # assert!(dioxus_ssr::render(&dom).contains("map-grid-m1"));
 /// ```
 #[component]
-pub fn MapThumbnail(preview: MapPreview, id: MapId) -> Element {
+pub fn MapThumbnail(
+    preview: MapPreview,
+    id: MapId,
+    #[props(default)] image: Option<String>,
+    #[props(default)] fill_box: bool,
+) -> Element {
+    if let Some(image) = image {
+        return picture(image, preview, fill_box);
+    }
     let grid = preview.grid;
     let pattern = pattern_id(&id);
     let stroke_width = thumbnail_stroke_width(grid);
@@ -103,6 +114,24 @@ pub fn MapThumbnail(preview: MapPreview, id: MapId) -> Element {
     }
 }
 
+/// Na caixa de tamanho fixo a imagem ocupa tudo, e a moldura é a da caixa.
+const FILL_BOX_STYLE: &str = " width: 100%; height: 100%; aspect-ratio: auto; border: none;";
+
+/// O desenho do mapa, inteiro (`contain`), com o fundo dele nas sobras.
+fn picture(image: String, preview: MapPreview, fill_box: bool) -> Element {
+    let background = preview.background.to_hex();
+    let fill = if fill_box { FILL_BOX_STYLE } else { "" };
+    rsx! {
+        img {
+            class: "map-tile__thumb thumb",
+            src: image,
+            alt: "",
+            "aria-hidden": "true",
+            style: "object-fit: contain; background-color: {background};{fill}",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use daidalos_core::document::{Color, GridLineStyle, Opacity};
@@ -125,6 +154,8 @@ mod tests {
         let props = MapThumbnailProps {
             preview,
             id: MapId::new(id),
+            image: None,
+            fill_box: false,
         };
         let mut dom = VirtualDom::new_with_props(MapThumbnail, props);
         dom.rebuild_in_place();
@@ -152,6 +183,28 @@ mod tests {
         let html = render(stone_preview(GridLineStyle::Line), "0193-ab/c");
         assert!(html.contains("id=\"map-grid-0193-ab-c\""), "{html}");
         assert!(html.contains("fill=\"url(#map-grid-0193-ab-c)\""), "{html}");
+    }
+
+    #[test]
+    fn a_picture_replaces_the_grid_and_is_shown_whole_over_the_background() {
+        let props = MapThumbnailProps {
+            preview: stone_preview(GridLineStyle::Line),
+            id: MapId::new("m1"),
+            image: Some("data:image/png;base64,cG5n".to_owned()),
+            fill_box: false,
+        };
+        let mut dom = VirtualDom::new_with_props(MapThumbnail, props);
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        assert!(html.starts_with("<img"), "{html}");
+        assert!(
+            html.contains("src=\"data:image/png;base64,cG5n\""),
+            "{html}"
+        );
+        assert!(html.contains("aria-hidden=\"true\""), "{html}");
+        let style = "style=\"object-fit: contain; background-color: #4a5560;\"";
+        assert!(html.contains(style), "{html}");
+        assert!(!html.contains("<svg"), "{html}");
     }
 
     #[test]

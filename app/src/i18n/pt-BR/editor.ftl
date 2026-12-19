@@ -326,6 +326,9 @@ editor-cursor-cell = x { $x } · y { $y }
 editor-snap = snap
 editor-snap-on = Snap ligado
 editor-snap-off = Snap desligado
+editor-minimap = minimapa
+editor-minimap-tip = Minimapa (M)
+editor-minimap-label = Minimapa: clique ou arraste para mover a vista
 editor-zoom-out = Afastar (Ctrl+−)
 editor-zoom-in = Aproximar (Ctrl+=)
 editor-fit-all = Enquadrar tudo (Shift+1)
@@ -432,6 +435,14 @@ object-panel-title = Objetos
 object-search = Buscar objeto
 object-search-placeholder = Buscar objeto…
 object-search-clear = Limpar busca
+object-search-tags-placeholder = Buscar por nome ou tag…
+object-tags-group = Tags
+object-tags-menu = Tags…
+object-tags-actions = Ações de { $name }
+object-tags-title = Tags de “{ $name }”
+object-tags-count = { $count } de { $max } tags
+object-tags-unreadable = Não deu para ler suas tags. A busca segue pelo nome e nada foi apagado.
+object-tags-not-saved = Não deu para salvar as tags.
 object-search-empty = Nenhum objeto com esse nome.
 object-theme = Tema
 object-theme-empty = Nenhum tema ou kit com esse nome.
@@ -457,6 +468,33 @@ object-missing = { $count ->
     [one] 1 objeto deste mapa não está neste computador. Importe o arquivo de novo para vê-lo.
    *[other] { $count } objetos deste mapa não estão neste computador. Importe os arquivos de novo para vê-los.
 }
+
+## Conjuntos da Dispersão
+
+scatter-set-label = Conjunto
+scatter-set-none = Sem conjunto
+scatter-set-empty = Nenhum conjunto salvo. Marque objetos e salve para reusar em outros mapas.
+scatter-set-save = Salvar conjunto…
+scatter-set-save-new = Salvar como novo…
+scatter-set-save-changes = Salvar alterações
+scatter-set-rename = Renomear…
+scatter-set-remove = Apagar
+scatter-set-cancel = Cancelar
+scatter-set-name = Nome do conjunto
+scatter-set-save-title = Salvar conjunto
+scatter-set-save-text = { $count ->
+    [one] 1 objeto e os valores da barra de dispersão.
+   *[other] { $count } objetos e os valores da barra de dispersão.
+}
+scatter-set-rename-title = Renomear conjunto
+scatter-set-rename-confirm = Renomear
+scatter-set-remove-title = Apagar o conjunto “{ $name }”?
+scatter-set-remove-text = Os objetos continuam marcados e os mapas não mudam.
+scatter-set-error-name = Use um nome de 1 a { $max } caracteres.
+scatter-set-error-taken = Já existe um conjunto chamado “{ $name }”.
+scatter-set-error-count = Um conjunto leva até { $max } objetos.
+scatter-set-unreadable = Não deu para ler seus conjuntos. Nada foi apagado.
+scatter-set-not-saved = Não deu para guardar o conjunto neste computador.
 
 ## Nomes dos objetos do set
 

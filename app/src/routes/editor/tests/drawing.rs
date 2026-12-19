@@ -66,6 +66,13 @@ fn WatchedFrame(snapshot: Snapshot) -> Element {
 
 /// A moldura com a `IdSource` e os ouvintes; o documento fica em `Snapshot`.
 pub(super) fn watched_frame() -> (VirtualDom, Listeners, Snapshot) {
+    watched_frame_with(|_| {})
+}
+
+/// A [`watched_frame`] com o que `provide` põe no contexto antes de montar.
+pub(super) fn watched_frame_with(
+    provide: impl FnOnce(&mut VirtualDom),
+) -> (VirtualDom, Listeners, Snapshot) {
     let snapshot = Snapshot::default();
     let props = WatchedFrameProps {
         snapshot: snapshot.clone(),
@@ -74,6 +81,7 @@ pub(super) fn watched_frame() -> (VirtualDom, Listeners, Snapshot) {
     dom.provide_root_context(Translator::pt_br().expect("the embedded pt-BR files load"));
     let ids: Arc<dyn IdSource> = Arc::new(SequentialIdSource::default());
     dom.provide_root_context(ids);
+    provide(&mut dom);
     let listeners = mount(&mut dom);
     (dom, listeners, snapshot)
 }

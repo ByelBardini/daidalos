@@ -306,3 +306,16 @@ async fn a_trashed_map_is_not_found_and_keeps_its_row_marked() {
         .unwrap();
     assert_eq!(marks, (START + 500, None));
 }
+
+#[tokio::test]
+async fn all_ids_lists_the_live_and_the_trashed_maps() {
+    let library = library().await;
+    let live = tavern(&library).await;
+    let trashed = tavern(&library).await;
+    library.maps.trash(&trashed).await.unwrap();
+
+    let mut ids = library.maps.all_ids().await.unwrap();
+
+    ids.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    assert_eq!(ids, vec![live, trashed]);
+}

@@ -456,3 +456,24 @@ fn image_that_cannot_be_stored_aborts_the_import_without_saving() {
     assert!(error.to_string().contains("disk full"), "{error}");
     assert_eq!(stores.kits.list(), Ok(vec![]));
 }
+
+fn tagged_folder(tags: &str) -> InMemoryKitFolder {
+    let json = format!(r#"{{"objetos":{{"pilar.png":{{"tags":{tags}}}}}}}"#);
+    InMemoryKitFolder::new("Gelo")
+        .with_file("kit.json", json.into_bytes())
+        .with_file("pilar.png", png(100, 100))
+}
+
+fn imported_tags(stores: &Stores, tags: &str) -> Vec<String> {
+    stores.import(&tagged_folder(tags)).expect("valid");
+    let pillar = stores.only_kit().objects.remove(0);
+    pillar.tags.into_iter().map(String::from).collect()
+}
+
+#[test]
+fn manifest_tags_reach_the_kit_object_and_reimporting_replaces_them() {
+    let stores = Stores::default();
+    let first = imported_tags(&stores, r#"["pedra","ruína"]"#);
+    assert_eq!(first, ["pedra", "ruína"]);
+    assert_eq!(imported_tags(&stores, r#"["gelo"]"#), ["gelo"]);
+}

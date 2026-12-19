@@ -185,6 +185,7 @@ fn a_kit_with_only_objects_has_no_section() {
         size: daidalos_core::document::ObjectSize::new(1.0, 1.0).expect("size in range"),
         light: None,
         blocks_light: false,
+        tags: Vec::new(),
     });
     let html = html_of(Scene::with(vec![furniture], None, Vec::new()));
     assert!(!html.contains("Móveis"), "{html}");

@@ -20,7 +20,8 @@ use crate::i18n::{Translator, use_translator};
 /// `frame_rate` diferente de [`FrameRateReadout::Off`] (a cena de carga),
 /// mostra o fps ("58 fps · 17,2 ms") depois do snap e troca a dica pela da
 /// cena de carga. Com `hint` (a camada ativa recusa desenho), esse texto
-/// toma o lugar da dica da ferramenta.
+/// toma o lugar da dica da ferramenta. Com `minimap` (se o minimapa está à
+/// vista), mostra o botão "minimapa", que chama `on_toggle_minimap`.
 ///
 /// # Examples
 ///
@@ -53,6 +54,8 @@ pub fn StatusBar(
     #[props(default)] grid_control: Option<Element>,
     #[props(default)] hint: Option<String>,
     #[props(default)] warn: bool,
+    #[props(default)] minimap: Option<bool>,
+    #[props(default)] on_toggle_minimap: Option<EventHandler<()>>,
 ) -> Element {
     let translator = use_translator();
     let cell = cursor.map(|cell| cell_text(&translator, cell));
@@ -70,6 +73,9 @@ pub fn StatusBar(
             {grid_control}
             if let Some(fps) = fps {
                 span { class: "status-bar__fps", {fps} }
+            }
+            if let Some(shown) = minimap {
+                MinimapToggle { shown, on_toggle_minimap }
             }
             span {
                 class: if warn { "status-bar__hint status-bar__hint--warn" } else { "status-bar__hint" },
@@ -133,6 +139,26 @@ fn SnapSwitch(snap_on: bool, on_toggle_snap: Option<EventHandler<()>>) -> Elemen
     }
 }
 
+/// "minimapa", com `aria-pressed` enquanto ele está à vista.
+#[component]
+fn MinimapToggle(shown: bool, on_toggle_minimap: Option<EventHandler<()>>) -> Element {
+    let translator = use_translator();
+    rsx! {
+        button {
+            class: "status-bar__minimap",
+            r#type: "button",
+            aria_pressed: shown.to_string(),
+            title: translator.tr("editor-minimap-tip"),
+            onclick: move |_| {
+                if let Some(toggle) = on_toggle_minimap {
+                    toggle.call(());
+                }
+            },
+            {translator.tr("editor-minimap")}
+        }
+    }
+}
+
 /// "58 fps · 17,2 ms" pela mediana; "— fps" antes do primeiro quadro.
 fn frame_rate_text(translator: &Translator, readout: FrameRateReadout) -> Option<String> {
     match readout {
@@ -183,6 +209,8 @@ mod tests {
             grid_control: None,
             hint: None,
             warn: false,
+            minimap: None,
+            on_toggle_minimap: None,
         })
     }
 
@@ -198,6 +226,8 @@ mod tests {
             grid_control: None,
             hint: None,
             warn: false,
+            minimap: None,
+            on_toggle_minimap: None,
         })
     }
 
@@ -240,6 +270,8 @@ mod tests {
             grid_control: None,
             hint: Some("Crie uma camada para desenhar.".to_owned()),
             warn: false,
+            minimap: None,
+            on_toggle_minimap: None,
         });
         assert!(
             html.contains("<span class=\"status-bar__hint\">Crie uma camada para desenhar.</span>"),
@@ -351,6 +383,8 @@ mod tests {
             grid_control: None,
             hint: None,
             warn: false,
+            minimap: None,
+            on_toggle_minimap: None,
         })
     }
 
@@ -415,5 +449,44 @@ mod tests {
         let at = |text: &str| html.find(text).expect("the footer shows every part");
         assert!(at("Afastar") < at("status-bar__zoom-value"), "{html}");
         assert!(at("status-bar__zoom-value") < at("Aproximar"), "{html}");
+    }
+
+    fn render_minimap(minimap: Option<bool>) -> String {
+        render_props(StatusBarProps {
+            tool: EditorTool::Select,
+            cursor: None,
+            zoom_percent: 100.0,
+            frame_rate: FrameRateReadout::Off,
+            snap_on: true,
+            on_navigate: None,
+            on_toggle_snap: None,
+            grid_control: None,
+            hint: None,
+            warn: false,
+            minimap,
+            on_toggle_minimap: None,
+        })
+    }
+
+    #[test]
+    fn minimap_button_is_pressed_while_the_minimap_shows() {
+        let html = render_minimap(Some(true));
+        let button = "class=\"status-bar__minimap\" type=\"button\" aria-pressed=\"true\"";
+        assert!(html.contains(button), "{html}");
+        assert!(html.contains("title=\"Minimapa (M)\""), "{html}");
+        assert!(html.contains(">minimapa</button>"), "{html}");
+    }
+
+    #[test]
+    fn minimap_button_is_unpressed_with_the_minimap_hidden() {
+        let html = render_minimap(Some(false));
+        let button = "class=\"status-bar__minimap\" type=\"button\" aria-pressed=\"false\"";
+        assert!(html.contains(button), "{html}");
+    }
+
+    #[test]
+    fn footer_without_minimap_has_no_button() {
+        let html = render_minimap(None);
+        assert!(!html.contains("minimap"), "{html}");
     }
 }

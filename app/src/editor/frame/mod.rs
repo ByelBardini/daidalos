@@ -1,6 +1,6 @@
 //! A moldura do editor (design system, "Moldura do editor"): barra de título,
-//! barra de ferramentas, painéis da direita, barra de estilo sobre o
-//! viewport e rodapé. A grade que junta as
+//! barra de ferramentas, painéis da direita, barra de estilo e minimapa sobre
+//! o viewport e rodapé. A grade que junta as
 //! partes com o viewport mora na tela (`routes::editor`).
 
 mod area_bar;
@@ -16,6 +16,7 @@ mod hsv;
 mod layers_panel;
 mod light_bar;
 mod lighting_panel;
+mod minimap;
 mod note_card;
 mod notes_panel;
 mod object_bar;
@@ -46,6 +47,7 @@ pub use layers_panel::{
 };
 pub use light_bar::{LightBar, LightBarProps};
 pub use lighting_panel::{LightingPanel, LightingPanelProps};
+pub use minimap::{Minimap, MinimapProps};
 pub(crate) use note_card::{NOTE_CARD_WIDTH_PX, NoteCard, NoteCardEvent};
 pub use notes_panel::{NoteRow, NotesPanel, NotesPanelEvent, NotesPanelProps};
 pub use object_bar::{ObjectBar, ObjectBarProps};
@@ -53,6 +55,7 @@ pub use object_light_controls::{ObjectLightControls, ObjectLightControlsProps};
 pub use object_tint_controls::{ObjectTintControls, ObjectTintControlsProps};
 pub use objects_panel::{
     ObjectChoice, ObjectsPanel, ObjectsPanelEvent, ObjectsPanelProps, ObjectsPanelState,
+    ScatterSetEvent, ScatterSetsProblem, ScatterSetsView,
 };
 pub use opening_style::{OpeningStyleBar, OpeningStyleBarProps};
 pub use paint_bar::{PaintBar, PaintBarProps, eraser_has_modes, mode_hint_key};

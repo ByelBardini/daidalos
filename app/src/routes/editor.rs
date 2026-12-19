@@ -10,13 +10,16 @@ mod clipboard_events;
 mod export_events;
 mod grid_events;
 mod group_events;
+mod history_events;
 mod layer_events;
 mod lighting_events;
+mod minimap;
 mod note_events;
 mod note_list;
 mod open_map;
 mod paint_events;
 mod save_notice;
+mod scatter_sets;
 mod status_hint;
 mod stress;
 mod style_dock;
@@ -35,12 +38,15 @@ use self::clipboard_events::{ClipboardTargets, use_clipboard};
 use self::export_events::use_export_link;
 use self::grid_events::use_grid_link;
 use self::group_events::use_grouping;
+use self::history_events::{step_history, use_title_bar_history};
 use self::layer_events::{active_opacity_percent, layer_rows, use_layer_events};
 use self::lighting_events::use_lighting_events;
+use self::minimap::use_minimap;
 use self::note_events::NoteLink;
 use self::note_list::use_note_list;
 use self::paint_events::{paint_bar, paint_hint_key, paint_key};
 use self::save_notice::{SaveNotice, vertex_refusal_text};
+use self::scatter_sets::use_scatter_sets;
 #[cfg(test)]
 use self::status_hint::blocked_hint;
 use self::status_hint::status_hint;
@@ -56,9 +62,9 @@ use crate::components::ExportStrip;
 use crate::editor::ObjectImports;
 use crate::editor::frame::ObjectsPanelEvent;
 use crate::editor::frame::{
-    ShapeStyle, SidePanels, StatusBar, TitleBar, TitleBarHistory, TitleCrumb, ToolBar, WallStyle,
+    ShapeStyle, SidePanels, StatusBar, TitleBar, TitleCrumb, ToolBar, WallStyle,
 };
-use crate::editor::history_keys::{HistoryAction, history_action};
+use crate::editor::history_keys::history_action;
 use crate::editor::map_editing::{LayerKind, MapEditing};
 use crate::editor::navigation_keys::navigation_action;
 use crate::editor::opening_placing::OpeningChoice;
@@ -69,35 +75,8 @@ use crate::i18n::use_translator;
 use crate::state::SaveStatus;
 
 pub use self::autosave::MapSaveLink;
+pub use self::minimap::MinimapShown;
 pub use self::open_map::EditorRoute;
-
-/// Desfaz ou refaz um passo; a recusa do core fica no log (o documento não
-/// muda).
-fn step_history(mut editing: Signal<Option<MapEditing>>, action: HistoryAction) {
-    let mut guard = editing.write();
-    let Some(state) = guard.as_mut() else { return };
-    let stepped = match action {
-        HistoryAction::Undo => state.undo(),
-        HistoryAction::Redo => state.redo(),
-    };
-    if let Err(error) = stepped {
-        tracing::warn!(%error, ?action, "history step refused");
-    }
-}
-
-/// Desfazer e refazer da barra de título; sem mapa em edição, nenhum.
-fn use_title_bar_history(editing: Signal<Option<MapEditing>>) -> Option<TitleBarHistory> {
-    let on_undo = use_callback(move |()| step_history(editing, HistoryAction::Undo));
-    let on_redo = use_callback(move |()| step_history(editing, HistoryAction::Redo));
-    let guard = editing.read();
-    let state = guard.as_ref()?;
-    Some(TitleBarHistory {
-        can_undo: state.can_undo(),
-        can_redo: state.can_redo(),
-        on_undo,
-        on_redo,
-    })
-}
 
 /// As ferramentas de camada que a barra desabilita: todas com o salvamento
 /// parado; senão, as que a camada ativa recusa (travada, oculta, ausente ou de
@@ -168,7 +147,7 @@ fn unavailable_tools(editing: Signal<Option<MapEditing>>, stopped: bool) -> Vec<
 /// (a flag `--stress-scene`), desenha a cena de carga a 25 % e mostra o fps
 /// no rodapé. O botão "grid" do rodapé muda cor, opacidade, espessura, traço e
 /// visibilidade do grid por comando (o arraste só mostra a prévia), e `#` o
-/// mostra ou oculta. Ctrl+C, X, V e D copiam, recortam, colam no cursor (ou no
+/// mostra ou oculta. M e o rodapé ligam o minimapa do canto. Ctrl+C, X, V e D copiam, recortam, colam no cursor (ou no
 /// centro da vista) e duplicam a seleção, e Ctrl+G
 /// e Ctrl+Shift+G agrupam e desagrupam. "Exportar" e Ctrl+E abrem o diálogo de exportar o mapa; a faixa
 /// da exportação fica acima do rodapé.
@@ -243,6 +222,7 @@ fn EditorFrame(
     let area = AreaToolState::use_new(editing, drawing);
     let selecting = SelectionState::use_new(editing);
     let scatter = ScatterToolState::use_new(editing);
+    let sets = use_scatter_sets(scatter);
     let painting = PaintGestureState::use_new(editing);
     use_cancel_gestures_on_change((drawing, selecting, scatter, painting), active, editing);
     let selects = map.is_some() && editable && active() == EditorTool::Select;
@@ -260,6 +240,7 @@ fn EditorFrame(
             let mut panel = objects.panel_state(document);
             if scatters {
                 panel.chosen = scatter.chosen();
+                panel.sets = sets.view();
             }
             panel
         });
@@ -270,6 +251,7 @@ fn EditorFrame(
             scatter.toggle(choice);
         }
         ObjectsPanelEvent::Pick(choice) => objects.pick(choice),
+        ObjectsPanelEvent::Sets(event) => sets.apply.call(event),
     });
     let selected = editing
         .read()
@@ -310,6 +292,7 @@ fn EditorFrame(
         .or_else(|| paints.map(|tool| paint_bar(painting, tool)));
     let mode = use_scene_mode();
     let view = ViewState::use_new(mode);
+    let minimap = use_minimap(editing, view);
     let clipboard = use_clipboard(&ClipboardTargets {
         editing,
         view,
@@ -345,6 +328,10 @@ fn EditorFrame(
             onmousedown: move |_| clipboard.dismiss(),
             onkeydown: move |event| {
                 if export.takes_key(&event) || grid.takes_key(&event) {
+                    tip_shown.set(false);
+                    return;
+                }
+                if minimap.takes_key(&event) {
                     tip_shown.set(false);
                     return;
                 }
@@ -459,6 +446,7 @@ fn EditorFrame(
                 painting,
                 paints,
                 sized_area: draws_areas.then_some(area),
+                corner: minimap.corner(content),
             }
             SidePanels {
                 layers,
@@ -480,6 +468,8 @@ fn EditorFrame(
                 frame_rate: stress.readout(),
                 snap_on: snap_on(),
                 grid_control,
+                minimap: Some(minimap.shown()),
+                on_toggle_minimap: move |()| minimap.toggle(),
                 on_navigate: move |action| view.navigate(action, content),
                 on_toggle_snap: move |()| snap_on.toggle(),
                 hint,

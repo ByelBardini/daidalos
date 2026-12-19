@@ -165,3 +165,65 @@ fn name_of_exactly_80_characters_is_accepted() {
     let manifest = parsed(&format!(r#"{{"nome":"{name}"}}"#));
     assert_eq!(manifest.name, Some(name));
 }
+
+fn tagged(tags: &str) -> String {
+    format!(r#"{{"objetos":{{"a.png":{{"tags":{tags}}}}}}}"#)
+}
+
+fn tags_of(json: &str) -> Vec<String> {
+    let mut manifest = parsed(json);
+    let rules = manifest.objects.remove("a.png").unwrap();
+    rules.tags.into_iter().map(String::from).collect()
+}
+
+fn numbered_tags(count: usize) -> String {
+    let tags: Vec<String> = (0..count).map(|index| format!("\"t{index}\"")).collect();
+    format!("[{}]", tags.join(","))
+}
+
+#[test]
+fn tags_are_trimmed_and_joined_ignoring_case_keeping_the_first_spelling() {
+    let json = tagged(r#"[" Gelo ","Trono","GELO","gelo"]"#);
+    assert_eq!(tags_of(&json), ["Gelo", "Trono"]);
+}
+
+#[test]
+fn object_without_the_tags_field_has_none() {
+    let without = tags_of(r#"{"objetos":{"a.png":{}}}"#);
+    assert_eq!(without, Vec::<String>::new());
+}
+
+#[test]
+fn twenty_tags_are_accepted_and_repeats_do_not_count() {
+    assert_eq!(tags_of(&tagged(&numbered_tags(20))).len(), 20);
+    let repeated = numbered_tags(20).replace(']', r#","T0"]"#);
+    assert_eq!(tags_of(&tagged(&repeated)).len(), 20);
+}
+
+#[test]
+fn twenty_one_tags_are_refused_citing_the_field_and_the_count() {
+    let problem = refused(&tagged(&numbered_tags(21)));
+    let text = problem.to_string();
+    assert!(text.contains("objetos.a.png.tags"), "{text}");
+    assert!(text.contains("at most 20 tags, got 21"), "{text}");
+}
+
+#[test]
+fn blank_or_too_long_tag_is_refused_citing_the_field_and_the_value() {
+    let long = "a".repeat(41);
+    for tag in ["", "   ", long.as_str()] {
+        let problem = refused(&tagged(&format!(r#"["ok","{tag}"]"#)));
+        let text = problem.to_string();
+        assert!(text.contains("objetos.a.png.tags"), "{text}");
+        assert!(text.contains(&format!("{tag:?}")), "{text}");
+    }
+}
+
+#[test]
+fn texture_does_not_take_tags() {
+    let problem = refused(r#"{"texturas":{"a.png":{"tags":["gelo"]}}}"#);
+    assert!(
+        problem.to_string().contains("unknown field `tags`"),
+        "{problem}"
+    );
+}

@@ -9,14 +9,17 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 | `app/src/editor/object_placing.rs` | `ObjectPlacing` (sem UI): o escolhido (`ObjectChoice`), giro, escala, espelhos (`Mirror`), tinta (`retint`), roda, teclas, `object_at(id, posição)`, `placed_on` (com o encosto na parede) e `off_walls` |
 | `app/src/editor/frame/objects_panel/choice.rs` | `ObjectChoice { asset, size, light, blocks_light }`: quem monta a escolha diz com o que o objeto nasce (`of_pack`, `of_kit`, `upload`) |
 | `app/src/editor/frame/objects_panel/kits.rs` | Os kits no painel: o kit aberto em grupos, os achados pela busca, "Importar kit…" e "Remover kit" |
+| `app/src/editor/frame/objects_panel/tags.rs` | Tags no painel: `TagBoard` (lê e grava o `AssetTagStore`), `TagSearch` (nome ou tag), atalhos, menu "Tags…" do bloco e o diálogo |
 | `app/src/editor/frame/objects_panel/shelf_combobox.rs` | `ShelfCombobox`: o campo "Tema" com busca por nome de tema ou kit; emite a `Shelf` escolhida em `on_pick` |
 | `app/src/services/objects/pack.rs` | Catálogo do set; `PackObject::light()` e `blocks_light()` |
 | `app/src/editor/frame/object_bar.rs` | `ObjectBar`: título, Giro, Escala e botões de ícone com dica (espelhos; na seleção, ordem, duplicar e apagar) (CSS `.object-bar__*`) |
 | `app/src/routes/editor/viewport_pane/object_gesture.rs` | `ObjectToolState`: liga ponteiro, painel, roda, teclas e barra; emite `AddObjects` |
 | `app/src/editor/viewport/draft_overlay.rs` | `DraftShape::Object`: a prévia a 50 % (`image.draft-object`, sem `<defs>`) |
 | `app/src/editor/scatter_painting.rs` | `ScatterPainting` e `ScatterBrush` (sem UI): marcados, valores da barra, traço e `objects(ids)` |
+| `app/src/editor/scatter_painting/sets.rs` | O pincel e o conjunto salvo (`ScatterSet`): `apply`, `is_changed_from`, `as_set` |
 | `app/src/editor/frame/scatter_bar.rs` | `ScatterBar`: Raio, Densidade, Escala mínima/máxima, "Girar ao acaso" (controles em `frame/bar_slider.rs` e `bar_number.rs`) |
-| `viewport_pane/scatter_gesture.rs` | `ScatterToolState`: semente, arraste, `AddObjects` ao soltar |
+| `viewport_pane/scatter_gesture.rs` | `ScatterToolState`: semente, arraste, `AddObjects` ao soltar; `apply`, `is_changed_from` e `as_set` do pincel |
+| `routes/editor/scatter_sets.rs` | Os conjuntos ligados ao store: lista, escolhido, gravações e falhas (`use_scatter_sets`) |
 | `app/src/editor/object_selection.rs` (+ `object_selection/gesture.rs`, `action.rs`, `lighting.rs`) | A Selecionar sem UI: `ObjectLayerSelection`, `ObjectGesture`, `ObjectAction`, `ObjectLighting` (o que a barra mostra) e `ObjectLightEdit` (`Emits`, `Light`, `Blocks`) |
 | `editor/frame/object_light_controls.rs` | `ObjectLightControls`: a linha da luz na barra da seleção |
 | `editor/frame/object_tint_controls.rs` | `ObjectTintControls`: a linha "Tinta" (seleção e próximo objeto) |
@@ -50,6 +53,15 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 - Miniaturas só do que é desenhado, guardadas por hash enquanto o painel está montado e relidas quando o catálogo muda ou entra um avulso.
 - O painel emite `Imported` quando o `KitRevision` difere do último visto, começando no inicial: uma importação que terminou com o painel desmontado é avisada quando ele volta.
 
+## Tags no painel
+
+- Só com o `Arc<dyn AssetTagStore>` no contexto (`main.rs`, nas duas cenas); sem ele o painel não tem menu, atalhos nem busca por tag. Regra das que valem e store em [`../app.md`](../app.md).
+- A busca casa nome **ou** tag, sem acento nem caixa, no set, nos avulsos e em todos os kits.
+- Sob a busca, as tags em uso em ordem alfabética; clicar põe o nome no campo (`aria-pressed` na que está lá), clicar de novo limpa. Sem tag, não há fileira.
+- "…" (no hover e no foco) ou botão direito abre o menu "Tags…", que abre o `TagsDialog` (contador `object-tags-count`); o "…" não marca o objeto. Lidas ao montar o painel e relidas depois de salvar.
+- Índice ilegível: aviso, busca só por nome, sem menu nem atalhos. Gravação recusada: "Não deu para salvar as tags." até a próxima que der certo.
+- O "…", o menu e o diálogo param as teclas; o bloco em si não (X e Y seguem como atalho depois de escolher o objeto).
+
 ## Dispersão (S)
 
 - Só age (`scatters`) nas mesmas condições da Objeto; mostra o painel, a barra e o círculo do raio sob o cursor.
@@ -58,6 +70,9 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 - Arraste: prévia a 50 % (`DraftShape::Scatter`, com `<defs>` de ids `draft-*`); soltar cria um `AddObjects` só. A prévia e o criado saem de `scatter_along` com a mesma semente, tirada dos bytes de um id novo da `IdSource` (uma por arraste). Teto de 500 por arraste.
 - Sem snap e sem espelho. Esc, sair do viewport ou trocar de ferramenta ou camada desiste.
 - Objeto importado ausente não aparece na prévia.
+- Conjunto ([`../app.md`](../app.md)): `apply` troca os marcados pelos do conjunto, na ordem dele (objeto repetido entra uma vez), prende a barra nas faixas e desiste do arraste. `is_changed_from` compara com o que o `apply` deixaria (valor preso não conta, nem a ordem das marcas; outro tamanho, luz ou bloqueio conta). `as_set` recusa sem marcado ou com mais de 100.
+- Seletor no painel (só com `ScatterSetStore` no contexto): a lista é lida ao abrir o editor e relida depois de cada pedido; o escolhido e as marcas duram enquanto o mapa está aberto, os conjuntos valem entre mapas e execuções. Salvar e renomear deixam o conjunto escolhido; "Sem conjunto" e apagar mantêm as marcas. Gravação que falha mostra o aviso até a próxima operação que der certo; índice ilegível deixa só o aviso.
+- `apply` não confere se o asset ainda existe (kit removido, importado apagado): fica marcado, sem bloco nem prévia, e a tela não avisa.
 
 ## Selecionar (V) na camada de Objetos
 
@@ -88,4 +103,4 @@ Colocar, espalhar e editar objetos na camada de Objetos. Hub: [`../editor.md`](.
 
 ## Testes
 
-- `cargo test -p daidalos-app object`: `ObjectPlacing`, a barra, a prévia e a tela (`routes/editor/tests/objects.rs` `tests/object_selection.rs` e `tests/scatter.rs`); a Dispersão sozinha: `cargo test -p daidalos-app scatter`.
+- `cargo test -p daidalos-app object`: `ObjectPlacing`, a barra, a prévia e a tela (`routes/editor/tests/objects.rs` `tests/object_selection.rs` e `tests/scatter.rs`, com os conjuntos em `tests/scatter/sets.rs`); a Dispersão sozinha: `cargo test -p daidalos-app scatter`.

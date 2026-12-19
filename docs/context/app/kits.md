@@ -14,6 +14,7 @@ Opcional, na raiz da pasta. `KitManifest::parse(texto)` (`kits/manifest.rs`) ace
 | `objetos.<caminho>.celulas` | `[largura, altura]`, faixa do `ObjectSize` (0,1 a 40) | sai dos pixels originais |
 | `objetos.<caminho>.luz` | `{ cor: "#rrggbb", raio: 0,5 a 40 }`; o que faltar vem do `LightSource::DEFAULT`, de onde saem sempre intensidade 0,9 e suavidade 0,5 | sem luz |
 | `objetos.<caminho>.bloqueia_luz` | booleano | `false` |
+| `objetos.<caminho>.tags` | até 20 textos válidos como `TagName` (1 a 40 caracteres, aparados); repetidos (sem caixa) viram a primeira grafia antes de contar. `texturas` não aceita | sem tags |
 
 `<caminho>` é relativo à pasta do kit, com `/`, comparado exatamente (com caixa). Entrada de arquivo inexistente é ignorada; entrada de `objetos` não vale para uma textura, nem o contrário.
 
@@ -33,7 +34,7 @@ Opcional, na raiz da pasta. `KitManifest::parse(texto)` (`kits/manifest.rs`) ace
 
 `KitStore` (`kits/store.rs`, `Send + Sync`: a importação roda numa thread) lista, grava e remove os kits. Adaptadores: `LocalKitStore` (`at(pasta)` ou `in_data_dir()`, em `<dados>/daidalos/objects/kits/index.json`) e o fake `InMemoryKitStore`.
 
-- `Kit { name, objects, textures }`; `KitObject { hash, name, group, size, light, blocks_light }`; `KitTexture { hash, name, group, average }`.
+- `Kit { name, objects, textures }`; `KitObject { hash, name, group, size, light, blocks_light, tags }` (`tags` com `#[serde(default)]`: índice gravado antes abre sem elas; reimportar troca as do kit); `KitTexture { hash, name, group, average }`.
 - `list()` vem em ordem alfabética sem caixa; sem o arquivo, vazio.
 - `save(kit)` apara o nome e substitui por inteiro o kit de mesmo nome (sem caixa e sem espaços nas pontas). `remove(nome)` casa igual; nome inexistente é `Ok`.
 - O índice só lista: as imagens ficam por hash em `objects/` e `textures/`, e `remove` não as apaga.

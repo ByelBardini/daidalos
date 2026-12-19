@@ -102,6 +102,7 @@ impl ScreenCase {
             size: ObjectSize::new(1.0, 1.0).expect("in range"),
             light: None::<LightSource>,
             blocks_light: false,
+            tags: Vec::new(),
         };
         let texture = |bytes: &[u8]| KitTexture {
             hash: self.textures.import(bytes).expect("a pack image").hash,
@@ -254,6 +255,7 @@ fn two_identical_images_in_a_kit_are_two_thumbnails() {
         size: ObjectSize::new(1.0, 1.0).expect("in range"),
         light: None,
         blocks_light: false,
+        tags: Vec::new(),
     };
     let kit = Kit {
         name: "Gêmeos".to_owned(),

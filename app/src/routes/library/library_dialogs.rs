@@ -8,7 +8,7 @@ use dioxus::prelude::*;
 use super::item_menu::{LibraryActions, LibraryOverlay};
 use super::move_dialog::{MoveDialog, MoveRequest, item_location, item_name};
 use super::new_item_dialog::{NewItemDialog, RenameTagDialog};
-use super::tags_dialog::{SetTagsRequest, TagsDialog};
+use super::tags_dialog::{MapTagsDialog, SetTagsRequest};
 use super::trash_confirm_dialog::{DeleteTagDialog, TrashConfirmDialog, folder_contents};
 use crate::i18n::{Translator, use_translator};
 use crate::state::{LibraryItem, LibraryView, move_targets};
@@ -84,7 +84,7 @@ fn tags_dialog(view: &LibraryView, map: &MapId, actions: &LibraryActions) -> Ele
         });
     };
     rsx! {
-        TagsDialog {
+        MapTagsDialog {
             map_name: summary.name.as_str().to_owned(),
             tags: view.tags.clone(),
             marked: summary.tags.clone(),

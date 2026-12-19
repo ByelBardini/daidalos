@@ -9,8 +9,8 @@ use std::sync::Arc;
 use daidalos_core::document::{ContentHash, ObjectRef};
 use dioxus::prelude::*;
 
-use super::catalog::{Shelf, data_uri, matches_search};
-use super::{ObjectChoice, ObjectsPanelEvent, Tile};
+use super::catalog::{Shelf, data_uri};
+use super::{ObjectChoice, ObjectsPanelEvent, TagSearch, Tile};
 use crate::components::{KitRemoveDialog, kit_counts};
 use crate::i18n::use_translator;
 use crate::services::{Kit, KitObject, ObjectStore, ObjectTheme};
@@ -77,6 +77,10 @@ pub(super) struct KitShelves {
 }
 
 impl KitShelves {
+    pub(super) fn list(&self) -> &[Kit] {
+        &self.kits
+    }
+
     pub(super) fn names(&self) -> Vec<String> {
         self.kits.iter().map(|kit| kit.name.clone()).collect()
     }
@@ -104,14 +108,17 @@ impl KitShelves {
         objects.map(|object| self.thumbnails.tile(object)).collect()
     }
 
-    /// Os objetos de cada kit cujo nome casa com a busca; sem busca, nenhum.
-    pub(super) fn found(&self, query: &str) -> Vec<FoundInKit> {
+    /// Os objetos de cada kit cujo nome ou tag casa com a busca; sem busca, nenhum.
+    pub(super) fn found(&self, query: &str, search: &TagSearch) -> Vec<FoundInKit> {
         if query.trim().is_empty() {
             return Vec::new();
         }
         let in_kit = |kit: &Kit| {
             let objects = kit.objects.iter();
-            let matching = objects.filter(|object| matches_search(&object.name, query));
+            let matching = objects.filter(|object| {
+                let hash = object.hash.clone();
+                search.matches(Some(&ObjectRef::Upload { hash }), &object.name, query)
+            });
             let tiles: Vec<KitTile> = matching
                 .map(|object| self.thumbnails.tile(object))
                 .collect();

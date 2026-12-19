@@ -11,13 +11,15 @@ use daidalos_app::editor::export_options::ExportMemory;
 use daidalos_app::i18n::Translator;
 use daidalos_app::launch_options::{LaunchOptions, SceneMode};
 use daidalos_app::routes::library::UpdateHost;
-use daidalos_app::routes::{EditorScreen, LibraryBoot, LibraryPorts, Route};
+use daidalos_app::routes::{EditorScreen, LibraryBoot, LibraryPorts, MinimapShown, Route};
 use daidalos_app::services::{
-    ExplorerFileRevealer, FileRevealer, IdSource, InMemoryKitStore, InMemoryObjectStore,
-    InMemoryTextureStore, KitStore, LocalExportSink, LocalKitStore, LocalLibraryOpener,
-    LocalObjectStore, LocalTextureStore, NativeFilePicker, NativeFolderPicker, NativeSavePicker,
-    ObjectStore, SystemWallClock, TextureFilePicker, TextureStore, UuidV7IdSource,
-    app_update_source, use_desktop_window_chrome,
+    AssetTagStore, ExplorerFileRevealer, FileRevealer, IdSource, InMemoryAssetTagStore,
+    InMemoryKitStore, InMemoryObjectStore, InMemoryScatterSetStore, InMemoryTextureStore,
+    InMemoryThumbnailStore, KitStore, LocalAssetTagStore, LocalExportSink, LocalKitStore,
+    LocalLibraryOpener, LocalObjectStore, LocalScatterSetStore, LocalTextureStore,
+    LocalThumbnailStore, NativeFilePicker, NativeFolderPicker, NativeSavePicker, ObjectStore,
+    ScatterSetStore, SystemWallClock, TextureFilePicker, TextureStore, ThumbnailStore,
+    UuidV7IdSource, app_update_source, use_desktop_window_chrome,
 };
 use daidalos_app::state::{
     ExportDriver, ExportPorts, ExportStatus, KitPorts, LocalKitFolderOpener, ThreadExecutor,
@@ -43,6 +45,8 @@ fn main() {
         .with_context(scene)
         .with_context(id_source())
         .with_context(kits)
+        .with_context(scatter_set_store())
+        .with_context(asset_tag_store())
         // As telas pedem as portas sem `Send`; é a mesma instância que vai à thread dos kits.
         .with_context_provider(move || {
             let store: Arc<dyn TextureStore> = textures.clone();
@@ -56,10 +60,14 @@ fn main() {
     // A cena de carga não usa a biblioteca: abre o editor direto.
     match scene {
         SceneMode::Stress => launcher.launch(StressApp),
-        SceneMode::Normal => launcher
-            .with_context(library_ports())
-            .with_context_provider(|| Box::new(app_update_source()))
-            .launch(App),
+        SceneMode::Normal => {
+            let thumbnails = thumbnail_store();
+            launcher
+                .with_context(library_ports(Arc::clone(&thumbnails)))
+                .with_context(thumbnails)
+                .with_context_provider(|| Box::new(app_update_source()))
+                .launch(App);
+        }
     }
 }
 
@@ -89,6 +97,42 @@ fn object_store() -> Arc<dyn ObjectStore + Send + Sync> {
         Err(error) => {
             tracing::warn!(%error, "object cache unavailable; imports last only this run");
             Arc::new(InMemoryObjectStore::default())
+        }
+    }
+}
+
+/// Os conjuntos da Dispersão, nas duas cenas. Sem pasta de dados eles duram só
+/// esta execução.
+fn scatter_set_store() -> Arc<dyn ScatterSetStore> {
+    match LocalScatterSetStore::in_data_dir() {
+        Ok(store) => Arc::new(store),
+        Err(error) => {
+            tracing::warn!(%error, "scatter sets unavailable; sets last only this run");
+            Arc::new(InMemoryScatterSetStore::default())
+        }
+    }
+}
+
+/// As tags dos objetos, nas duas cenas. Sem pasta de dados elas duram só esta
+/// execução.
+fn asset_tag_store() -> Arc<dyn AssetTagStore> {
+    match LocalAssetTagStore::in_data_dir() {
+        Ok(store) => Arc::new(store),
+        Err(error) => {
+            tracing::warn!(%error, "asset tags unavailable; tags last only this run");
+            Arc::new(InMemoryAssetTagStore::default())
+        }
+    }
+}
+
+/// O cache das miniaturas da biblioteca. Sem pasta de dados elas são refeitas
+/// a cada execução.
+fn thumbnail_store() -> Arc<dyn ThumbnailStore> {
+    match LocalThumbnailStore::in_data_dir() {
+        Ok(store) => Arc::new(store),
+        Err(error) => {
+            tracing::warn!(%error, "thumbnail cache unavailable; thumbnails last only this run");
+            Arc::new(InMemoryThumbnailStore::default())
         }
     }
 }
@@ -145,9 +189,9 @@ fn texture_picker() -> Arc<dyn TextureFilePicker> {
 }
 
 /// A biblioteca local (que abre já com a tela de pé) e o relógio.
-fn library_ports() -> LibraryPorts {
+fn library_ports(thumbnails: Arc<dyn ThumbnailStore>) -> LibraryPorts {
     let clock = Arc::new(SystemWallClock);
-    let opener = LocalLibraryOpener::in_data_dir(id_source(), clock.clone());
+    let opener = LocalLibraryOpener::in_data_dir(id_source(), clock.clone(), thumbnails);
     LibraryPorts {
         opener: Arc::new(opener),
         clock,
@@ -208,6 +252,7 @@ fn App() -> Element {
     let _ = use_desktop_window_chrome();
     // Na raiz: o copiado sobrevive à troca de mapa.
     use_context_provider(|| Signal::new(Clipboard::default()));
+    use_minimap_choice();
     rsx! {
         ThemeHead {}
         UpdateHost {
@@ -258,10 +303,16 @@ fn KitHost(children: Element) -> Element {
     children
 }
 
+/// O minimapa nasce ligado e a escolha vale até fechar o app.
+fn use_minimap_choice() {
+    use_context_provider(|| MinimapShown(Signal::new(true)));
+}
+
 /// A cena de carga (`--stress-scene`): o editor direto, sem biblioteca.
 #[component]
 fn StressApp() -> Element {
     let _ = use_desktop_window_chrome();
+    use_minimap_choice();
     rsx! {
         ThemeHead {}
         ExportHost {

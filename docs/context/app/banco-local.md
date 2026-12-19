@@ -1,12 +1,13 @@
 # app — banco local da biblioteca (SQLite)
 
-Índice: [`../app.md`](../app.md). `app/src/services/local_library/`, o único lugar do app que importa `sqlx` (feature `sqlite-bundled`; `postgres` e `tls-rustls` são declaradas só pelo server). É onde o app guarda tudo: o `LocalLibraryOpener` (`opener.rs`) abre o banco, roda o expurgo uma vez e entrega o repositório ao `LibraryBoot` ([`../app.md`](../app.md)).
+Índice: [`../app.md`](../app.md). `app/src/services/local_library/`, o único lugar do app que importa `sqlx` (feature `sqlite-bundled`; `postgres` e `tls-rustls` são declaradas só pelo server). É onde o app guarda tudo: o `LocalLibraryOpener` (`opener.rs`) abre o banco, roda o expurgo uma vez, apaga as miniaturas sem mapa e entrega o repositório ao `LibraryBoot` ([`../app.md`](../app.md)).
 
 ## A porta (`repository.rs`)
 
 - `LocalLibraryRepository` implementa o `LibraryRepository` inteiro entregando cada método ao store (`LocalMaps`, `LocalFolders`, `LocalTags`, `LocalTrash`), sem regra própria.
-- `new(database, ids, clock)` sobre um banco aberto; o `LocalLibraryOpener::in_data_dir(ids, clock)` abre `library_path(dirs::data_dir())` e falha com `LibraryFailure::Storage` quando o sistema não informa a pasta.
+- `new(database, ids, clock)` sobre um banco aberto; o `LocalLibraryOpener::in_data_dir(ids, clock, thumbnails)` abre `library_path(dirs::data_dir())` e falha com `LibraryFailure::Storage` quando o sistema não informa a pasta.
 - `purge_expired(now)` não é da porta: quem monta o app chama no tipo concreto, antes de embrulhar em `Arc<dyn LibraryRepository>`.
+- Depois do expurgo, o opener chama `ThumbnailStore::keep_only` com os ids de todos os mapas do banco, vivos e na lixeira (`LocalMaps::all_ids`, pelo `map_ids` do repositório, também fora da porta). Falha na leitura dos ids (nada é apagado) ou no store vira `warn` e a biblioteca abre.
 
 ## Arquivo e abertura (`database.rs`)
 
@@ -26,7 +27,7 @@
 
 ## Mapas (`maps.rs`, `map_row.rs`)
 
-- `LocalMaps::new(database, ids, clock)`: `create`, `open`, `rename`, `save_document`, `move_to`, `duplicate`, `trash`; tipos de `daidalos_api::maps`, falhas em `LibraryFailure`.
+- `LocalMaps::new(database, ids, clock)`: `create`, `open`, `rename`, `save_document`, `move_to`, `duplicate`, `trash`, `all_ids` (os da lixeira inclusive); tipos de `daidalos_api::maps`, falhas em `LibraryFailure`.
 - Só mapa vivo existe: id desconhecido ou na lixeira → `NotFound`; pasta de destino que não está viva → `NotFound`.
 - `rename` e `save_document` exigem a `doc_version` atual (`VersionConflict`); `move_to` não mexe nela. `duplicate` fica na mesma pasta, com as mesmas tags, nome pelo `copy_name`, versão 1.
 - Documento de `schema_version` anterior abre migrado pelo core; ilegível → `Storage` com `tracing::error!` (erro de banco também).

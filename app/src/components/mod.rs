@@ -14,6 +14,7 @@ mod panel_section;
 mod primary_button;
 mod search_field;
 mod secondary_button;
+mod tags_dialog;
 mod text_field;
 mod window_controls;
 
@@ -32,6 +33,7 @@ pub use search_field::{SearchField, SearchFieldProps};
 pub use secondary_button::{
     SecondaryButton, SecondaryButtonProps, SecondaryButtonSize, TextButton, TextButtonProps,
 };
+pub use tags_dialog::{TagChoice, TagsDialog, TagsDialogProps};
 pub use text_field::{TextField, TextFieldProps};
 pub use window_controls::{
     WindowControlLabels, WindowControls, WindowControlsProps, WindowDragRegion,

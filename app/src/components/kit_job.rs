@@ -331,6 +331,8 @@ fn manifest_line(translator: &Translator, problem: &ManifestProblem) -> String {
         ManifestProblem::Cells { at, .. } => field("kits-manifest-cells", at),
         ManifestProblem::Color { at, .. } => field("kits-manifest-color", at),
         ManifestProblem::Radius { at, .. } => field("kits-manifest-radius", at),
+        ManifestProblem::Tag { at, .. } => field("kits-manifest-tag", at),
+        ManifestProblem::TooManyTags { at, .. } => field("kits-manifest-tags", at),
     };
     translator.tr_with(
         "kits-manifest-refused",

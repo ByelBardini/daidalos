@@ -6,6 +6,7 @@ Hub: [`../core.md`](../core.md). O módulo responde **o que** vira imagem e **de
 | ------- | -------------- |
 | `src/export/mod.rs` | `export_image(&MapDocument, &ExportOptions, &impl RenderAssets, &mut impl ExportProgress, &mut impl Write) -> Result<ExportReport, ExportError>`, `ExportReport { missing_objects }`, `ExportError` |
 | `src/export/master.rs` (+ `master/`; testes em `master/tests.rs`) | `export_master_image` (assinatura de `export_image`), `master_image_size(&MapDocument, &ExportOptions) -> Result<ImageSize, ExportError>` |
+| `src/export/preview.rs` (+ `preview/reduce.rs`; testes em `preview/tests.rs`) | `render_preview(&MapDocument, &PreviewRequest, &impl RenderAssets) -> Result<Preview, ExportError>`, `PreviewRequest { layers, grid, lighting, area: AreaChoice, max_side: u16 }`, `Preview { png, width, height, area: ExportArea }` |
 | `src/export/progress.rs` | `ExportProgress::report(percent) -> Flow`, `Flow::{Continue, Cancel}` |
 | `src/export/options.rs` | `ExportOptions { format, pixels_per_cell, layers, grid, lighting, area }`, `ImageFormat::{Png, Jpeg { quality }, Webp { quality }, WebpLossless}`, `AreaChoice::{Content, Marked}`, `Quality` (`new`, `get`, `DEFAULT` 90), `QualityError::OutOfRange { value }` |
 | `src/export/region.rs` | `export_region(&MapDocument, &ExportOptions) -> Result<ExportArea, RegionError>`, `RegionError::{Empty, NoMarkedArea, TooLarge { columns, rows }, OutOfCellRange(WorldError)}` |
@@ -30,6 +31,13 @@ Hub: [`../core.md`](../core.md). O módulo responde **o que** vira imagem e **de
 - Andamento: de 0 a 90 depois de cada faixa, 100 depois de escrito. `Flow::Cancel` só é ouvido nas faixas (`Cancelled`, nada escrito): quem pede para parar durante a codificação confere a própria bandeira antes de aproveitar o arquivo.
 - `ExportError::{Region, OverFormat { width, height, max_side }, OutOfMemory, Render, Cancelled, Encode { reason }, Write(io::Error)}`. `Write` leva o erro original do destino, com o `ErrorKind`.
 - PNG e JPG pelo `image`; WebP pelo `webp` (pronto na memória, depois escrito). PNG e WebP sem perdas guardam os pixels do render.
+
+## Imagem pequena
+
+- `render_preview` é a imagem das miniaturas e do minimapa: o recorte é o de `export_region`, o desenho o do `render_tile`, o arquivo sempre PNG. Nunca leva nota.
+- Escala = `max_side` / maior lado da área, presa em 10..=400 px por célula; área pequena para no teto e sai menor que `max_side`.
+- O que ainda passa de `max_side` é reduzido por média de bloco (`preview/reduce.rs`): ladrilhos de 512 px somados direto no destino, sem a imagem grande na memória. O lado menor nunca é 0; `max_side` 0 vale 1.
+- Sem andamento nem cancelamento; o tempo cresce com as células da área (o mínimo é 10 px por célula).
 
 ## Imagem do mestre
 
