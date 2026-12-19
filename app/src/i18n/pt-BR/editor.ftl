@@ -326,6 +326,9 @@ editor-cursor-cell = x { $x } · y { $y }
 editor-snap = snap
 editor-snap-on = Snap ligado
 editor-snap-off = Snap desligado
+editor-minimap = minimapa
+editor-minimap-tip = Minimapa (M)
+editor-minimap-label = Minimapa: clique ou arraste para mover a vista
 editor-zoom-out = Afastar (Ctrl+−)
 editor-zoom-in = Aproximar (Ctrl+=)
 editor-fit-all = Enquadrar tudo (Shift+1)

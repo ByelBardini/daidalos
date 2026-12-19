@@ -9,7 +9,7 @@ mod library_boot;
 #[cfg(test)]
 mod routed_test_app;
 
-pub use editor::{EditorRoute, EditorScreen, MapSaveLink};
+pub use editor::{EditorRoute, EditorScreen, MapSaveLink, MinimapShown};
 pub use kits::KitsRoute;
 pub use library::LibraryRoute;
 pub use library_boot::{LibraryBoot, LibraryPorts};

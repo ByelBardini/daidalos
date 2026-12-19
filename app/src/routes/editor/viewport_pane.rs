@@ -210,7 +210,8 @@ pub(super) fn use_cancel_gestures_on_change(
 /// `painting`: soltar ou sair do viewport grava o traço.
 /// Com `overlay`, o estado da leitura no lugar do mapa; `notice` (o aviso do
 /// salvamento) fica no topo, por cima do mapa, e `style_bar` (a barra de
-/// estilo) flutua centrada no topo, abaixo do aviso.
+/// estilo) flutua centrada no topo, abaixo do aviso; `corner` (o minimapa) vai
+/// no canto do mapa e some com o `overlay`.
 #[component]
 pub(super) fn ViewportPane(
     view: ViewState,
@@ -237,6 +238,7 @@ pub(super) fn ViewportPane(
     painting: PaintGestureState,
     paints: Option<PaintTool>,
     sized_area: Option<AreaToolState>,
+    #[props(default)] corner: Option<Element>,
 ) -> Element {
     let translator = use_translator();
     let mut pan = view.pan;
@@ -467,6 +469,7 @@ pub(super) fn ViewportPane(
                     pending,
                     marking: marked,
                 }
+                {corner}
             }
             if let Some(link) = card_link {
                 NoteCardLayer { link, view }

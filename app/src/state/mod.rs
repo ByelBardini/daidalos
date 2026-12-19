@@ -1,5 +1,5 @@
 //! Estado da aplicação fora dos componentes: a biblioteca, a atualização do
-//! app, o autosave do mapa aberto, a exportação em imagem e as miniaturas (cada
+//! app, o autosave do mapa aberto, a exportação em imagem, as miniaturas e o minimapa (cada
 //! um com o estado puro e o driver que o executa contra os `services`).
 
 mod export_driver;
@@ -10,6 +10,7 @@ mod library;
 mod library_driver;
 mod map_autosave;
 mod map_save_driver;
+mod minimap_render;
 mod thumbnail_driver;
 mod thumbnails;
 mod update;
@@ -30,6 +31,7 @@ pub use library::{
 pub use library_driver::LibraryDriver;
 pub use map_autosave::{MapAutosave, RetryPlan, SAVE_DELAY, SaveJob, SaveStatus, StopReason};
 pub use map_save_driver::{MapSaveDriver, MapSaveTarget};
+pub use minimap_render::{MinimapImage, MinimapPorts, MinimapRender};
 pub use thumbnail_driver::{ThumbnailDriver, ThumbnailPorts};
 pub use thumbnails::Thumbnails;
 pub use update::AppUpdate;

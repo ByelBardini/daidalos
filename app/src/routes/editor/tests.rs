@@ -156,6 +156,7 @@ mod layers_panel;
 mod light_selection;
 mod light_tool;
 mod lighting;
+mod minimap;
 mod note_card;
 mod note_leaving;
 mod note_tool;

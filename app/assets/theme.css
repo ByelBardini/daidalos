@@ -1798,6 +1798,61 @@ kbd {
   font-family: var(--font-sans);
 }
 
+/* O botão do minimapa no rodapé (editor/frame/status_bar.rs). */
+.status-bar__minimap {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-muted-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.status-bar__minimap[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+/* Minimapa (editor/frame/minimap.rs): 200 × 150 por dentro da borda, o tamanho
+   que a conta do quadro usa. O SVG não recebe o ponteiro: as coordenadas do
+   evento são sempre as do minimapa. */
+.minimap {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  box-sizing: content-box;
+  width: 200px;
+  height: 150px;
+  overflow: hidden;
+  background: var(--color-panel);
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.minimap svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.minimap__view {
+  fill: var(--color-selection);
+  fill-opacity: 0.08;
+  stroke: var(--color-selection);
+  vector-effect: non-scaling-stroke;
+}
+
+.minimap__capture {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  cursor: pointer;
+}
+
 /* O grid no rodapé (editor/frame/grid_control.rs e grid_popover.rs): o botão
    e o popover, que abre para cima. */
 .grid-control {

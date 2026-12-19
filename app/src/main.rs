@@ -11,7 +11,7 @@ use daidalos_app::editor::export_options::ExportMemory;
 use daidalos_app::i18n::Translator;
 use daidalos_app::launch_options::{LaunchOptions, SceneMode};
 use daidalos_app::routes::library::UpdateHost;
-use daidalos_app::routes::{EditorScreen, LibraryBoot, LibraryPorts, Route};
+use daidalos_app::routes::{EditorScreen, LibraryBoot, LibraryPorts, MinimapShown, Route};
 use daidalos_app::services::{
     AssetTagStore, ExplorerFileRevealer, FileRevealer, IdSource, InMemoryAssetTagStore,
     InMemoryKitStore, InMemoryObjectStore, InMemoryScatterSetStore, InMemoryTextureStore,
@@ -252,6 +252,7 @@ fn App() -> Element {
     let _ = use_desktop_window_chrome();
     // Na raiz: o copiado sobrevive à troca de mapa.
     use_context_provider(|| Signal::new(Clipboard::default()));
+    use_minimap_choice();
     rsx! {
         ThemeHead {}
         UpdateHost {
@@ -302,10 +303,16 @@ fn KitHost(children: Element) -> Element {
     children
 }
 
+/// O minimapa nasce ligado e a escolha vale até fechar o app.
+fn use_minimap_choice() {
+    use_context_provider(|| MinimapShown(Signal::new(true)));
+}
+
 /// A cena de carga (`--stress-scene`): o editor direto, sem biblioteca.
 #[component]
 fn StressApp() -> Element {
     let _ = use_desktop_window_chrome();
+    use_minimap_choice();
     rsx! {
         ThemeHead {}
         ExportHost {

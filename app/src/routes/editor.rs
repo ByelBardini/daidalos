@@ -13,6 +13,7 @@ mod group_events;
 mod history_events;
 mod layer_events;
 mod lighting_events;
+mod minimap;
 mod note_events;
 mod note_list;
 mod open_map;
@@ -40,6 +41,7 @@ use self::group_events::use_grouping;
 use self::history_events::{step_history, use_title_bar_history};
 use self::layer_events::{active_opacity_percent, layer_rows, use_layer_events};
 use self::lighting_events::use_lighting_events;
+use self::minimap::use_minimap;
 use self::note_events::NoteLink;
 use self::note_list::use_note_list;
 use self::paint_events::{paint_bar, paint_hint_key, paint_key};
@@ -73,6 +75,7 @@ use crate::i18n::use_translator;
 use crate::state::SaveStatus;
 
 pub use self::autosave::MapSaveLink;
+pub use self::minimap::MinimapShown;
 pub use self::open_map::EditorRoute;
 
 /// As ferramentas de camada que a barra desabilita: todas com o salvamento
@@ -144,7 +147,7 @@ fn unavailable_tools(editing: Signal<Option<MapEditing>>, stopped: bool) -> Vec<
 /// (a flag `--stress-scene`), desenha a cena de carga a 25 % e mostra o fps
 /// no rodapé. O botão "grid" do rodapé muda cor, opacidade, espessura, traço e
 /// visibilidade do grid por comando (o arraste só mostra a prévia), e `#` o
-/// mostra ou oculta. Ctrl+C, X, V e D copiam, recortam, colam no cursor (ou no
+/// mostra ou oculta. M e o rodapé ligam o minimapa do canto. Ctrl+C, X, V e D copiam, recortam, colam no cursor (ou no
 /// centro da vista) e duplicam a seleção, e Ctrl+G
 /// e Ctrl+Shift+G agrupam e desagrupam. "Exportar" e Ctrl+E abrem o diálogo de exportar o mapa; a faixa
 /// da exportação fica acima do rodapé.
@@ -289,6 +292,7 @@ fn EditorFrame(
         .or_else(|| paints.map(|tool| paint_bar(painting, tool)));
     let mode = use_scene_mode();
     let view = ViewState::use_new(mode);
+    let minimap = use_minimap(editing, view);
     let clipboard = use_clipboard(&ClipboardTargets {
         editing,
         view,
@@ -324,6 +328,10 @@ fn EditorFrame(
             onmousedown: move |_| clipboard.dismiss(),
             onkeydown: move |event| {
                 if export.takes_key(&event) || grid.takes_key(&event) {
+                    tip_shown.set(false);
+                    return;
+                }
+                if minimap.takes_key(&event) {
                     tip_shown.set(false);
                     return;
                 }
@@ -438,6 +446,7 @@ fn EditorFrame(
                 painting,
                 paints,
                 sized_area: draws_areas.then_some(area),
+                corner: minimap.corner(content),
             }
             SidePanels {
                 layers,
@@ -459,6 +468,8 @@ fn EditorFrame(
                 frame_rate: stress.readout(),
                 snap_on: snap_on(),
                 grid_control,
+                minimap: Some(minimap.shown()),
+                on_toggle_minimap: move |()| minimap.toggle(),
                 on_navigate: move |action| view.navigate(action, content),
                 on_toggle_snap: move |()| snap_on.toggle(),
                 hint,
