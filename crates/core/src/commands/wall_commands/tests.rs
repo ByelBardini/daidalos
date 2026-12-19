@@ -10,6 +10,8 @@ use crate::geometry::WorldPoint;
 
 const WALLS: LayerId = LayerId::SECOND;
 
+mod arrange;
+
 fn wall_id(n: u128) -> WallId {
     WallId::from_uuid(Uuid::from_u128(n))
 }

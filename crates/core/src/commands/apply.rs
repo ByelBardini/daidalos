@@ -70,6 +70,9 @@ impl EditCommand {
             Self::RestoreStyles { layer, styles } => {
                 shape_commands::restore_styles(document, layer, styles)
             }
+            Self::ArrangeShapes { layer, order } => {
+                shape_commands::arrange_shapes(document, layer, order)
+            }
             Self::AddWall { layer, wall } => wall_commands::add_wall(document, layer, wall),
             Self::RemoveWalls { layer, ids } => wall_commands::remove_walls(document, layer, &ids),
             Self::RestoreWalls { layer, walls } => {
@@ -77,6 +80,9 @@ impl EditCommand {
             }
             Self::ReplaceWalls { layer, walls } => {
                 wall_commands::replace_walls(document, layer, walls)
+            }
+            Self::ArrangeWalls { layer, order } => {
+                wall_commands::arrange_walls(document, layer, order)
             }
             Self::AddObjects { layer, objects } => {
                 object_commands::add_objects(document, layer, objects)
@@ -145,7 +151,8 @@ impl EditCommand {
             | Self::RestoreShapes { layer, .. }
             | Self::ReplaceShapes { layer, .. }
             | Self::SetShapeStyle { layer, .. }
-            | Self::RestoreStyles { layer, .. } => Some(*layer),
+            | Self::RestoreStyles { layer, .. }
+            | Self::ArrangeShapes { layer, .. } => Some(*layer),
             _ => None,
         }
     }

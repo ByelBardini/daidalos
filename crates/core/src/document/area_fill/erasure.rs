@@ -180,7 +180,7 @@ fn segment_samples(
     clippy::expect_used,
     reason = "o mapa troca os pontos um a um: o traço continua com >= 1"
 )]
-fn carried(cut: &BrushPath, map: &AffineMap) -> Result<BrushPath, WorldError> {
+pub(super) fn carried(cut: &BrushPath, map: &AffineMap) -> Result<BrushPath, WorldError> {
     let points = cut.points().iter().map(|&point| map.apply(point));
     let points = points.collect::<Result<_, _>>()?;
     Ok(BrushPath::new(points, cut.width(), cut.softness())

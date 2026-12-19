@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use uuid::Uuid;
 
 use super::layer_commands::existing_layer_mut;
+use super::shape_commands::arrange::arrange;
 use super::{CommandError, EditCommand};
 use crate::document::{Layer, LayerContent, LayerId, MapDocument, Wall, WallId};
 
@@ -81,6 +82,18 @@ pub(super) fn replace_walls(
     Ok(EditCommand::ReplaceWalls {
         layer,
         walls: previous,
+    })
+}
+
+pub(super) fn arrange_walls(
+    document: &mut MapDocument,
+    layer: LayerId,
+    order: Vec<(usize, WallId)>,
+) -> Result<EditCommand, CommandError> {
+    let previous = arrange(editable_walls_mut(document, layer)?, order)?;
+    Ok(EditCommand::ArrangeWalls {
+        layer,
+        order: previous,
     })
 }
 

@@ -9,6 +9,8 @@ use crate::document::{
 };
 use crate::geometry::{ShapeGeometry, WorldPoint, WorldRect};
 
+mod arrange;
+
 fn solid(red: u8, green: u8, blue: u8) -> Paint {
     Paint::Solid(Color::rgb(red, green, blue))
 }

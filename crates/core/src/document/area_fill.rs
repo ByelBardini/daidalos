@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 mod erasure;
+mod mirror;
 mod stroke;
 
 use super::brush::BrushPath;

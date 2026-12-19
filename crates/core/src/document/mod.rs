@@ -21,6 +21,7 @@ mod texture_ref;
 mod tint;
 mod wall;
 mod wall_edit;
+mod wall_mirror;
 
 pub use area_fill::{AreaFill, ShapeStroke, StrokeWidth, StrokeWidthError};
 pub use brush::{BrushError, BrushPath, BrushWidth, SoftEdge, Softness};
@@ -56,3 +57,4 @@ pub use texture_ref::{
 pub use tint::{Tint, TintStrength, TintStrengthError};
 pub use wall::{Wall, WallError, WallSegment, WallThickness, WallThicknessError};
 pub use wall_edit::{OpeningSpan, WallEditError};
+pub use wall_mirror::WallMirrorError;

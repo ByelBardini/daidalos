@@ -21,7 +21,7 @@ pub use scatter::{
     MAX_SCATTER_PER_STROKE, ScatterError, ScatterPlacement, ScatterSettings, scatter_along,
 };
 pub(crate) use shape::AffineMap;
-pub use shape::{ShapeError, ShapeGeometry, ShapeView};
+pub use shape::{MirrorAxis, ShapeError, ShapeGeometry, ShapeView};
 pub use snap::snap_to_grid;
 pub use wall_hit::{OpeningSlot, SegmentHit, nearest_segment, slot_along};
 pub use wall_pieces::wall_pieces;

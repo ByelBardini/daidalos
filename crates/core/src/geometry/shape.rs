@@ -1,8 +1,12 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+mod mirror;
+
 use super::polygon::{contains_even_odd, signed_area};
 use super::{WorldError, WorldPoint, WorldRect};
+
+pub use mirror::MirrorAxis;
 
 /// Geometria de uma forma de área: retângulo, elipse ou polígono, sempre
 /// válida (área maior que 0). Construída só pelos construtores que recusam.
