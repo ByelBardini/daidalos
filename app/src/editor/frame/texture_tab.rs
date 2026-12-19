@@ -1,11 +1,12 @@
 //! A aba Textura do seletor de pintura: a grade do pacote inicial, as
-//! texturas importadas ("Suas texturas"), o botão "Importar textura…" e a
-//! escala. Escolher uma delas entrega uma [`Paint::Texture`] a `on_paint`; o
+//! texturas importadas ("Suas texturas"), o botão "Importar textura…" e os
+//! controles de escala, rotação e deslocamento (`transform.rs`). Escolher uma delas entrega uma [`Paint::Texture`] a `on_paint`; o
 //! diálogo de arquivo e o cache vêm das portas do contexto e rodam no driver
 //! de `import.rs`, nunca no componente.
 
 mod import;
 mod kits;
+mod transform;
 
 pub(super) use import::{image_error_text, yield_once};
 
@@ -13,22 +14,18 @@ use std::sync::{Arc, OnceLock};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use daidalos_core::document::{Color, ContentHash, Paint, TextureId, TextureRef, TextureScale};
+use daidalos_core::document::{
+    Color, ContentHash, Paint, Rotation, TextureId, TextureOffset, TextureRef, TextureScale,
+};
 use daidalos_core::texture::TextureImage;
 use dioxus::prelude::*;
 
 use self::import::ImportRow;
+use self::transform::TextureSliders;
 use crate::components::{FormMessage, FormMessageTone};
-use crate::i18n::number::{format_number, natural_fraction_digits};
 use crate::i18n::{MessageArg, Translator, use_translator};
 use crate::services::{PackTexture, TexturePack, TextureStore};
 
-/// A menor escala da textura, em células por ladrilho.
-const SCALE_MIN: f32 = 0.25;
-/// A maior escala da textura, em células por ladrilho.
-const SCALE_MAX: f32 = 8.0;
-/// O passo da escala no controle.
-const SCALE_STEP: f32 = 0.25;
 /// Quantos dígitos do hash nomeiam uma textura importada que o documento
 /// guarda sem nome.
 const SHORT_HASH_CHARS: usize = 8;
@@ -93,6 +90,8 @@ impl UploadedTexture {
             },
             scale,
             fallback: self.fallback,
+            rotation: Rotation::default(),
+            offset: TextureOffset::default(),
         }
     }
 }
@@ -219,6 +218,8 @@ fn pack_paint(texture: &PackTexture, scale: TextureScale) -> Option<Paint> {
         },
         scale,
         fallback: texture.fallback,
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     })
 }
 
@@ -226,27 +227,23 @@ fn chosen(paint: Option<&Paint>, reference: &TextureRef) -> bool {
     matches!(paint, Some(Paint::Texture { texture, .. }) if texture == reference)
 }
 
-fn with_scale(paint: &Paint, new_scale: TextureScale) -> Paint {
-    match paint {
+/// A textura `picked` com o giro e o deslocamento da pintura `current`.
+fn keeping_turn(current: Option<&Paint>, picked: Paint) -> Paint {
+    let mut kept = picked;
+    if let (
+        Some(Paint::Texture {
+            rotation: turn,
+            offset: shift,
+            ..
+        }),
         Paint::Texture {
-            texture, fallback, ..
-        } => Paint::Texture {
-            texture: texture.clone(),
-            scale: new_scale,
-            fallback: *fallback,
+            rotation, offset, ..
         },
-        solid @ Paint::Solid(_) => solid.clone(),
+    ) = (current, &mut kept)
+    {
+        (*rotation, *offset) = (*turn, *shift);
     }
-}
-
-/// "1 célula", "2 células", "0,25 células".
-fn scale_text(translator: &Translator, scale: f32) -> String {
-    let value = f64::from(scale);
-    if (scale - 1.0).abs() < f32::EPSILON {
-        return translator.tr("texture-scale-one");
-    }
-    let cells = format_number(value, natural_fraction_digits(value, 2));
-    translator.tr_with("texture-scale-many", &[("cells", MessageArg::from(cells))])
+    kept
 }
 
 /// As abas Cor | Textura do seletor.
@@ -290,6 +287,8 @@ pub(super) fn TextureTab(
     let kits = kits::use_kits();
     let uploads = session.read().listed_outside_kits(&shown_and_known, &kits);
     let scale = scale_of(paint.as_ref());
+    let current = paint.clone();
+    let pick = use_callback(move |picked| on_paint.call(keeping_turn(current.as_ref(), picked)));
     rsx! {
         if let Some(hash) = missing {
             MissingNotice {
@@ -297,12 +296,12 @@ pub(super) fn TextureTab(
                     .unwrap_or_else(|| upload_name(&uploads, &hash, &translator)),
             }
         }
-        PackGrid { paint: paint.clone(), scale, on_paint }
-        kits::KitSections { kits, paint: paint.clone(), scale, on_paint }
-        UploadsGrid { paint: paint.clone(), uploads, scale, on_paint }
-        ImportRow { scale, session, on_paint }
+        PackGrid { paint: paint.clone(), scale, on_paint: pick }
+        kits::KitSections { kits, paint: paint.clone(), scale, on_paint: pick }
+        UploadsGrid { paint: paint.clone(), uploads, scale, on_paint: pick }
+        ImportRow { scale, session, on_paint: pick }
         if let Some(texture) = paint.filter(Paint::is_texture) {
-            ScaleRow { paint: texture, on_paint }
+            TextureSliders { paint: texture, on_paint }
         }
     }
 }
@@ -417,40 +416,6 @@ fn UploadOption(
             aria_pressed: chosen(paint.as_ref(), &reference).to_string(),
             style: paint_background(&picked),
             onclick: move |_| on_paint.call(picked.clone()),
-        }
-    }
-}
-
-/// O controle de escala da textura: acompanha o arraste e só entrega a
-/// pintura nova ao soltar.
-#[component]
-fn ScaleRow(paint: Paint, on_paint: EventHandler<Paint>) -> Element {
-    let translator = use_translator();
-    let mut dragging = use_signal(|| None::<f32>);
-    let shown = dragging().unwrap_or_else(|| scale_of(Some(&paint)).get());
-    let fill = (shown - SCALE_MIN) / (SCALE_MAX - SCALE_MIN) * 100.0;
-    let parse = |text: String| text.parse::<f32>().ok();
-    rsx! {
-        div { class: "texture-scale",
-            span { {translator.tr("texture-scale-label")} }
-            input {
-                class: "slider",
-                r#type: "range",
-                min: "{SCALE_MIN}",
-                max: "{SCALE_MAX}",
-                step: "{SCALE_STEP}",
-                value: "{shown}",
-                style: "--slider-fill: {fill}%",
-                aria_label: translator.tr("texture-scale-label"),
-                oninput: move |event: FormEvent| dragging.set(parse(event.value())),
-                onchange: move |event: FormEvent| {
-                    dragging.set(None);
-                    if let Some(scale) = parse(event.value()).and_then(|value| TextureScale::new(value).ok()) {
-                        on_paint.call(with_scale(&paint, scale));
-                    }
-                },
-            }
-            span { class: "texture-scale__value", {scale_text(&translator, shown)} }
         }
     }
 }

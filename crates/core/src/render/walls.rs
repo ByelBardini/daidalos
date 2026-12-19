@@ -54,7 +54,8 @@ fn trace(path: &mut PathBuilder, piece: &[WorldPoint], closed: bool, projection:
 #[cfg(test)]
 mod tests {
     use crate::document::{
-        Color, LayerId, MAP_BACKGROUND_DEFAULT, Paint, TextureScale, Wall, WallId, WallThickness,
+        Color, LayerId, MAP_BACKGROUND_DEFAULT, Paint, Rotation, TextureOffset, TextureScale, Wall,
+        WallId, WallThickness,
     };
     use crate::render::tests::{RED, Scene, checker, opaque, pixel, point};
 
@@ -107,6 +108,8 @@ mod tests {
             texture: texture.clone(),
             scale: TextureScale::new(2.0).unwrap(),
             fallback: Color::rgb(1, 2, 3),
+            rotation: Rotation::default(),
+            offset: TextureOffset::default(),
         };
         let mut scene = scene_with(vec![wall(&[(0.0, 0.5), (5.0, 0.5)], false, paint)]);
         scene.assets.textures.insert(texture, bytes);

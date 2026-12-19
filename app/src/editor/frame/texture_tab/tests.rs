@@ -7,6 +7,7 @@ use dioxus::html::{
 };
 
 use super::import::{ImportControls, ImportPhase};
+use super::transform::TextureControl;
 use super::*;
 use crate::i18n::Translator;
 use crate::routes::library::fixtures::dom_events::{Listeners, mount, mouse, rerender};
@@ -106,6 +107,8 @@ fn upload_paint(fill: char) -> Paint {
         texture: TextureRef::Upload { hash },
         scale: TextureScale::DEFAULT,
         fallback: Color::rgb(0x7b, 0x5a, 0x3c),
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     }
 }
 
@@ -411,3 +414,34 @@ fn render_controls(phase: ImportPhase) -> String {
     dom.rebuild_in_place();
     dioxus_ssr::render(&dom)
 }
+
+/// A textura do pacote `index`, girada e deslocada.
+fn turned_texture(index: usize, scale: f32) -> Paint {
+    let mut paint = pack_texture(index, scale);
+    if let Paint::Texture {
+        rotation, offset, ..
+    } = &mut paint
+    {
+        *rotation = Rotation::new(45.0).expect("finite");
+        *offset = TextureOffset::new(0.5, 1.0).expect("offset in range");
+    }
+    paint
+}
+
+#[test]
+fn choosing_another_texture_keeps_the_turn_and_the_offset() {
+    let (mut dom, listeners, chosen) = plain(Some(turned_texture(PEDRA_LISA, 3.0)));
+    let name = Translator::pt_br()
+        .expect("the embedded pt-BR files load")
+        .tr(TexturePack::all()[PEDRA_LISA + 1].name_key);
+    click(&mut dom, &listeners, &name);
+    assert_eq!(chosen.last(), Some(turned_texture(PEDRA_LISA + 1, 3.0)));
+}
+
+#[test]
+fn changing_the_scale_keeps_the_turn_and_the_offset() {
+    let scaled = TextureControl::Scale.applied(&turned_texture(PEDRA_LISA, 3.0), 2.0);
+    assert_eq!(scaled, Some(turned_texture(PEDRA_LISA, 2.0)));
+}
+
+mod transform;

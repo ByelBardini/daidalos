@@ -4,8 +4,8 @@ use std::sync::Arc;
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{
     Color, ContentHash, DocumentName, GridSettings, Layer, LayerName, Opacity, Opening, OpeningId,
-    OpeningKind, OpeningSprite, OpeningWidth, Paint, SegmentFraction, TextureId, TextureRef,
-    TextureScale, WallThickness,
+    OpeningKind, OpeningSprite, OpeningWidth, Paint, Rotation, SegmentFraction, TextureId,
+    TextureOffset, TextureRef, TextureScale, WallThickness,
 };
 use daidalos_core::geometry::PixelsPerCell;
 use uuid::Uuid;
@@ -239,6 +239,8 @@ fn textured(texture: TextureRef) -> Wall {
         texture,
         scale: TextureScale::DEFAULT,
         fallback: STONE,
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     };
     straight(paint, 0.2, Vec::new())
 }

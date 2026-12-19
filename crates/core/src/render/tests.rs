@@ -4,7 +4,8 @@ use super::*;
 use crate::document::{
     AreaFill, BrushPath, BrushWidth, CellSet, Color, DocumentName, FloorGeometry, Layer, LayerId,
     LayerName, MAP_BACKGROUND_DEFAULT, MapDocument, ObjectRef, Opacity, OpeningSprite, Paint,
-    ShapeId, ShapeStroke, Softness, StrokeWidth, TextureId, TextureRef, TextureScale,
+    Rotation, ShapeId, ShapeStroke, Softness, StrokeWidth, TextureId, TextureOffset, TextureRef,
+    TextureScale,
 };
 use crate::geometry::{CellCoord, PixelsPerCell, ShapeGeometry, WorldPoint, WorldRect};
 use crate::texture::png_of;
@@ -186,6 +187,8 @@ fn textured(shape: ShapeGeometry, texture: TextureRef) -> AreaFill {
         texture,
         scale: TextureScale::new(2.0).unwrap(),
         fallback: Color::rgb(1, 2, 3),
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     };
     AreaFill::new(id(1), shape, Some(paint), None)
 }

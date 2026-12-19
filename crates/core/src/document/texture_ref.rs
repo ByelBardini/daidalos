@@ -50,6 +50,26 @@ pub struct ContentHash(String);
 #[serde(try_from = "f32", into = "f32")]
 pub struct TextureScale(f32);
 
+/// Deslocamento do ladrilho em células, cada eixo em `-8..=8`; o padrão é zero.
+///
+/// # Examples
+///
+/// ```
+/// use daidalos_core::document::TextureOffset;
+///
+/// let offset = TextureOffset::new(0.5, -1.0)?;
+/// assert_eq!((offset.x(), offset.y()), (0.5, -1.0));
+/// assert_eq!(serde_json::to_string(&offset)?, "[0.5,-1.0]");
+/// assert!(TextureOffset::new(8.5, 0.0).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(try_from = "[f32; 2]", into = "[f32; 2]")]
+pub struct TextureOffset {
+    x: f32,
+    y: f32,
+}
+
 /// Valor de textura recusado, citando o valor e a regra.
 ///
 /// # Examples
@@ -80,6 +100,12 @@ pub enum TextureError {
     #[error("texture scale must be 0.25..=8.0 cells per tile, got {value}")]
     ScaleOutOfRange {
         /// O valor recusado.
+        value: f32,
+    },
+    /// Deslocamento com um eixo fora de `-8..=8` (ou `NaN`).
+    #[error("texture offset must be -8..=8 cells per axis, got {value}")]
+    OffsetOutOfRange {
+        /// O eixo recusado.
         value: f32,
     },
 }
@@ -287,6 +313,76 @@ impl From<TextureScale> for f32 {
     }
 }
 
+impl TextureOffset {
+    /// O maior deslocamento em cada sentido, em células.
+    pub const MAX: f32 = 8.0;
+
+    /// Aceita `-8..=8` em cada eixo.
+    ///
+    /// # Errors
+    ///
+    /// [`TextureError::OffsetOutOfRange`] citando o eixo recusado (`NaN` também).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::TextureOffset;
+    ///
+    /// assert!(TextureOffset::new(-8.0, 8.0).is_ok());
+    /// assert!(TextureOffset::new(0.0, f32::NAN).is_err());
+    /// ```
+    pub fn new(x: f32, y: f32) -> Result<Self, TextureError> {
+        for value in [x, y] {
+            if !(-Self::MAX..=Self::MAX).contains(&value) {
+                return Err(TextureError::OffsetOutOfRange { value });
+            }
+        }
+        Ok(Self { x, y })
+    }
+
+    /// Células para a direita.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::TextureOffset;
+    ///
+    /// assert_eq!(TextureOffset::default().x(), 0.0);
+    /// ```
+    #[must_use]
+    pub const fn x(self) -> f32 {
+        self.x
+    }
+
+    /// Células para baixo.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use daidalos_core::document::TextureOffset;
+    ///
+    /// assert_eq!(TextureOffset::default().y(), 0.0);
+    /// ```
+    #[must_use]
+    pub const fn y(self) -> f32 {
+        self.y
+    }
+}
+
+impl TryFrom<[f32; 2]> for TextureOffset {
+    type Error = TextureError;
+
+    fn try_from([x, y]: [f32; 2]) -> Result<Self, TextureError> {
+        Self::new(x, y)
+    }
+}
+
+impl From<TextureOffset> for [f32; 2] {
+    fn from(offset: TextureOffset) -> Self {
+        [offset.x, offset.y]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -331,6 +427,36 @@ mod tests {
             "texture scale must be 0.25..=8.0 cells per tile, got NaN"
         );
         assert_eq!(TextureScale::DEFAULT.get(), 2.0);
+    }
+
+    #[test]
+    fn offset_bounds_are_inclusive_on_both_axes() {
+        let kept = TextureOffset::new(-8.0, 8.0).unwrap();
+        assert_eq!((kept.x(), kept.y()), (-8.0, 8.0));
+        assert_eq!(
+            TextureOffset::default(),
+            TextureOffset::new(0.0, 0.0).unwrap()
+        );
+    }
+
+    #[test]
+    fn offset_out_of_range_or_nan_is_refused_citing_the_axis() {
+        const CASES: [(f32, f32, &str); 4] = [
+            (8.5, 0.0, "8.5"),
+            (0.0, -8.5, "-8.5"),
+            (f32::NAN, 0.0, "NaN"),
+            (0.0, f32::INFINITY, "inf"),
+        ];
+        for (x, y, cited) in CASES {
+            let refused = TextureOffset::new(x, y).unwrap_err().to_string();
+            let expected = format!("texture offset must be -8..=8 cells per axis, got {cited}");
+            assert_eq!(refused, expected, "({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn offset_out_of_range_in_json_fails_to_read() {
+        assert!(serde_json::from_str::<TextureOffset>("[8.5,0]").is_err());
     }
 
     #[test]

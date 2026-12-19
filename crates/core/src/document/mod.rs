@@ -50,7 +50,9 @@ pub use opening::{
 };
 pub use paint::Paint;
 pub use placed_object::{ObjectError, ObjectScale, ObjectSize, PlacedObject, Rotation};
-pub use texture_ref::{ContentHash, TextureError, TextureId, TextureRef, TextureScale};
+pub use texture_ref::{
+    ContentHash, TextureError, TextureId, TextureOffset, TextureRef, TextureScale,
+};
 pub use tint::{Tint, TintStrength, TintStrengthError};
 pub use wall::{Wall, WallError, WallSegment, WallThickness, WallThicknessError};
 pub use wall_edit::{OpeningSpan, WallEditError};

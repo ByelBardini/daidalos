@@ -23,6 +23,10 @@ const SCALE_LIMITS: (f32, f32) = (0.1, 10.0);
 ///
 /// assert_eq!(ObjectRelease::Select(Vec::new()), ObjectRelease::Select(Vec::new()));
 /// ```
+#[expect(
+    clippy::large_enum_variant,
+    reason = "um valor por soltar do botão: a caixa no comando não paga a indireção"
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum ObjectRelease {
     /// A seleção da caixa.

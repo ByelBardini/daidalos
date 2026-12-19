@@ -1,7 +1,8 @@
 //! A imagem de referência da exportação: um mapa pequeno com tudo o que o
 //! render desenha, comparado pixel a pixel com `golden/mapa-de-referencia.png`,
 //! e o mesmo mapa com notas na imagem do mestre, com `golden/imagem-do-mestre.png`.
-//! As aberturas com sprite têm a sua: `golden/aberturas-com-sprite.png`.
+//! A textura girada tem a sua: `golden/textura-girada.png`, e as aberturas
+//! com sprite, `golden/aberturas-com-sprite.png`.
 //!
 //! Quando a diferença é proposital, `DAIDALOS_BLESS_GOLDEN=1` regrava a
 //! referência; quando falha, a imagem obtida fica ao lado, em `*.actual.png`.
@@ -17,7 +18,7 @@ use daidalos_core::document::{
     LightSource, LightingSettings, MapDocument, Note, NoteIcon, NoteId, NoteText, ObjectAssetId,
     ObjectId, ObjectRef, ObjectScale, ObjectSize, Opening, OpeningId, OpeningKind, OpeningSprite,
     OpeningWidth, Paint, PlacedObject, PointLight, Rotation, SegmentFraction, ShapeId, Softness,
-    TextureId, TextureRef, TextureScale, Wall, WallId, WallThickness,
+    TextureId, TextureOffset, TextureRef, TextureScale, Wall, WallId, WallThickness,
 };
 use daidalos_core::export::{
     AreaChoice, ExportOptions, ExportProgress, Flow, ImageFormat, export_image, export_master_image,
@@ -31,6 +32,7 @@ use uuid::Uuid;
 const TOLERANCE: u8 = 2;
 const REFERENCE: &str = "mapa-de-referencia.png";
 const MASTER_REFERENCE: &str = "imagem-do-mestre.png";
+const TURNED_REFERENCE: &str = "textura-girada.png";
 const SPRITE_REFERENCE: &str = "aberturas-com-sprite.png";
 
 type Outcome = Result<(), Box<dyn Error>>;
@@ -100,6 +102,8 @@ fn stone(fallback: Color) -> Result<Paint, Box<dyn Error>> {
         },
         scale: TextureScale::DEFAULT,
         fallback,
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     })
 }
 
@@ -336,6 +340,37 @@ fn compare(found: &RgbaImage, reference: &str) -> Outcome {
     Ok(())
 }
 
+/// Lajes giradas 45° e deslocadas num retângulo sobre o fundo.
+fn turned_floor_map() -> Result<MapDocument, Box<dyn Error>> {
+    let mut paint = stone(Color::rgb(150, 140, 122))?;
+    if let Paint::Texture {
+        rotation, offset, ..
+    } = &mut paint
+    {
+        *rotation = Rotation::new(45.0)?;
+        *offset = TextureOffset::new(0.5, 0.25)?;
+    }
+    let rect = WorldRect::from_corners(at(0.0, 0.0)?, at(6.0, 4.0)?);
+    let id = ShapeId::from_uuid(Uuid::from_u128(1));
+    let shape = AreaFill::new(id, ShapeGeometry::rect(rect)?, Some(paint), None);
+    let mut map = MapDocument::new(DocumentName::new("Cripta")?);
+    let layer = LayerId::FIRST;
+    EditCommand::AddShape { layer, shape }.apply(&mut map)?;
+    Ok(map)
+}
+
+fn exported_turned() -> Result<RgbaImage, Box<dyn Error>> {
+    let mut file = Vec::new();
+    export_image(
+        &turned_floor_map()?,
+        &everything()?,
+        &images()?,
+        &mut Unattended,
+        &mut file,
+    )?;
+    Ok(image::load_from_memory(&file)?.into_rgba8())
+}
+
 /// Folha de teste, sem simetria: clara na dobradiça, escura na ponta, uma
 /// maçaneta embaixo e transparente em cima e embaixo.
 fn leaf_art() -> Result<Vec<u8>, Box<dyn Error>> {
@@ -391,6 +426,11 @@ fn openings_with_sprite_export_as_the_golden_image() -> Outcome {
     )?;
     let found = image::load_from_memory(&file)?.into_rgba8();
     compare(&found, SPRITE_REFERENCE)
+}
+
+#[test]
+fn turned_texture_exports_as_the_golden_image() -> Outcome {
+    compare(&exported_turned()?, TURNED_REFERENCE)
 }
 
 #[test]

@@ -1,5 +1,6 @@
 //! Os padrões SVG das texturas das formas: cada textura usada na vista vira
-//! um `<pattern>` em pixels de tela, ancorado na origem do mundo, e a forma
+//! um `<pattern>` em pixels de tela, ancorado na origem do mundo somada ao
+//! deslocamento da textura e girado em volta dela, como na exportação; a forma
 //! pinta com `url(#id)`. Textura que não está disponível pinta a cor de
 //! reserva.
 
@@ -9,7 +10,7 @@ use std::rc::Rc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use daidalos_core::document::{ContentHash, Paint, TextureRef};
+use daidalos_core::document::{ContentHash, Paint, Rotation, TextureOffset, TextureRef};
 use daidalos_core::geometry::WorldPoint;
 
 use crate::editor::camera::{Camera, CameraError};
@@ -18,14 +19,18 @@ use crate::services::{TexturePack, TextureStore};
 /// Um `<pattern>` da vista: o ladrilho em pixels de tela e a imagem.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PatternSvg {
-    /// O id do padrão, derivado da textura e da escala.
+    /// O id do padrão, derivado da textura, da escala, do giro e do
+    /// deslocamento.
     pub id: String,
-    /// A origem do mundo na tela, x: o ladrilho repete a partir dela.
+    /// A âncora na tela, x (origem do mundo mais o deslocamento): o ladrilho
+    /// repete a partir dela.
     pub x: f32,
-    /// A origem do mundo na tela, y.
+    /// A âncora na tela, y.
     pub y: f32,
     /// O lado do ladrilho, em pixels (células por ladrilho × zoom).
     pub size: f32,
+    /// O giro do ladrilho em volta da âncora, em graus, no sentido horário.
+    pub rotation: f32,
     /// A imagem como `data:`.
     pub href: Rc<str>,
 }
@@ -91,7 +96,14 @@ impl<'a> TextureDefs<'a> {
     /// [`CameraError::World`] quando a origem do mundo sai da tela
     /// representável.
     pub fn paint(&mut self, paint: &Paint) -> Result<PaintSvg, CameraError> {
-        let Paint::Texture { texture, scale, .. } = paint else {
+        let Paint::Texture {
+            texture,
+            scale,
+            rotation,
+            offset,
+            ..
+        } = paint
+        else {
             return Ok(color_of(paint, false));
         };
         if !self.enabled {
@@ -100,14 +112,16 @@ impl<'a> TextureDefs<'a> {
         let Some(href) = self.image_href(texture) else {
             return Ok(color_of(paint, true));
         };
-        let id = pattern_id(texture, scale.get());
+        let id = pattern_id(texture, scale.get(), *rotation, *offset);
         if !self.patterns.iter().any(|pattern| pattern.id == id) {
-            let origin = self.camera.world_to_screen(WorldPoint::new(0.0, 0.0)?)?;
+            let moved = WorldPoint::new(offset.x(), offset.y())?;
+            let anchor = self.camera.world_to_screen(moved)?;
             self.patterns.push(PatternSvg {
                 id: id.clone(),
-                x: origin.x(),
-                y: origin.y(),
+                x: anchor.x(),
+                y: anchor.y(),
                 size: scale.get() * self.camera.zoom().get(),
+                rotation: rotation.degrees(),
                 href,
             });
         }
@@ -164,13 +178,20 @@ fn color_of(paint: &Paint, missing: bool) -> PaintSvg {
     }
 }
 
-/// `tex-<origem>-<escala>`: a mesma textura na mesma escala é um padrão só.
-fn pattern_id(texture: &TextureRef, scale: f32) -> String {
+/// `tex-<origem>-<escala>-<giro>-<x>-<y>`: só a mesma textura, do mesmo jeito,
+/// é um padrão só.
+fn pattern_id(
+    texture: &TextureRef,
+    scale: f32,
+    rotation: Rotation,
+    offset: TextureOffset,
+) -> String {
     let source = match texture {
         TextureRef::Builtin { id } => format!("b-{}", id.as_str()),
         TextureRef::Upload { hash } => format!("u-{}", hash.as_str()),
     };
-    format!("tex-{source}-{:08x}", scale.to_bits())
+    let [scale, turn, x, y] = [scale, rotation.degrees(), offset.x(), offset.y()].map(f32::to_bits);
+    format!("tex-{source}-{scale:08x}-{turn:08x}-{x:08x}-{y:08x}")
 }
 
 pub(super) fn data_uri(bytes: &[u8]) -> String {
@@ -184,7 +205,7 @@ pub(super) fn data_uri(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use daidalos_core::document::{Color, TextureId, TextureScale};
+    use daidalos_core::document::{Color, Rotation, TextureId, TextureOffset, TextureScale};
     use daidalos_core::geometry::PixelsPerCell;
 
     use super::*;
@@ -204,6 +225,8 @@ mod tests {
             },
             scale: TextureScale::new(scale).unwrap(),
             fallback: Color::rgb(1, 2, 3),
+            rotation: Rotation::default(),
+            offset: TextureOffset::default(),
         }
     }
 
@@ -212,7 +235,66 @@ mod tests {
             texture: TextureRef::Upload { hash: hash.clone() },
             scale: TextureScale::DEFAULT,
             fallback: Color::rgb(9, 8, 7),
+            rotation: Rotation::default(),
+            offset: TextureOffset::default(),
         }
+    }
+
+    fn turned(rotation: f32, offset: (f32, f32)) -> Paint {
+        Paint::Texture {
+            texture: TextureRef::Builtin {
+                id: TextureId::new("pedra-lisa").unwrap(),
+            },
+            scale: TextureScale::new(2.0).unwrap(),
+            fallback: Color::rgb(1, 2, 3),
+            rotation: Rotation::new(rotation).unwrap(),
+            offset: TextureOffset::new(offset.0, offset.1).unwrap(),
+        }
+    }
+
+    fn only_pattern(camera: Camera, paint: &Paint) -> PatternSvg {
+        let cache = TextureDataCache::default();
+        let mut defs = TextureDefs::new(camera, None, &cache);
+        defs.paint(paint).unwrap();
+        defs.into_patterns().remove(0)
+    }
+
+    #[test]
+    fn no_turn_and_no_offset_keeps_the_anchor_at_the_world_origin() {
+        let pattern = only_pattern(camera(-0.5, -1.0, 70.0), &turned(0.0, (0.0, 0.0)));
+        assert_eq!((pattern.x, pattern.y, pattern.size), (35.0, 70.0, 140.0));
+        assert_eq!(pattern.rotation, 0.0);
+    }
+
+    #[test]
+    fn offset_of_half_a_cell_moves_the_anchor_by_half_a_cell_of_pixels() {
+        let pattern = only_pattern(camera(0.0, 0.0, 70.0), &turned(0.0, (0.5, -1.0)));
+        assert_eq!((pattern.x, pattern.y, pattern.size), (35.0, -70.0, 140.0));
+    }
+
+    #[test]
+    fn pan_and_zoom_keep_the_displaced_anchor_and_turn_on_the_world() {
+        let pattern = only_pattern(camera(-1.0, 2.0, 140.0), &turned(45.0, (0.5, 0.0)));
+        assert_eq!((pattern.x, pattern.y, pattern.size), (210.0, -280.0, 280.0));
+        assert_eq!(pattern.rotation, 45.0);
+    }
+
+    #[test]
+    fn another_turn_or_offset_is_another_pattern_and_the_same_one_is_reused() {
+        let cache = TextureDataCache::default();
+        let mut defs = TextureDefs::new(camera(0.0, 0.0, 70.0), None, &cache);
+        let mut id_of =
+            |turn: f32, offset: (f32, f32)| defs.paint(&turned(turn, offset)).unwrap().value;
+        let ids = [
+            id_of(0.0, (0.0, 0.0)),
+            id_of(45.0, (0.0, 0.0)),
+            id_of(0.0, (0.5, 0.0)),
+            id_of(0.0, (0.0, 0.5)),
+        ];
+        assert_eq!(id_of(45.0, (0.0, 0.0)), ids[1]);
+        let distinct: std::collections::HashSet<_> = ids.iter().collect();
+        assert_eq!(distinct.len(), 4, "{ids:?}");
+        assert_eq!(defs.into_patterns().len(), 4);
     }
 
     #[test]

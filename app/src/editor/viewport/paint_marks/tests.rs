@@ -3,7 +3,8 @@ use std::rc::Rc;
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{
     AreaFill, BrushPath, BrushWidth, CellSet, Color, ContentHash, DocumentName, FloorGeometry,
-    GridSettings, LayerId, MapDocument, Paint, ShapeId, Softness, TextureRef, TextureScale,
+    GridSettings, LayerId, MapDocument, Paint, Rotation, ShapeId, Softness, TextureOffset,
+    TextureRef, TextureScale,
 };
 use daidalos_core::geometry::{CellCoord, PixelsPerCell, ShapeGeometry, WorldPoint, WorldRect};
 use dioxus::prelude::*;
@@ -180,6 +181,8 @@ fn missing_texture_of_a_stroke_uses_the_fallback_color() {
         },
         scale: TextureScale::DEFAULT,
         fallback: Color::rgb(9, 8, 7),
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     };
     let stroke = FloorGeometry::Brush(path(&[(2.0, 2.0)], 1.0, 0.0));
     let id = ShapeId::from_uuid(Uuid::from_u128(1));

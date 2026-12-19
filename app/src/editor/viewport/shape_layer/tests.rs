@@ -1,7 +1,7 @@
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{
-    Color, DocumentName, Layer, LayerName, Opacity, Paint, ShapeStroke, StrokeWidth, TextureId,
-    TextureRef, TextureScale,
+    Color, DocumentName, Layer, LayerName, Opacity, Paint, Rotation, ShapeStroke, StrokeWidth,
+    TextureId, TextureOffset, TextureRef, TextureScale,
 };
 use daidalos_core::geometry::{PixelsPerCell, ShapeGeometry};
 use uuid::Uuid;
@@ -115,6 +115,8 @@ fn textured_shape_is_painted_with_its_fallback_color_until_the_texture_is_drawn(
         },
         scale: TextureScale::DEFAULT,
         fallback: Color::rgb(0xc9, 0xb4, 0x8a),
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     };
     let sand = AreaFill::new(shape_id(1), room(1).geometry().clone(), Some(texture), None);
     let shapes = only_shapes(&crypt_with(vec![sand]));
@@ -240,4 +242,50 @@ fn document_without_layers_draws_nothing() {
         .unwrap();
     let (camera, size) = view();
     assert_eq!(layer_shapes(camera, size, &map).unwrap(), Vec::new());
+}
+
+fn rendered_with_texture(rotation: f32, offset: (f32, f32)) -> String {
+    let paint = Paint::Texture {
+        texture: TextureRef::Builtin {
+            id: TextureId::new("pedra-lisa").unwrap(),
+        },
+        scale: TextureScale::new(2.0).unwrap(),
+        fallback: Color::rgb(1, 2, 3),
+        rotation: Rotation::new(rotation).unwrap(),
+        offset: TextureOffset::new(offset.0, offset.1).unwrap(),
+    };
+    let rect = WorldRect::from_corners(point(1.0, 1.0), point(9.0, 7.0));
+    let geometry = ShapeGeometry::rect(rect).unwrap();
+    let map = crypt_with(vec![AreaFill::new(
+        shape_id(1),
+        geometry,
+        Some(paint),
+        None,
+    )]);
+    let (camera, size) = view();
+    let props = MapLayersProps::builder()
+        .camera(camera)
+        .size(size)
+        .document(Rc::new(map))
+        .build();
+    let mut dom = VirtualDom::new_with_props(MapLayers, props);
+    dom.rebuild_in_place();
+    dioxus_ssr::render(&dom)
+}
+
+#[test]
+fn texture_without_turn_has_no_pattern_transform() {
+    let html = rendered_with_texture(0.0, (0.0, 0.0));
+    assert!(html.contains(r#"x="70" y="70""#), "{html}");
+    assert!(!html.contains("patternTransform"), "{html}");
+}
+
+#[test]
+fn turned_texture_rotates_around_the_displaced_world_origin() {
+    let html = rendered_with_texture(45.0, (0.5, 0.0));
+    assert!(html.contains(r#"x="105" y="70""#), "{html}");
+    assert!(
+        html.contains(r#"patternTransform="rotate(45 105 70)""#),
+        "{html}"
+    );
 }

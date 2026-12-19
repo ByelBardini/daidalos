@@ -1,5 +1,5 @@
 use super::*;
-use daidalos_core::document::{GridThickness, Opacity, Paint};
+use daidalos_core::document::{GridThickness, Opacity, Paint, Rotation, TextureOffset};
 use daidalos_core::geometry::PixelsPerCell;
 
 fn camera_at(x: f32, y: f32, zoom: f32) -> Camera {
@@ -330,6 +330,8 @@ mod textured_shapes {
             },
             scale: TextureScale::new(scale).expect("valid scale"),
             fallback: Color::rgb(0x11, 0x22, 0x33),
+            rotation: Rotation::default(),
+            offset: TextureOffset::default(),
         }
     }
 
@@ -338,6 +340,8 @@ mod textured_shapes {
             texture: TextureRef::Upload { hash: hash.clone() },
             scale: TextureScale::DEFAULT,
             fallback: Color::rgb(0x44, 0x55, 0x66),
+            rotation: Rotation::default(),
+            offset: TextureOffset::default(),
         }
     }
 

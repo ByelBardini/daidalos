@@ -2,7 +2,8 @@ use daidalos_core::commands::{EditCommand, History};
 use daidalos_core::document::{
     AreaFill, Color, DocumentName, LayerId, ObjectAssetId, ObjectId, ObjectScale, ObjectSize,
     Opening, OpeningId, OpeningSprite, OpeningWidth, PlacedObject, Rotation, SegmentFraction,
-    ShapeId, ShapeStroke, StrokeWidth, TextureId, TextureScale, Wall, WallId, WallThickness,
+    ShapeId, ShapeStroke, StrokeWidth, TextureId, TextureOffset, TextureScale, Wall, WallId,
+    WallThickness,
 };
 use daidalos_core::geometry::{ShapeGeometry, WorldPoint};
 use uuid::Uuid;
@@ -31,6 +32,8 @@ fn paint(texture: TextureRef) -> Paint {
         texture,
         scale: TextureScale::DEFAULT,
         fallback: Color::rgb(0, 0, 0),
+        rotation: Rotation::default(),
+        offset: TextureOffset::default(),
     }
 }
 

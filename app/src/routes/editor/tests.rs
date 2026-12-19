@@ -168,6 +168,7 @@ mod painting;
 mod scatter;
 mod selection;
 mod size_wheel;
+mod texture_turn;
 mod vertices;
 mod wall_selection;
 mod walls;

@@ -1,7 +1,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use daidalos_core::document::{Color, Paint, TextureId, TextureRef, TextureScale};
+use daidalos_core::document::{
+    Color, Paint, Rotation, TextureId, TextureOffset, TextureRef, TextureScale,
+};
 
 use super::*;
 use crate::i18n::Translator;
@@ -101,6 +103,8 @@ fn a_textured_paint_shows_the_texture_name() {
             },
             scale: TextureScale::DEFAULT,
             fallback: Color::rgb(111, 126, 74),
+            rotation: Rotation::default(),
+            offset: TextureOffset::default(),
         },
         ..PaintSettings::default()
     };

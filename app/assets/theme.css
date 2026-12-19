@@ -1126,6 +1126,12 @@ kbd {
   outline: none;
 }
 
+/* A aba Textura é alta: rola em vez de passar da janela mínima (640 px) */
+.texture-popover {
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+}
+
 .color-popover__square {
   position: relative;
   width: 224px;
@@ -1291,6 +1297,11 @@ kbd {
   gap: 10px;
   color: var(--color-label);
   font-size: 13px;
+}
+
+/* Os rótulos numa coluna só: os quatro deslizantes começam alinhados */
+.texture-scale__label {
+  min-width: 10ch;
 }
 
 .texture-scale__value {

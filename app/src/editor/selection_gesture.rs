@@ -151,6 +151,10 @@ pub enum SelectionGesture {
 }
 
 /// O que soltar o botão faz.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "um valor por soltar do botão: a caixa no comando não paga a indireção"
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum SelectionRelease {
     /// Mover ou redimensionar: o comando que troca as formas.
