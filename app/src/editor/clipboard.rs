@@ -4,8 +4,8 @@
 
 use daidalos_core::commands::{CommandError, EditCommand};
 use daidalos_core::document::{
-    AreaFill, LayerId, LightArea, Note, NoteId, ObjectId, OpeningKind, OpeningWidth, PlacedObject,
-    PointLight, ShapeId, Wall,
+    AreaFill, LayerId, LightArea, Note, NoteId, ObjectId, OpeningKind, OpeningSprite, OpeningWidth,
+    PlacedObject, PointLight, ShapeId, Wall,
 };
 use daidalos_core::geometry::WorldPoint;
 use thiserror::Error;
@@ -50,6 +50,14 @@ pub enum Clipboard {
         kind: OpeningKind,
         /// A largura do vão.
         width: OpeningWidth,
+        /// O desenho.
+        sprite: OpeningSprite,
+        /// Porta aberta.
+        open: bool,
+        /// Espelho ao longo da parede.
+        flip_x: bool,
+        /// Espelho através da parede.
+        flip_y: bool,
     },
     /// Luzes e áreas.
     Lighting {

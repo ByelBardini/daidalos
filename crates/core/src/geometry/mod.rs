@@ -1,5 +1,6 @@
 //! Geometria do mundo do mapa: a unidade é a célula do grid.
 
+mod opening_layout;
 mod oriented_box;
 mod pixels_per_cell;
 mod polygon;
@@ -12,6 +13,7 @@ mod wall_pieces;
 mod world;
 mod world_rect;
 
+pub use opening_layout::{OpeningLayout, SpriteSlice, opening_layout};
 pub use oriented_box::OrientedBox;
 pub use pixels_per_cell::{PixelsPerCell, PixelsPerCellError};
 pub(crate) use polyline::{distance_to_polyline, distance_to_ring};

@@ -45,7 +45,8 @@ pub use notes::{
 };
 pub use object_ref::{ObjectAssetId, ObjectRef};
 pub use opening::{
-    Opening, OpeningKind, OpeningWidth, OpeningWidthError, SegmentFraction, SegmentFractionError,
+    Opening, OpeningKind, OpeningSprite, OpeningWidth, OpeningWidthError, SegmentFraction,
+    SegmentFractionError,
 };
 pub use paint::Paint;
 pub use placed_object::{ObjectError, ObjectScale, ObjectSize, PlacedObject, Rotation};

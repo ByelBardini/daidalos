@@ -2,8 +2,8 @@ use uuid::Uuid;
 
 use crate::document::{
     DocumentName, Layer, LayerId, LayerName, MapDocument, ObjectAssetId, ObjectId, ObjectRef,
-    ObjectScale, ObjectSize, Opening, OpeningId, OpeningKind, OpeningWidth, Paint, PlacedObject,
-    Rotation, SegmentFraction, Wall, WallId, WallThickness,
+    ObjectScale, ObjectSize, Opening, OpeningId, OpeningKind, OpeningSprite, OpeningWidth, Paint,
+    PlacedObject, Rotation, SegmentFraction, Wall, WallId, WallThickness,
 };
 use crate::geometry::WorldPoint;
 
@@ -31,6 +31,10 @@ pub(super) fn opening(kind: OpeningKind) -> Opening {
         segment: 0,
         center: SegmentFraction::MIDDLE,
         width: OpeningWidth::DEFAULT,
+        sprite: OpeningSprite::default_for(kind),
+        open: false,
+        flip_x: false,
+        flip_y: false,
     }
 }
 

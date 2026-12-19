@@ -1,5 +1,5 @@
 use daidalos_core::document::{
-    Color, Opening, OpeningWidth, Paint, SegmentFraction, WallThickness,
+    Color, Opening, OpeningSprite, OpeningWidth, Paint, SegmentFraction, WallThickness,
 };
 
 use super::*;
@@ -110,6 +110,10 @@ fn colliding_with_another_opening_hides_the_preview_and_places_nothing() {
         segment: 0,
         center: SegmentFraction::MIDDLE,
         width: OpeningWidth::DEFAULT,
+        sprite: OpeningSprite::DoorWood,
+        open: false,
+        flip_x: false,
+        flip_y: false,
     };
     let walls = wall(&[(0.0, 0.0), (8.0, 0.0)], vec![door]);
     let mut draft = OpeningDraft::default();

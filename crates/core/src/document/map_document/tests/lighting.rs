@@ -44,7 +44,7 @@ fn new_document_lighting_is_off_with_the_night_ambient() {
 #[test]
 fn schema_6_opens_as_schema_11_switched_off_without_gaining_a_layer() {
     let migrated = read(SCHEMA_6_JSON).unwrap();
-    assert_eq!(migrated.schema_version().get(), 11);
+    assert_eq!(migrated.schema_version().get(), 12);
     assert!(!migrated.lighting().enabled);
     assert_eq!(migrated.layers().len(), 1);
     let barrel = &migrated.layers()[0].objects()[0];
@@ -53,9 +53,9 @@ fn schema_6_opens_as_schema_11_switched_off_without_gaining_a_layer() {
 
 #[test]
 fn schema_12_is_refused_citing_it() {
-    let json = SCHEMA_6_JSON.replace(r#""schema_version":6"#, r#""schema_version":12"#);
+    let json = SCHEMA_6_JSON.replace(r#""schema_version":6"#, r#""schema_version":13"#);
     let refused = read(&json).unwrap_err().to_string();
-    assert!(refused.contains("must be <= 11, got 12"), "{refused}");
+    assert!(refused.contains("must be <= 12, got 13"), "{refused}");
 }
 
 #[test]

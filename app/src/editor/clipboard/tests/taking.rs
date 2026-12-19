@@ -33,6 +33,10 @@ fn a_single_opening_without_its_wall_is_copied_as_kind_and_width() {
     let expected = Clipboard::Opening {
         kind: OpeningKind::Door,
         width: OpeningWidth::new(2.0).unwrap(),
+        sprite: OpeningSprite::DoorWood,
+        open: false,
+        flip_x: false,
+        flip_y: false,
     };
     assert_eq!(copied(&editing), expected);
 }

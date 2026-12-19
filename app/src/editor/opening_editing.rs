@@ -282,14 +282,7 @@ pub fn with_kind(walls: &[Wall], id: OpeningId, kind: OpeningKind) -> Option<Wal
     if opening.kind == kind {
         return None;
     }
-    wall.with_opening_replaced(
-        id,
-        Opening {
-            kind,
-            ..opening.clone()
-        },
-    )
-    .ok()
+    wall.with_opening_replaced(id, opening.with_kind(kind)).ok()
 }
 
 #[cfg(test)]

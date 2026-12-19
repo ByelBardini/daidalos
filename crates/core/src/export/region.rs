@@ -4,7 +4,7 @@ use super::options::{AreaChoice, ExportOptions};
 use crate::document::{
     AreaFill, ExportArea, ExportAreaError, FloorGeometry, Layer, LayerId, MapDocument, Wall,
 };
-use crate::geometry::{CellCoord, WorldError, WorldRect};
+use crate::geometry::{CellCoord, WorldError, WorldRect, opening_layout};
 
 /// Até onde o desfoque de um traço é visível, em desvios da curva; o mesmo do
 /// desenho do editor.
@@ -122,7 +122,11 @@ fn wall_box(wall: &Wall) -> Option<Result<WorldRect, WorldError>> {
     let axis = points
         .map(|&at| WorldRect::from_corners(at, at))
         .reduce(WorldRect::union)?;
-    Some(grown(axis, wall.thickness().get() / 2.0))
+    let body = grown(axis, wall.thickness().get() / 2.0);
+    // A folha aberta sai da parede.
+    let openings = wall.openings().iter();
+    let drawn = openings.filter_map(|opening| opening_layout(wall, opening));
+    Some(body.map(|body| drawn.fold(body, |all, layout| all.union(layout.bounds))))
 }
 
 fn grown(rect: WorldRect, margin: f32) -> Result<WorldRect, WorldError> {
@@ -163,7 +167,8 @@ mod tests {
     use crate::document::{
         AreaEffect, AreaFill, AreaId, BrushPath, BrushWidth, Color, DocumentName, FloorGeometry,
         LayerId, LightArea, LightId, LightSource, Note, NoteIcon, NoteId, NoteText, ObjectAssetId,
-        ObjectId, ObjectRef, ObjectScale, ObjectSize, Paint, PlacedObject, PointLight, Rotation,
+        ObjectId, ObjectRef, ObjectScale, ObjectSize, Opening, OpeningId, OpeningKind,
+        OpeningSprite, OpeningWidth, Paint, PlacedObject, PointLight, Rotation, SegmentFraction,
         ShapeId, ShapeStroke, Softness, StrokeWidth, Wall, WallId, WallThickness,
     };
     use crate::export::{AreaChoice, ImageFormat, ImageSize};
@@ -312,6 +317,37 @@ mod tests {
         let mut map = map_with_floor(Vec::new());
         put_wall(&mut map, (0.0, 0.0), (4.0, 0.0), 1.0);
         assert_eq!(content(&map), Ok(area(-2, -2, 8, 4)));
+    }
+
+    fn open_door_of_four_cells() -> Opening {
+        Opening {
+            id: OpeningId::from_uuid(Uuid::from_u128(7)),
+            kind: OpeningKind::Door,
+            segment: 0,
+            center: SegmentFraction::MIDDLE,
+            width: OpeningWidth::new(4.0).unwrap(),
+            sprite: OpeningSprite::DoorWood,
+            open: true,
+            flip_x: false,
+            flip_y: false,
+        }
+    }
+
+    #[test]
+    fn open_door_leaf_that_leaves_the_wall_counts() {
+        let mut map = map_with_floor(Vec::new());
+        let wall = Wall::new(
+            WallId::from_uuid(Uuid::from_u128(2)),
+            vec![point(0.0, 0.0), point(4.0, 0.0)],
+            false,
+            WallThickness::new(1.0).unwrap(),
+            black(),
+            vec![open_door_of_four_cells()],
+        );
+        let layer = map.layer_mut(LayerId::SECOND).unwrap();
+        layer.walls_mut().unwrap().push(wall.unwrap());
+        // A folha de 4 células desce até y = 4.
+        assert_eq!(content(&map), Ok(area(-2, -2, 8, 7)));
     }
 
     #[test]

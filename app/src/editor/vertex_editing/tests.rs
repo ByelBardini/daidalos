@@ -1,5 +1,5 @@
 use daidalos_core::document::{
-    Color, OpeningId, OpeningWidth, Paint, SegmentFraction, WallId, WallThickness,
+    Color, OpeningId, OpeningSprite, OpeningWidth, Paint, SegmentFraction, WallId, WallThickness,
 };
 use daidalos_core::geometry::PixelsPerCell;
 use uuid::Uuid;
@@ -17,6 +17,10 @@ fn door(along_cells: f32) -> Opening {
         segment: 0,
         center: SegmentFraction::new(along_cells / 8.0).expect("fraction"),
         width: OpeningWidth::DEFAULT,
+        sprite: OpeningSprite::DoorWood,
+        open: false,
+        flip_x: false,
+        flip_y: false,
     }
 }
 

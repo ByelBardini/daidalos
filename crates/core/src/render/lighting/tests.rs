@@ -6,8 +6,8 @@ use super::*;
 use crate::document::{
     Ambient, AreaEffect, AreaId, Color, Darkness, GridLineStyle, GridSettings, GridThickness,
     LayerId, LightArea, LightId, LightIntensity, LightRadius, LightSoftness, LightSource,
-    LightingSettings, MapDocument, Opacity, Opening, OpeningId, OpeningKind, OpeningWidth, Paint,
-    PointLight, SegmentFraction, Wall, WallId, WallThickness,
+    LightingSettings, MapDocument, Opacity, Opening, OpeningId, OpeningKind, OpeningSprite,
+    OpeningWidth, Paint, PointLight, SegmentFraction, Wall, WallId, WallThickness,
 };
 use crate::geometry::ShapeGeometry;
 
@@ -87,6 +87,10 @@ fn window() -> Opening {
         segment: 0,
         center: SegmentFraction::MIDDLE,
         width: OpeningWidth::DEFAULT,
+        sprite: OpeningSprite::WindowGlass,
+        open: false,
+        flip_x: false,
+        flip_y: false,
     }
 }
 

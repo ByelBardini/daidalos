@@ -49,7 +49,7 @@ fn schema_9_json_opens_as_11_with_the_same_four_layers() {
         LayerId::FOURTH,
     ];
     assert_eq!(ids, four);
-    let expected = SCHEMA_9_JSON.replace(r#""schema_version":9"#, r#""schema_version":11"#);
+    let expected = SCHEMA_9_JSON.replace(r#""schema_version":9"#, r#""schema_version":12"#);
     assert_eq!(serde_json::to_string(&migrated).unwrap(), expected);
 }
 

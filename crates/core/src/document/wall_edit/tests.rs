@@ -22,6 +22,10 @@ fn opening(n: u128, segment: usize, center: f32, width: f32) -> Opening {
         segment,
         center: SegmentFraction::new(center).unwrap(),
         width: OpeningWidth::new(width).unwrap(),
+        sprite: OpeningSprite::DoorWood,
+        open: false,
+        flip_x: false,
+        flip_y: false,
     }
 }
 
@@ -255,6 +259,7 @@ fn adding_replacing_and_removing_an_opening() {
     assert_eq!(added.openings().len(), 1);
     let window = Opening {
         kind: OpeningKind::Window,
+        sprite: OpeningSprite::WindowGlass,
         ..opening(1, 0, 0.25, 2.0)
     };
     let replaced = added.with_opening_replaced(id(1), window.clone()).unwrap();
@@ -372,4 +377,45 @@ fn changing_openings_and_style_of_a_grouped_wall_keeps_the_group() {
         ("opening removed", wall.with_opening_removed(id(1))),
         ("style", style),
     ]);
+}
+
+/// Porta com os quatro campos fora do padrão.
+fn decorated(n: u128, segment: usize, center: f32) -> Opening {
+    Opening {
+        sprite: OpeningSprite::DoorGrate,
+        open: true,
+        flip_x: true,
+        flip_y: true,
+        ..opening(n, segment, center, 1.0)
+    }
+}
+
+fn looks(wall: &Wall) -> (OpeningSprite, bool, bool, bool) {
+    let found = &wall.openings()[0];
+    (found.sprite, found.open, found.flip_x, found.flip_y)
+}
+
+#[test]
+fn inserting_removing_and_translating_keep_sprite_open_and_mirrors() {
+    let original = wall(
+        &[(0.0, 0.0), (6.0, 0.0), (6.0, 6.0)],
+        false,
+        vec![decorated(1, 1, 0.5)],
+    );
+    let expected = (OpeningSprite::DoorGrate, true, true, true);
+    let inserted = original.with_point_inserted(0, point(3.0, 0.0)).unwrap();
+    assert_eq!(looks(&inserted), expected);
+    let removed = inserted.with_point_removed(1).unwrap();
+    assert_eq!(looks(&removed), expected);
+    let moved = removed.translated(1.0, 1.0).unwrap();
+    assert_eq!(looks(&moved), expected);
+}
+
+#[test]
+fn a_dragged_opening_is_born_with_the_default_sprite_of_its_kind() {
+    let base = wall(&[(0.0, 0.0), (6.0, 0.0)], false, vec![]);
+    let span = OpeningSpan::from_drag(&base, 0, 2.0, 4.0, true).unwrap();
+    let window = span.into_opening(id(1), OpeningKind::Window);
+    assert_eq!(window.sprite, OpeningSprite::WindowGlass);
+    assert!(!window.open && !window.flip_x && !window.flip_y);
 }

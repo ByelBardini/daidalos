@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{
-    Color, ContentHash, DocumentName, GridSettings, Layer, LayerName, Opacity, OpeningWidth, Paint,
-    SegmentFraction, TextureId, TextureRef, TextureScale, WallThickness,
+    Color, ContentHash, DocumentName, GridSettings, Layer, LayerName, Opacity, OpeningSprite,
+    OpeningWidth, Paint, SegmentFraction, TextureId, TextureRef, TextureScale, WallThickness,
 };
 use daidalos_core::geometry::PixelsPerCell;
 use uuid::Uuid;
@@ -31,6 +31,10 @@ fn opening(kind: OpeningKind) -> Opening {
         segment: 0,
         center: SegmentFraction::MIDDLE,
         width: OpeningWidth::DEFAULT,
+        sprite: OpeningSprite::DoorWood,
+        open: false,
+        flip_x: false,
+        flip_y: false,
     }
 }
 

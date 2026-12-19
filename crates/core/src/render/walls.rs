@@ -21,7 +21,7 @@ pub(super) fn draw(surface: &mut Surface<'_>, walls: &[Wall], assets: &mut Asset
         if let Some(body) = body_of(wall, surface.projection) {
             surface.fill(&body, &ink);
         }
-        openings::draw(surface, wall);
+        openings::draw(surface, wall, assets);
     }
 }
 

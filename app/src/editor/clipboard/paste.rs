@@ -1,5 +1,5 @@
 use daidalos_core::commands::EditCommand;
-use daidalos_core::document::{Layer, LayerId, OpeningKind, OpeningWidth};
+use daidalos_core::document::{Layer, LayerId, Opening, OpeningKind, OpeningWidth};
 use daidalos_core::geometry::WorldPoint;
 
 use super::{Clipboard, Paste, PasteRefusal, PasteSelection, Placement};
@@ -38,8 +38,23 @@ pub fn paste(
 ) -> Result<Paste, PasteRefusal> {
     let kind = kind_of(clipboard).ok_or(PasteRefusal::Nothing)?;
     let layer = target(editing, kind).ok_or(PasteRefusal::NoLayer(kind))?;
-    if let Clipboard::Opening { kind, width } = clipboard {
-        return opening(layer, (*kind, *width), placement, ids);
+    if let &Clipboard::Opening {
+        kind,
+        width,
+        sprite,
+        open,
+        flip_x,
+        flip_y,
+    } = clipboard
+    {
+        let dress = move |plain| Opening {
+            sprite,
+            open,
+            flip_x,
+            flip_y,
+            ..plain
+        };
+        return opening(layer, ((kind, width), dress), placement, ids);
     }
     let delta = offset::delta(clipboard, placement)?;
     let (command, select) = items::added(clipboard, layer.id(), delta, ids)?;
@@ -77,7 +92,7 @@ fn target(editing: &MapEditing, kind: LayerKind) -> Option<&Layer> {
 /// A porta ou janela na parede sob o ponto; deslocada não há ponto.
 fn opening(
     layer: &Layer,
-    (kind, width): (OpeningKind, OpeningWidth),
+    ((kind, width), dress): ((OpeningKind, OpeningWidth), impl Fn(Opening) -> Opening),
     placement: Placement,
     ids: &dyn IdSource,
 ) -> Result<Paste, PasteRefusal> {
@@ -89,7 +104,7 @@ fn opening(
     let wall = layer.walls().iter().find(|wall| wall.id() == placed.wall);
     let wall = wall.ok_or(PasteRefusal::NoWall)?;
     let wall = wall
-        .with_opening_added(placed.span.into_opening(id, kind))
+        .with_opening_added(dress(placed.span.into_opening(id, kind)))
         .map_err(|_| PasteRefusal::NoRoom)?;
     Ok(Paste {
         layer: layer.id(),
