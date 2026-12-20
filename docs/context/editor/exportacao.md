@@ -4,7 +4,7 @@ Hub: [`../editor.md`](../editor.md). Regras do que vira imagem e do tamanho: [`.
 
 | Arquivo | O quê |
 | ------- | ----- |
-| `src/editor/export_options.rs` | Modelo sem UI: `FormatChoice`, `ExportMemory` (formato, qualidade, sem perdas, pixels, iluminação; `remember` e `remember_lorkarium`), `ExportForm` (`summary`, `options`, `grid`/`set_grid`, `master`/`set_master`), `ExportSummary` (com `legend`), `visible_note_count`, `is_master_image`, `ExportRefusal`, `PIXEL_PRESETS`; fábricas de teste em `export_options/fixtures.rs`; `export_options/lorkarium.rs`: `ExportForm::lorkarium_summary`, `LorkariumRefusal` |
+| `src/editor/export_options.rs` | Modelo sem UI: `FormatChoice`, `ExportMemory` (formato, qualidade, sem perdas, pixels, iluminação; `remember` e `remember_lorkarium`), `ExportForm` (`summary`, `options`, `grid`/`set_grid`, `master`/`set_master`, `makes_tokens`/`set_tokens`), `ExportSummary` (com `legend`), `visible_note_count`, `is_master_image`, `ExportRefusal`, `PIXEL_PRESETS`; fábricas de teste em `export_options/fixtures.rs`; `export_options/lorkarium.rs`: `ExportForm::lorkarium_summary`, `LorkariumRefusal` |
 | `src/editor/frame/export_dialog/` | `ExportDialog { map, memory, busy, locked, on_event }` e `ExportDialogEvent::{Export(ExportOptions), ExportLorkarium(ExportOptions), MarkArea, ClearArea, Close}`; `fields.rs` (campos, inclusive `MasterField`), `summary.rs` (tamanho, aviso, erro da imagem), `lorkarium.rs` (o mesmo para o `.lkmap`) |
 | `src/routes/editor/export_events.rs` | `ExportLink`: liga o botão, o Ctrl+E e o diálogo ao mapa e ao `ExportDriver` |
 | `src/editor/export_area_gesture.rs` | `ExportAreaDraft`: o gesto sem UI (arraste cria, 8 alças ajustam, `cancel_drag`) |
