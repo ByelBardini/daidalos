@@ -230,6 +230,7 @@ fn everything() -> Result<ExportOptions, Box<dyn Error>> {
         ],
         grid: true,
         lighting: true,
+        token_layers: Vec::new(),
         area: AreaChoice::Content,
     })
 }

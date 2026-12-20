@@ -88,6 +88,7 @@ impl ExportMemory {
     ///     layers: Vec::new(),
     ///     grid: false,
     ///     lighting: true,
+    ///     token_layers: Vec::new(),
     ///     area: AreaChoice::Content,
     /// };
     /// let memory = ExportMemory::default().remember(&options);
@@ -127,6 +128,7 @@ impl ExportMemory {
     ///     layers: Vec::new(),
     ///     grid: true,
     ///     lighting: false,
+    ///     token_layers: Vec::new(),
     ///     area: AreaChoice::Content,
     /// };
     /// let memory = ExportMemory::default().remember_lorkarium(&options);
@@ -210,6 +212,8 @@ pub struct ExportForm {
     area: AreaChoice,
     grid: bool,
     master: bool,
+    /// Camadas cujos objetos viram token no `.lkmap`.
+    tokens: Vec<LayerId>,
 }
 
 impl ExportForm {
@@ -232,6 +236,7 @@ impl ExportForm {
             choices: memory,
             custom_pixels,
             layers: visible.map(Layer::id).collect(),
+            tokens: Vec::new(),
             area,
             grid: map.grid().visible,
             master: false,
@@ -417,6 +422,7 @@ impl ExportForm {
             layers,
             grid: self.grid,
             lighting: self.choices.lighting,
+            token_layers: self.token_layers(),
             area: self.area(map),
         }
     }

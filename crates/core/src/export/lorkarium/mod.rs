@@ -8,18 +8,20 @@ use thiserror::Error;
 use super::{ExportError, ExportOptions, ExportProgress, ExportReport, ImageSize, RegionError};
 use crate::document::MapDocument;
 use crate::geometry::PixelsPerCell;
-use crate::render::{RenderAssets, RenderView};
+use crate::render::{AssetCache, RenderAssets, RenderView};
 
 mod background;
 mod clip;
 mod file;
 mod lights;
 mod limits;
+mod tokens;
 mod walls;
 
 use background::background;
 use file::LkMap;
 use limits::Contents;
+use tokens::draw_tokens;
 
 /// O que o `.lkmap` de um mapa vai levar.
 ///
@@ -44,6 +46,8 @@ pub struct LorkariumSummary {
     pub windows: usize,
     /// Luzes.
     pub lights: usize,
+    /// Objetos que viram token.
+    pub tokens: usize,
     /// Áreas claras, escuras e acesas que não vão no arquivo.
     pub light_areas: usize,
     /// Áreas de escuridão mágica que não vão no arquivo.
@@ -91,6 +95,18 @@ pub enum LorkariumError {
         /// Luzes pedidas.
         lights: usize,
     },
+    /// Tokens demais.
+    #[error("lorkarium map must have <= 500 tokens, got {tokens}")]
+    TooManyTokens {
+        /// Tokens pedidos.
+        tokens: usize,
+    },
+    /// Imagens de token diferentes demais.
+    #[error("lorkarium map must have <= 100 token images, got {images}")]
+    TooManyTokenImages {
+        /// Imagens pedidas.
+        images: usize,
+    },
     /// Fundo pesado demais.
     #[error("background image must be <= 20971520 bytes, got {bytes}")]
     BackgroundTooHeavy {
@@ -123,6 +139,7 @@ pub enum LorkariumError {
 ///     layers: vec![LayerId::FIRST],
 ///     grid: true,
 ///     lighting: true,
+///     token_layers: Vec::new(),
 ///     area: AreaChoice::Content,
 /// };
 /// assert!(lorkarium_summary(&map, &options).is_err());
@@ -136,8 +153,9 @@ pub fn lorkarium_summary(
 }
 
 /// Grava o `.lkmap` em `destination`. O fundo leva os desenhos das camadas
-/// escolhidas sem grid, escuridão nem notas; `options.grid` só diz se o
-/// Lorkarium mostra o grid dele.
+/// escolhidas com a iluminação do mapa desenhada, sem grid nem notas;
+/// `options.grid` só diz se o Lorkarium mostra o grid dele, e `options.lighting`
+/// não conta.
 ///
 /// # Errors
 ///
@@ -191,6 +209,7 @@ pub fn lorkarium_summary(
 ///     layers: vec![LayerId::FIRST],
 ///     grid: true,
 ///     lighting: true,
+///     token_layers: Vec::new(),
 ///     area: AreaChoice::Content,
 /// };
 /// let mut file = Vec::new();
@@ -211,8 +230,10 @@ pub fn export_lorkarium(
 ) -> Result<ExportReport, LorkariumError> {
     let contents = Contents::of(map, options)?;
     let view = background_view(map, options, &contents);
-    let picture = background(&view, assets, progress)?;
-    let file = LkMap::of(map, options.grid, &contents, &picture.data);
+    let mut cache = AssetCache::new(assets);
+    let picture = background(&view, &mut cache, progress)?;
+    let tokens = draw_tokens(&contents, &mut cache)?;
+    let file = LkMap::of(map, options.grid, &contents, &picture.data).with(&tokens);
     file.write(destination).map_err(ExportError::from)?;
     progress.report(100);
     Ok(ExportReport {
@@ -220,7 +241,8 @@ pub fn export_lorkarium(
     })
 }
 
-/// O fundo não leva grid nem escuridão: o Lorkarium desenha os dele.
+/// O fundo é o mapa como o Daidalos o mostra, com as luzes desenhadas; o grid
+/// fica de fora porque o Lorkarium desenha o dele.
 fn background_view<'a>(
     map: &'a MapDocument,
     options: &'a ExportOptions,
@@ -231,8 +253,9 @@ fn background_view<'a>(
         area: contents.area,
         pixels_per_cell: contents.pixels_per_cell,
         layers: &options.layers,
+        unstamped: &options.token_layers,
         grid: false,
-        lighting: false,
+        lighting: true,
     }
 }
 

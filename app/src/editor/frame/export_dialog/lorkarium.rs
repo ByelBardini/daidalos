@@ -77,6 +77,7 @@ fn size_text(translator: &Translator, found: &LorkariumSummary) -> String {
         ("export-lorkarium-doors", found.doors),
         ("export-lorkarium-windows", found.windows),
         ("export-lorkarium-lights", found.lights),
+        ("export-lorkarium-tokens", found.tokens),
     ];
     counts.into_iter().fold(grid, |line, (key, count)| {
         format!("{line} · {}", counted(translator, key, count))
@@ -134,6 +135,16 @@ fn error_text(translator: &Translator, refusal: &LorkariumRefusal) -> Option<Str
             translator,
             "export-lorkarium-too-many-lights",
             lights,
+        )),
+        LorkariumError::TooManyTokens { tokens } => Some(counted(
+            translator,
+            "export-lorkarium-too-many-tokens",
+            tokens,
+        )),
+        LorkariumError::TooManyTokenImages { images } => Some(counted(
+            translator,
+            "export-lorkarium-too-many-token-images",
+            images,
         )),
         // Só a geração do arquivo dá estes; o resumo não desenha.
         LorkariumError::BackgroundTooHeavy { .. } | LorkariumError::Export(_) => None,

@@ -28,6 +28,7 @@ Hub: [`../editor.md`](../editor.md). Regras do que vira imagem e do tamanho: [`.
 ## Formato Lorkarium
 
 - Quarta opção de "Formato". Somem qualidade, "Sem perdas", "Imagem do mestre" e "Escuridão e luzes"; a seção vira "No Lorkarium" com "Mostrar o grid".
+- Cada camada de Objetos marcada ganha, na própria linha, o botão "Token" (`.tag-chip`, `aria-pressed`) (`ExportForm::makes_tokens`/`set_tokens`), que vai em `ExportOptions::token_layers` só neste formato. A escolha não fica na memória da sessão.
 - Contagens, redução de resolução, áreas que não vão e recusas vêm de `lorkarium_summary` do core; o app não refaz tetos. "Exportar…" fica desligado quando ele recusa.
 - As camadas de Notas nunca entram, mesmo com a "Imagem do mestre" marcada antes de trocar de formato. O nome sugerido é o do mapa.
 
@@ -55,7 +56,7 @@ Hub: [`../editor.md`](../editor.md). Regras do que vira imagem e do tamanho: [`.
 ## Ligação na tela
 
 - Ctrl+E é só Ctrl (com Shift ou Alt não vale); campos de texto param a tecla antes da moldura. Com o diálogo aberto a moldura não age em tecla nenhuma; ao fechar, o foco volta para `.editor-frame`.
-- Confirmar fecha o diálogo e depois chama `ExportDriver::start` com uma cópia do documento: o "Salvar como" prende a thread e o signal do mapa não pode estar emprestado.
+- Confirmar fecha o diálogo e depois chama `ExportDriver::start` com uma cópia do documento, numa tarefa do app (`spawn_forever`): o "Salvar como" é assíncrono e, enquanto não responde, um segundo pedido não abre outro.
 - Faixa: andamento com `role="progressbar"` e "Cancelar"; pronto com "Mostrar na pasta" e "Fechar" (e quantos objetos sem imagem ficaram de fora); falha (`role="alert"`) com o motivo, "Tentar de novo" e "Fechar".
 
 ## Medida: 200 × 200 células a 70 px (14.000 × 14.000)

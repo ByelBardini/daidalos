@@ -142,6 +142,7 @@ pub enum ExportError {
 ///     layers: vec![LayerId::FIRST],
 ///     grid: true,
 ///     lighting: true,
+///     token_layers: Vec::new(),
 ///     area: AreaChoice::Content,
 /// };
 /// let mut file = Vec::new();
@@ -191,6 +192,7 @@ fn view_of<'a>(
         area,
         pixels_per_cell: options.pixels_per_cell,
         layers: &options.layers,
+        unstamped: &[],
         grid: options.grid,
         lighting: options.lighting,
     }

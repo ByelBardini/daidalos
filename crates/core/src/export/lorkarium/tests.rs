@@ -69,6 +69,7 @@ fn options(pixels: f32) -> ExportOptions {
         ],
         grid: true,
         lighting: true,
+        token_layers: Vec::new(),
         area: AreaChoice::Content,
     }
 }
@@ -316,11 +317,12 @@ fn cancelling_writes_nothing() {
     assert_eq!(file, Vec::<u8>::new());
 }
 
-#[test]
-fn background_has_no_grid_nor_darkness() {
+/// Dois pontos do fundo de um chão 2 × 2 a 20 px por célula: um sobre a linha
+/// do grid e um no miolo.
+fn floor_pixels(darkness: bool) -> [[u8; 3]; 2] {
     let mut map = floored(2.0, 2.0);
     map.set_lighting(LightingSettings {
-        enabled: true,
+        enabled: darkness,
         ..LightingSettings::default()
     });
     let file = exported(&map, &options(20.0));
@@ -328,13 +330,23 @@ fn background_has_no_grid_nor_darkness() {
     let webp = STANDARD.decode(data).unwrap();
     let picture = image::load_from_memory(&webp).unwrap().to_rgb8();
     assert_eq!((picture.width(), picture.height()), (80, 80));
-    // Um ponto do chão sobre a linha do grid: claro e liso como o miolo.
-    for at in [(40, 40), (30, 30)] {
-        let [red, green, blue] = picture.get_pixel(at.0, at.1).0;
+    [(40, 40), (30, 30)].map(|(x, y)| picture.get_pixel(x, y).0)
+}
+
+#[test]
+fn background_has_no_grid() {
+    for [red, green, blue] in floor_pixels(false) {
         let near = |value: u8, wanted: u8| value.abs_diff(wanted) <= 6;
         assert!(
             near(red, 200) && near(green, 190) && near(blue, 170),
             "{red} {green} {blue}"
         );
+    }
+}
+
+#[test]
+fn background_carries_the_darkness_of_the_map() {
+    for [red, green, blue] in floor_pixels(true) {
+        assert!(red < 120 && green < 120, "{red} {green} {blue}");
     }
 }

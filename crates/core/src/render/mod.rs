@@ -23,11 +23,13 @@ mod objects;
 mod openings;
 mod paint;
 mod path;
+mod sprite;
 mod text;
 mod walls;
 
 pub use assets::{AssetCache, RenderAssets};
 pub(crate) use marks::{Mark, Pin, TextMark, blank_tile, paste, stamp};
+pub(crate) use sprite::object_sprite;
 pub(crate) use text::Typeface;
 
 use canvas::{PixelRect, Projection, over, whole};
@@ -50,6 +52,9 @@ pub struct RenderView<'a> {
     pub pixels_per_cell: PixelsPerCell,
     /// As camadas que saem.
     pub layers: &'a [LayerId],
+    /// Camadas de Objetos cujos desenhos ficam de fora; a luz e a sombra
+    /// deles continuam valendo.
+    pub unstamped: &'a [LayerId],
     /// Desenhar o grid do mapa, por cima de tudo.
     pub grid: bool,
     /// Escurecer e iluminar pela cena de luz do mapa, se ele a tem ligada.
@@ -163,6 +168,7 @@ pub struct RenderReport {
 ///     area: ExportArea::new(CellCoord::new(0, 0), 2, 1)?,
 ///     pixels_per_cell: PixelsPerCell::DEFAULT,
 ///     layers: &[LayerId::THIRD],
+///     unstamped: &[],
 ///     grid: false,
 ///     lighting: false,
 /// };
@@ -241,6 +247,7 @@ pub enum RenderError {
 ///     area: ExportArea::new(CellCoord::new(0, 0), 2, 1)?,
 ///     pixels_per_cell: PixelsPerCell::DEFAULT,
 ///     layers: &[LayerId::FIRST],
+///     unstamped: &[],
 ///     grid: true,
 ///     lighting: true,
 /// };
@@ -260,7 +267,7 @@ pub fn render_tile(
     let mut pixmap = Pixmap::new(rect.width, rect.height).ok_or(refused)?;
     pixmap.fill(background(view.document));
     let projection = projection_of(view);
-    for layer in chosen_layers(view) {
+    for layer in stamped_layers(view) {
         let mut group = Pixmap::new(rect.width, rect.height).ok_or(refused)?;
         Surface::new(projection, region, &mut group).draw_content(layer, assets);
         compose(&mut pixmap, &group, layer.opacity().get());
@@ -281,6 +288,13 @@ fn chosen_layers<'a>(view: &RenderView<'a>) -> impl Iterator<Item = &'a Layer> {
     let layers = view.layers;
     let all = view.document.layers().iter();
     all.filter(move |layer| layers.contains(&layer.id()))
+}
+
+/// As camadas que têm o que desenhar: as de `unstamped` com objetos ficam de fora.
+fn stamped_layers<'a>(view: &RenderView<'a>) -> impl Iterator<Item = &'a Layer> {
+    let unstamped = view.unstamped;
+    chosen_layers(view)
+        .filter(move |layer| !unstamped.contains(&layer.id()) || layer.objects().is_empty())
 }
 
 /// Um buffer do tamanho do ladrilho e onde ele cai na imagem.

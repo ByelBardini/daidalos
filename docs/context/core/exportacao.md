@@ -37,14 +37,15 @@ Hub: [`../core.md`](../core.md). O módulo responde **o que** vira imagem e **de
 
 JSON que o Lorkarium importa. O formato é um **contrato com o outro projeto**: mudar um campo aqui exige mudar o importador de lá. `tests/lorkarium_export.rs` confere os campos contra o exemplo de referência.
 
-- Raiz: `format: "lorkarium-map"`, `formatVersion: 1`, `name`, `grid { widthCells, heightCells, visible, opacity 0..100 }`, `vision` (`dark` com a iluminação ligada, senão `daylight`), `background { type: "image/webp", data: base64 }`, `walls`, `lights`.
+- Raiz: `format: "lorkarium-map"`, `formatVersion: 1`, `name`, `grid { widthCells, heightCells, visible, opacity 0..100 }`, `vision` (`dark` com a iluminação ligada, senão `daylight`), `background { type: "image/webp", data: base64 }`, `walls`, `lights`, `tokenImages` (até 100 WebP com transparência, base64), `tokens` (até 500 de `{ name, col, row, width, height, image }`).
 - `walls[]`: `{ kind: wall|grate|door, shape: line|freehand, x, y, width, height, points, doorState }`. Caixa em casas a partir do canto da área, 2 casas decimais; `points` relativos a ela. Parede = `wall_pieces` (sem os vãos); porta e janela = o segmento do vão (`opening_gap`), janela como `grate`. `doorState` é `closed`/`open` na porta e `null` no resto.
 - `lights[]`: `{ x, y, bright, dim, color }`; `bright = raio × (1 − suavidade)`, `dim = raio × suavidade`. Entram os pontos de luz (camada de Iluminação com opacidade > 0) e os objetos acesos, dentro da área.
 - Contam as camadas de `options.layers`; `options.grid` só vira `grid.visible`; `options.format`, `lighting` e as notas não entram.
 - O recorte é o de `export_region`; parede que sai da área é cortada na borda (pode virar várias), trecho menor que 0,01 some, mais de 500 pontos vira itens emendados.
 - Tetos (`limits.rs`): 100 × 100 casas, 500 itens de parede, 4000 segmentos, 100 luzes; fundo até 20 MiB. Pixels por célula = o pedido, reduzido para o maior lado caber em 4096 px.
-- Fundo: WebP 90, `grid: false` e `lighting: false`. `Flow::Cancel` nas faixas não escreve nada.
-- `LorkariumSummary`: casas, pixels efetivos, `size`, contagens (`walls`, `doors`, `windows`, `lights`) e o que fica de fora (`light_areas`, `magic_darkness`). Não desenha.
+- Fundo: WebP 90, `grid: false` e `lighting: true` (a iluminação sai desenhada quando o mapa a tem ligada; o Lorkarium ainda calcula a dele pelas luzes do arquivo). `Flow::Cancel` nas faixas não escreve nada.
+- Tokens (`lorkarium/tokens.rs`): objetos das camadas em `ExportOptions::token_layers` com o centro na área. Saem do desenho do fundo (`RenderView::unstamped`), mas a luz e a sombra deles continuam. A imagem leva giro, espelho, tinta e a opacidade da camada, e dois objetos iguais dividem a mesma. O lado é o menor múltiplo de meia casa que cobre a caixa girada (0,5 a 10, e dentro da grade); `col`/`row` é a casa mais próxima. Nome: o da camada e um número. Objeto sem imagem não vira token e conta em `missing_objects`.
+- `LorkariumSummary`: casas, pixels efetivos, `size`, contagens (`walls`, `doors`, `windows`, `lights`, `tokens`) e o que fica de fora (`light_areas`, `magic_darkness`). Não desenha.
 
 ## Imagem pequena
 

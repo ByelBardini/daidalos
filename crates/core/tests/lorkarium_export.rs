@@ -30,7 +30,9 @@ const EXAMPLE: &str = r##"{
     { "kind": "door", "shape": "line", "x": 5.5, "y": 7, "width": 1, "height": 0, "points": [[0, 0], [1, 0]], "doorState": "open" },
     { "kind": "grate", "shape": "line", "x": 1, "y": 3, "width": 0, "height": 1, "points": [[0, 0], [0, 1]], "doorState": null }
   ],
-  "lights": [{ "x": 6, "y": 4, "bright": 2, "dim": 2, "color": "#ffd9a0" }]
+  "lights": [{ "x": 6, "y": 4, "bright": 2, "dim": 2, "color": "#ffd9a0" }],
+  "tokenImages": [],
+  "tokens": []
 }"##;
 
 struct NoImages;
@@ -139,6 +141,7 @@ fn exported(map: &MapDocument) -> Result<Value, Box<dyn Error>> {
         layers: vec![LayerId::FIRST, LayerId::SECOND, LayerId::FOURTH],
         grid: true,
         lighting: true,
+        token_layers: Vec::new(),
         area: AreaChoice::Content,
     };
     let mut file = Vec::new();

@@ -95,6 +95,7 @@ impl Scene {
             area: ExportArea::new(corner, self.cells.0, self.cells.1).unwrap(),
             pixels_per_cell: PixelsPerCell::new(f32::from(u16::try_from(PPC).unwrap())).unwrap(),
             layers: &self.layers,
+            unstamped: &[],
             grid: self.grid,
             lighting: self.lighting,
         }
@@ -432,6 +433,7 @@ fn tile_without_pixels_is_refused_citing_the_size() {
         area: ExportArea::new(CellCoord::new(0, 0), 1, 1).unwrap(),
         pixels_per_cell: PixelsPerCell::DEFAULT,
         layers: &[],
+        unstamped: &[],
         grid: false,
         lighting: false,
     };

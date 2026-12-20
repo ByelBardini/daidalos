@@ -65,6 +65,7 @@ pub enum RegionError {
 ///     layers: vec![LayerId::FIRST],
 ///     grid: true,
 ///     lighting: true,
+///     token_layers: Vec::new(),
 ///     area: AreaChoice::Content,
 /// };
 /// assert_eq!(export_region(&map, &options), Err(RegionError::Empty));
@@ -266,6 +267,7 @@ mod tests {
             ],
             grid: true,
             lighting: true,
+            token_layers: Vec::new(),
             area,
         }
     }

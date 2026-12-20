@@ -115,7 +115,7 @@ fn reduced_resolution_and_left_out_areas_are_warned() {
         "{html}"
     );
     assert!(
-        html.contains("2 áreas de luz e a escuridão mágica não vão no arquivo."),
+        html.contains("2 áreas de luz e a escuridão mágica não viram efeito no Lorkarium."),
         "{html}"
     );
     assert!(!disabled(&html, "Exportar…"), "{html}");
@@ -143,4 +143,14 @@ fn a_map_with_nothing_drawn_says_so() {
         "{html}"
     );
     assert!(disabled(&html, "Exportar…"), "{html}");
+}
+
+#[test]
+fn an_object_layer_of_lorkarium_offers_tokens_and_other_formats_do_not() {
+    let offer = "Objetos: cada objeto vira um token";
+    let html = lorkarium(room_map(10, 6), 70.0);
+    assert!(html.contains(offer), "{html}");
+    assert!(html.contains("0 tokens"), "{html}");
+    assert!(html.contains("aria-pressed=\"false\""), "{html}");
+    assert!(!render(room_map(10, 6)).contains(offer));
 }

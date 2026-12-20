@@ -118,6 +118,25 @@ fn webp_file(
     Ok(())
 }
 
+/// O WebP com transparência de uma imagem RGBA.
+pub(super) fn encode_rgba_webp(
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+) -> Result<Vec<u8>, ExportError> {
+    let config = webp_config(
+        ImageSize { width, height },
+        false,
+        f32::from(Quality::DEFAULT.get()),
+    )?;
+    let encoded = webp::Encoder::from_rgba(rgba, width, height).encode_advanced(&config);
+    encoded
+        .map(|bytes| bytes.to_vec())
+        .map_err(|error| ExportError::Encode {
+            reason: format!("{error:?}"),
+        })
+}
+
 /// Os ajustes da libwebp: os do `encode_simple` do crate e, na imagem grande
 /// com perdas, um segmento só.
 fn webp_config(

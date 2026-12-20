@@ -1,4 +1,4 @@
-//! O fundo do arquivo: o mapa sem grid nem escurid??o, em WebP e base64.
+//! O fundo do arquivo: o mapa iluminado e sem grid, em WebP e base64.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -7,7 +7,7 @@ use super::LorkariumError;
 use crate::export::compose::{Picture, compose};
 use crate::export::encode::encode;
 use crate::export::{ExportProgress, ImageFormat, ImageSize, Quality};
-use crate::render::{AssetCache, RenderAssets, RenderView, render_report};
+use crate::render::{AssetCache, RenderView, render_report};
 
 /// O maior fundo que o Lorkarium aceita: 20 MiB de imagem.
 const HEAVIEST: usize = 20 * 1024 * 1024;
@@ -20,13 +20,12 @@ pub(super) struct Background {
 
 pub(super) fn background(
     view: &RenderView<'_>,
-    assets: &impl RenderAssets,
+    cache: &mut AssetCache<'_>,
     progress: &mut impl ExportProgress,
 ) -> Result<Background, LorkariumError> {
-    let mut cache = AssetCache::new(assets);
     let size = ImageSize::of(view.area, view.pixels_per_cell);
-    let picture = compose(view, &mut cache, size, progress)?;
-    let missing_objects = render_report(view, &mut cache).missing_objects;
+    let picture = compose(view, cache, size, progress)?;
+    let missing_objects = render_report(view, cache).missing_objects;
     Ok(Background {
         data: STANDARD.encode(webp_of(&picture)?),
         missing_objects,

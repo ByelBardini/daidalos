@@ -61,19 +61,28 @@ export-lorkarium-lights = { $count ->
     [1] 1 luz
    *[other] { $count } luzes
 }
+export-lorkarium-tokens = { $count ->
+    [1] 1 token
+   *[other] { $count } tokens
+}
+export-tokens = { $layer }: cada objeto vira um token
+export-tokens-chip = Token
+export-tokens-hint = Com “Token” ligado, cada objeto da camada vira um token.
 export-lorkarium-reduced = Reduzido para { $pixels } px por célula: o Lorkarium guarda no máximo 4096 px de lado.
 export-lorkarium-areas = { $count ->
-    [1] 1 área de luz não vai no arquivo.
-   *[other] { $count } áreas de luz não vão no arquivo.
+    [1] 1 área de luz não vira luz no Lorkarium.
+   *[other] { $count } áreas de luz não viram luz no Lorkarium.
 }
-export-lorkarium-darkness = A escuridão mágica não vai no arquivo.
+export-lorkarium-darkness = A escuridão mágica não vira efeito no Lorkarium.
 export-lorkarium-areas-darkness = { $count ->
-    [1] 1 área de luz e a escuridão mágica não vão no arquivo.
-   *[other] { $count } áreas de luz e a escuridão mágica não vão no arquivo.
+    [1] 1 área de luz e a escuridão mágica não viram efeito no Lorkarium.
+   *[other] { $count } áreas de luz e a escuridão mágica não viram efeito no Lorkarium.
 }
 export-lorkarium-too-large = O mapa tem { $columns } × { $rows } casas; o Lorkarium aceita até 100 × 100. Marque uma área menor.
 export-lorkarium-too-many-walls = O mapa tem { $count } paredes, portas e janelas; o Lorkarium aceita até 500. Marque uma área menor ou desmarque camadas.
 export-lorkarium-too-many-segments = O mapa tem { $count } trechos de parede; o Lorkarium aceita até 4.000. Marque uma área menor ou desmarque camadas.
+export-lorkarium-too-many-tokens = O mapa tem { $count } objetos para virar token; o Lorkarium aceita até 500. Desmarque camadas.
+export-lorkarium-too-many-token-images = Os tokens têm { $count } imagens diferentes; o limite é 100. Desmarque camadas.
 export-lorkarium-too-many-lights = O mapa tem { $count } luzes; o Lorkarium aceita até 100. Marque uma área menor ou desmarque camadas.
 
 # Barra do modo de marcar a área (editor/frame/export_area_bar.rs)

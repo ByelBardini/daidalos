@@ -145,6 +145,7 @@ fn options() -> ExportOptions {
         layers: vec![LayerId::FIRST, LayerId::THIRD],
         grid: false,
         lighting: false,
+        token_layers: Vec::new(),
         area: AreaChoice::Content,
     }
 }

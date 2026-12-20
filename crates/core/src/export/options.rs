@@ -145,6 +145,7 @@ pub enum AreaChoice {
 ///     layers: vec![LayerId::FIRST],
 ///     grid: true,
 ///     lighting: true,
+///     token_layers: Vec::new(),
 ///     area: AreaChoice::Content,
 /// };
 /// assert_eq!(options.layers, [LayerId::FIRST]);
@@ -157,6 +158,8 @@ pub struct ExportOptions {
     pub pixels_per_cell: PixelsPerCell,
     /// As camadas que entram na imagem, visíveis ou não no editor.
     pub layers: Vec<LayerId>,
+    /// Camadas de Objetos que viram tokens no `.lkmap`; a imagem não usa.
+    pub token_layers: Vec<LayerId>,
     /// Desenhar o grid.
     pub grid: bool,
     /// Desenhar a escuridão e as luzes.
