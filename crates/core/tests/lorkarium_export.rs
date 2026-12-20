@@ -56,10 +56,8 @@ impl ExportProgress for Unattended {
 }
 
 fn keys(value: &Value) -> Vec<&String> {
-    value
-        .as_object()
-        .map(|object| object.keys().collect())
-        .unwrap_or_default()
+    let object = value.as_object().into_iter();
+    object.flat_map(|object| object.keys()).collect()
 }
 
 type Outcome = Result<(), Box<dyn Error>>;
