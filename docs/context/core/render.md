@@ -31,7 +31,9 @@ Hub: [`../core.md`](../core.md). Desenha o mapa em pixels, ladrilho a ladrilho, 
 | `paint.rs` | `Ink`: cor ou textura (amostra bilinear e reduções pela metade) |
 | `canvas.rs` | `PixelRect`, `Projection` (mundo → pixel) e o "sobre" pré-multiplicado |
 | `assets.rs` | `RenderAssets` e `AssetCache` |
-| `marks.rs` | `pub(crate)`, só para a imagem do mestre: `Mark` (pino no mapa, pino da legenda, linha de texto), `stamp` num `Tile`, `blank_tile`, `paste` |
+| `rulers.rs` | `pub(crate) ruled`: faixas de 32 px (`RULER_BAND`) em cima e à esquerda do desenho, com o número de cada célula (de 5 em 5 ou mais, quando não cabe) |
+| `contact_sheet.rs` | público: `render_contact_sheet(&[ContactItem { label, png }]) -> Result<Vec<u8>, ContactSheetError>` (`ItemCount { count }` fora de 1..=120, `Picture { reason }`): 6 colunas de 160 px, rótulo de 24 px embaixo (cortado com reticências), fundo `MAP_BACKGROUND_DEFAULT`; imagem menor não é ampliada e a ilegível deixa o quadro vazio |
+| `marks.rs` | `pub(crate)`, para a imagem do mestre (as réguas e a folha reusam `blank_tile` e `stamp`): `Mark` (pino no mapa, pino da legenda, linha de texto), `stamp` num `Tile`, `blank_tile`, `paste` |
 | `text.rs` | `pub(crate) Typeface`: a Hanken Grotesk embutida (`crates/core/assets/fonts/`, TTF) rasterizada pelo `ab_glyph`; o único lugar que o importa |
 
 O decode da imagem mora em `src/texture/decode.rs` (`decode_rgba -> Option<Bitmap>`, pré-multiplicado, interno do crate): `image` não entra em `render/`.
