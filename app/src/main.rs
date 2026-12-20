@@ -10,6 +10,7 @@ use daidalos_app::editor::clipboard::Clipboard;
 use daidalos_app::editor::export_options::ExportMemory;
 use daidalos_app::i18n::Translator;
 use daidalos_app::launch_options::{LaunchOptions, SceneMode};
+use daidalos_app::mcp::{self, AssetStores, McpError, McpPorts};
 use daidalos_app::routes::library::UpdateHost;
 use daidalos_app::routes::{EditorScreen, LibraryBoot, LibraryPorts, MinimapShown, Route};
 use daidalos_app::services::{
@@ -36,7 +37,12 @@ const THEME_CSS: Asset = asset!("/assets/theme.css");
 const FONTS_DIR: Asset = asset!("/assets/fonts", AssetOptions::folder());
 
 fn main() {
-    let scene = launch_scene();
+    let options = launch_options();
+    if options.mcp {
+        serve_mcp();
+        return;
+    }
+    let scene = options.scene;
     let (textures, objects) = (texture_store(), object_store());
     let kits = kit_ports(Arc::clone(&textures), Arc::clone(&objects));
     let launcher = dioxus::LaunchBuilder::desktop()
@@ -68,6 +74,44 @@ fn main() {
                 .with_context_provider(|| Box::new(app_update_source()))
                 .launch(App);
         }
+    }
+}
+
+/// `--mcp`: sem janela, atende o Claude por stdio. O stdout é só do protocolo,
+/// então o log vai para o stderr.
+fn serve_mcp() {
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_ansi(false)
+        .init();
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => exit_mcp(&error),
+    };
+    let served = runtime.block_on(async { mcp::run(McpPorts::local(asset_stores()).await?).await });
+    // A leitura do stdin fica presa numa thread; esperar por ela não deixaria o
+    // processo sair quando o instalador pede.
+    runtime.shutdown_background();
+    if let Err(error) = served {
+        exit_mcp::<McpError>(&error);
+    }
+}
+
+fn exit_mcp<E: std::fmt::Display>(error: &E) -> ! {
+    tracing::error!(%error, "MCP server stopped");
+    std::process::exit(1);
+}
+
+fn asset_stores() -> AssetStores {
+    AssetStores {
+        textures: texture_store(),
+        objects: object_store(),
+        kits: kit_store(),
+        tags: asset_tag_store(),
+        scatter_sets: scatter_set_store(),
     }
 }
 
@@ -198,15 +242,15 @@ fn library_ports(thumbnails: Arc<dyn ThumbnailStore>) -> LibraryPorts {
     }
 }
 
-/// `--stress-scene` abre a cena de carga (spec §9); argumento desconhecido
-/// encerra antes da janela, citando o argumento e a lista aceita.
+/// `--stress-scene` abre a cena de carga (spec §9) e `--mcp` sobe o servidor;
+/// argumento desconhecido encerra antes da janela, citando o argumento e a lista aceita.
 #[expect(
     clippy::print_stderr,
     reason = "saída de CLI antes da janela; o logger do Dioxus ainda não existe"
 )]
-fn launch_scene() -> SceneMode {
+fn launch_options() -> LaunchOptions {
     match LaunchOptions::parse(std::env::args()) {
-        Ok(options) => options.scene,
+        Ok(options) => options,
         Err(error) => {
             eprintln!("daidalos-app: {error}");
             std::process::exit(2);

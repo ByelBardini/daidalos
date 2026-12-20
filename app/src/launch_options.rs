@@ -6,6 +6,9 @@ use thiserror::Error;
 /// A flag que abre a moldura com a cena de carga (spec §9).
 pub const STRESS_SCENE_FLAG: &str = "--stress-scene";
 
+/// A flag que sobe o servidor MCP, sem janela.
+pub const MCP_FLAG: &str = "--mcp";
+
 /// O que o viewport desenha ao abrir.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SceneMode {
@@ -29,7 +32,7 @@ pub enum SceneMode {
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum LaunchOptionsError {
     /// O argumento não é nenhum dos aceitos.
-    #[error("unknown argument `{argument}`, expected one of: {STRESS_SCENE_FLAG}")]
+    #[error("unknown argument `{argument}`, expected one of: {STRESS_SCENE_FLAG}, {MCP_FLAG}")]
     UnknownArgument {
         /// O argumento recebido.
         argument: String,
@@ -41,6 +44,8 @@ pub enum LaunchOptionsError {
 pub struct LaunchOptions {
     /// O modo de cena do viewport.
     pub scene: SceneMode,
+    /// Sobe o servidor MCP no lugar da janela.
+    pub mcp: bool,
 }
 
 impl LaunchOptions {
@@ -50,7 +55,7 @@ impl LaunchOptions {
     /// # Errors
     ///
     /// [`LaunchOptionsError::UnknownArgument`] no primeiro argumento que não
-    /// é `--stress-scene`.
+    /// é `--stress-scene` nem `--mcp`.
     ///
     /// # Examples
     ///
@@ -69,12 +74,15 @@ impl LaunchOptions {
         let mut options = Self::default();
         for argument in arguments.into_iter().skip(1) {
             let argument = argument.as_ref();
-            if argument != STRESS_SCENE_FLAG {
-                return Err(LaunchOptionsError::UnknownArgument {
-                    argument: argument.to_owned(),
-                });
+            match argument {
+                STRESS_SCENE_FLAG => options.scene = SceneMode::Stress,
+                MCP_FLAG => options.mcp = true,
+                _ => {
+                    return Err(LaunchOptionsError::UnknownArgument {
+                        argument: argument.to_owned(),
+                    });
+                }
             }
-            options.scene = SceneMode::Stress;
         }
         Ok(options)
     }
@@ -110,12 +118,25 @@ mod tests {
     }
 
     #[test]
+    fn mcp_flag_turns_the_mcp_server_on() {
+        let options = LaunchOptions::parse(["daidalos-app", "--mcp"]).expect("the flag is known");
+        assert!(options.mcp);
+        assert_eq!(options.scene, SceneMode::Normal);
+    }
+
+    #[test]
+    fn without_the_mcp_flag_the_window_opens() {
+        let options = LaunchOptions::parse(["daidalos-app"]).expect("no arguments is valid");
+        assert!(!options.mcp);
+    }
+
+    #[test]
     fn unknown_argument_is_refused_citing_it_and_the_accepted_list() {
         let refused = LaunchOptions::parse(["daidalos-app", "--stress-scene", "--fps"])
             .expect_err("--fps is not an argument");
         assert_eq!(
             refused.to_string(),
-            "unknown argument `--fps`, expected one of: --stress-scene"
+            "unknown argument `--fps`, expected one of: --stress-scene, --mcp"
         );
     }
 }

@@ -15,6 +15,7 @@ mod tint;
 
 pub use action::{ObjectAction, ObjectEdit};
 pub use gesture::{ObjectGesture, ObjectRelease};
+pub(crate) use gesture::{scaled, turned};
 pub use lighting::{ObjectLightEdit, ObjectLighting};
 pub use tint::{ObjectTint, TintEdit};
 
@@ -113,7 +114,7 @@ impl<'a> ObjectLayerSelection<'a> {
     }
 
     /// O centro do giro e da escala: o do único objeto ou o do conjunto.
-    fn pivot(self) -> Option<WorldPoint> {
+    pub(crate) fn pivot(self) -> Option<WorldPoint> {
         let mut chosen = self.chosen();
         let first = chosen.next()?;
         if chosen.next().is_none() {

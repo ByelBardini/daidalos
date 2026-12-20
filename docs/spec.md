@@ -12,7 +12,7 @@
 
 O Daidalos é um **app desktop** para montar mapas em grid. O mestre pinta o chão, desenha paredes, posiciona objetos de uma biblioteca e organiza tudo em camadas. No fim, exporta uma imagem (PNG/JPG/WebP) pronta para os jogadores.
 
-O app é **100% local**: sem conta e sem servidor, os mapas, as pastas, as tags, a lixeira e as imagens enviadas ficam no computador de quem usa. É distribuído como um instalador de Windows pelos releases do GitHub e se atualiza por dentro. Um **servidor** continua no repositório, só com contas e login, como base de uma futura biblioteca compartilhada.
+O app é **100% local**: sem conta e sem servidor, os mapas, as pastas, as tags, a lixeira e as imagens enviadas ficam no computador de quem usa. O mestre também pode pedir o mapa em conversa: o mesmo executável atende o Claude por **MCP**, na mesma máquina, e opera a mesma biblioteca. É distribuído como um instalador de Windows pelos releases do GitHub e se atualiza por dentro. Um **servidor** continua no repositório, só com contas e login, como base de uma futura biblioteca compartilhada.
 
 ### Objetivos
 - Editor agradável e rápido de usar, com interface bonita
@@ -57,6 +57,7 @@ O app é **100% local**: sem conta e sem servidor, os mapas, as pastas, as tags,
 | Salvamento | Autosave + undo/redo |
 | Exportação | PNG/JPG/WebP, pixels por célula, escolha de camadas e grid |
 | Lorkarium | Só exportar arquivo (sem integração direta) |
+| Assistente (MCP) | O próprio executável com `--mcp` (sem janela, stdio, crate `rmcp`), para Claude Desktop e Claude Code na mesma máquina; faz o que o editor e a biblioteca fazem, menos apagar de vez |
 | Idioma | Português, com i18n preparado |
 | Tema | Só escuro |
 | Arquivo local | Pacote portátil `.daidalos` (zip com mapa + assets), com importar/exportar |
@@ -80,6 +81,9 @@ O app é **100% local**: sem conta e sem servidor, os mapas, as pastas, as tags,
 ```
 
 O app e o servidor não se falam hoje.
+
+### Servidor MCP (`daidalos-app --mcp`)
+Processo à parte do app aberto, sem janela, iniciado pelo Claude: fala o protocolo pelo stdio (o log vai ao stderr) e usa o mesmo `library.db`, os mesmos stores e o mesmo renderizador (`app/src/mcp/`, sem crate nova). Os dois processos se entendem pelo banco: o app aberto percebe a escrita de fora (`PRAGMA data_version`) e redesenha; a gravação segue o `doc_version`, e o MCP relê e reaplica em vez de sobrescrever. O instalador pede a saída do processo por `%APPDATA%\daidalos\mcp.stop`, para não prender o `.exe`.
 
 ### Workspace Cargo
 
@@ -209,6 +213,15 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 - **Autosave** no banco local com debounce (~2 s depois da última alteração), ao sair do mapa e ao fechar o app; se não der para gravar, o app pergunta antes de sair
 - Indicador de estado: "salvo", "salvando…", "erro ao salvar" (tenta de novo sozinho)
 - Controle de versão otimista (`doc_version`): se o mapa mudou em outro lugar (outra janela), avisa em vez de sobrescrever
+
+### Pelo Claude (MCP)
+- Ligação pelo item **Conectar ao Claude** da biblioteca, que só copia o comando (Claude Code) ou a configuração (Claude Desktop); o app não escreve no arquivo de outro programa
+- Faz pelas ferramentas o que o editor e a biblioteca fazem: mapas, pastas e tags; camadas, notas e grid; chão e borracha; paredes, portas e janelas; objetos e dispersão; luzes e áreas de luz; importar textura, objeto e kit por caminho no computador; ver e exportar
+- **Ver o mapa** devolve a imagem do renderizador da exportação, com réguas em células (não é foto da janela e funciona com o app fechado)
+- Apagar mapa ou pasta é só mandar para a lixeira; não há apagar de vez, esvaziar, apagar tag nem remover kit
+- Exportação em `Imagens\Daidalos`, sem sobrescrever
+- O desfazer do Claude vale para a conversa dele; o `Ctrl+Z` do app não alcança essas mudanças
+- Nomes, descrições e erros das ferramentas em inglês (são lidos pelo modelo)
 
 ---
 

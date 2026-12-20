@@ -7,6 +7,7 @@ pub mod components;
 pub mod editor;
 pub mod i18n;
 pub mod launch_options;
+pub mod mcp;
 pub mod routes;
 pub mod services;
 pub mod state;
