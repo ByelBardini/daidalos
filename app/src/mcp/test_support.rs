@@ -22,16 +22,16 @@ use crate::test_support::{FixedWallClock, SequentialIdSource};
 const NOW: i64 = 1_767_225_600_000;
 
 /// Uma pasta temporária, apagada no fim.
-pub(super) struct TempFolder(PathBuf);
+pub(crate) struct TempFolder(PathBuf);
 
 impl TempFolder {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let path = std::env::temp_dir().join(format!("daidalos-mcp-{}", uuid::Uuid::now_v7()));
         std::fs::create_dir_all(&path).unwrap();
         Self(path)
     }
 
-    pub(super) fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.0
     }
 }
@@ -109,7 +109,7 @@ impl TestMcp {
         let ids = Arc::new(SequentialIdSource::default());
         let clock = Arc::new(FixedWallClock::at(UnixMillis::new(NOW)));
         let sink = Arc::new(InMemoryExportSink::default());
-        let app_dir = folder.path().join("daidalos");
+        let app_dir = folder.path().join(".daidalos");
         let ports = McpPorts {
             library: Arc::new(LocalLibraryRepository::new(
                 database,

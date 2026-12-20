@@ -7,7 +7,7 @@ use super::McpError;
 use crate::services::{
     AssetTagStore, ExportSink, IdSource, KitStore, LibraryRepository, LocalDatabase,
     LocalExportSink, LocalLibraryRepository, ObjectStore, ScatterSetStore, SystemWallClock,
-    TextureStore, UuidV7IdSource, WallClock, library_path,
+    TextureStore, UuidV7IdSource, WallClock, awaits_migration, data_base, library_path,
 };
 
 /// Os stores de arquivos que o binário já monta para a janela.
@@ -67,7 +67,7 @@ pub struct McpPorts {
     pub stores: AssetStores,
     /// Onde a exportação grava os bytes.
     pub export_sink: Arc<dyn ExportSink>,
-    /// `<dados>/daidalos`: prévias da vista e o `mcp.stop` do instalador.
+    /// `<perfil>/.daidalos`: prévias da vista e o `mcp.stop` do instalador.
     pub app_dir: PathBuf,
     /// `<Imagens>/Daidalos`; `None` quando o sistema não tem pasta de imagens.
     pub export_dir: Option<PathBuf>,
@@ -86,12 +86,15 @@ impl McpPorts {
     /// ```no_run
     /// # async fn open(stores: daidalos_app::mcp::AssetStores) -> Result<(), daidalos_app::mcp::McpError> {
     /// let ports = daidalos_app::mcp::McpPorts::local(stores).await?;
-    /// assert!(ports.app_dir.ends_with("daidalos"));
+    /// assert!(ports.app_dir.ends_with(".daidalos"));
     /// # Ok(())
     /// # }
     /// ```
     pub async fn local(stores: AssetStores) -> Result<Self, McpError> {
-        let data_dir = dirs::data_dir().ok_or(McpError::NoDataDir)?;
+        let data_dir = data_base().ok_or(McpError::NoDataDir)?;
+        if let Some(old) = dirs::data_dir() {
+            refuse_unmoved_library(&old, &data_dir)?;
+        }
         let export_dir = dirs::picture_dir().map(|pictures| pictures.join("Daidalos"));
         Self::under(&data_dir, export_dir, stores).await
     }
@@ -111,10 +114,19 @@ impl McpPorts {
             clock,
             stores,
             export_sink: Arc::new(LocalExportSink),
-            app_dir: data_dir.join("daidalos"),
+            app_dir: data_dir.join(crate::services::APP_FOLDER),
             export_dir,
         })
     }
+}
+
+/// Quem copia os dados antigos é o app com janela: o `--mcp` pode estar vendo a
+/// cópia privada do `AppData` e criaria ali uma biblioteca errada.
+fn refuse_unmoved_library(old_base: &Path, base: &Path) -> Result<(), McpError> {
+    if awaits_migration(old_base, base) {
+        return Err(McpError::LibraryNotMoved);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -129,7 +141,20 @@ mod tests {
             .await
             .unwrap();
         assert!(library_path(folder.path()).is_file());
-        assert_eq!(ports.app_dir, folder.path().join("daidalos"));
+        assert_eq!(ports.app_dir, folder.path().join(".daidalos"));
         assert_eq!(ports.export_dir, None);
+    }
+
+    #[test]
+    fn an_old_library_not_yet_moved_stops_the_server_with_what_to_do() {
+        let (old, new) = (TempFolder::new(), TempFolder::new());
+        assert!(refuse_unmoved_library(old.path(), new.path()).is_ok());
+        std::fs::create_dir_all(old.path().join("daidalos")).unwrap();
+        std::fs::write(old.path().join("daidalos").join("library.db"), "").unwrap();
+        let error = refuse_unmoved_library(old.path(), new.path()).expect_err("refused");
+        assert!(
+            error.to_string().contains("open the Daidalos app once"),
+            "{error}"
+        );
     }
 }

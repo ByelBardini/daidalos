@@ -180,6 +180,8 @@ Section "Uninstall"
 
   ; Mapas, texturas e objetos: só com a caixa marcada na tela de desinstalar.
   ${If} $ddDeleteData = ${BST_CHECKED}
+    RMDir /r "$PROFILE\.daidalos"
+    ; A reserva que a cópia para a pasta nova deixou.
     RMDir /r "$APPDATA\daidalos"
   ${EndIf}
 SectionEnd

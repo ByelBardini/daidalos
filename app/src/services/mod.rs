@@ -6,6 +6,7 @@
 //! na pasta), a área de transferência de texto, a atualização do app (checar, baixar, instalar) e a janela sem
 //! moldura (o único lugar que usa `dioxus::desktop`).
 
+mod data_folder;
 mod export;
 mod file_lock;
 mod id_source;
@@ -20,6 +21,9 @@ mod updates;
 mod wall_clock;
 mod window_chrome;
 
+pub use data_folder::{
+    APP_FOLDER, MigrationError, awaits_migration, data_base, migrate_data_folder,
+};
 pub use export::{
     ExplorerFileRevealer, ExportFile, ExportSink, FileRevealer, InMemoryExportSink,
     LocalExportSink, NativeSavePicker, PackRenderAssets, RecordingFileRevealer, RevealError,

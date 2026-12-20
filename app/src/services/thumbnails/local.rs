@@ -43,11 +43,13 @@ impl LocalThumbnailStore {
     ///
     /// [`ThumbnailStoreError::Storage`] quando o sistema não informa a pasta.
     pub fn in_data_dir() -> Result<Self, ThumbnailStoreError> {
-        let base = dirs::data_dir().ok_or_else(|| ThumbnailStoreError::Storage {
+        let base = crate::services::data_base().ok_or_else(|| ThumbnailStoreError::Storage {
             path: "<data dir>".to_owned(),
             reason: "the operating system has no user data directory".to_owned(),
         })?;
-        Ok(Self::at(base.join("daidalos").join("thumbnails")))
+        Ok(Self::at(
+            base.join(crate::services::APP_FOLDER).join("thumbnails"),
+        ))
     }
 
     /// As miniaturas na pasta; sem pasta, nenhuma.

@@ -21,7 +21,7 @@ mod view;
 mod walls;
 
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 
 pub use ports::{AssetStores, McpPorts};
 pub use serve::{McpError, run, serve};

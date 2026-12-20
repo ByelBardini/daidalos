@@ -14,7 +14,7 @@ static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Onde o banco mora dentro da pasta de dados do usuário (`%APPDATA%`).
+/// Onde o banco mora dentro da base da pasta de dados ([`crate::services::data_base`]).
 ///
 /// # Examples
 ///
@@ -22,12 +22,14 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 /// use std::path::Path;
 /// use daidalos_app::services::library_path;
 ///
-/// let path = library_path(Path::new("AppData"));
-/// assert_eq!(path, Path::new("AppData").join("daidalos").join("library.db"));
+/// let path = library_path(Path::new("perfil"));
+/// assert_eq!(path, Path::new("perfil").join(".daidalos").join("library.db"));
 /// ```
 #[must_use]
 pub fn library_path(data_dir: &Path) -> PathBuf {
-    data_dir.join("daidalos").join("library.db")
+    data_dir
+        .join(crate::services::APP_FOLDER)
+        .join("library.db")
 }
 
 /// Por que o banco local não abriu, sempre citando o arquivo.

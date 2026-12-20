@@ -62,11 +62,13 @@ impl LocalTextureStore {
     ///
     /// [`TextureStoreError::Storage`] quando o sistema não informa a pasta.
     pub fn in_data_dir() -> Result<Self, TextureStoreError> {
-        let base = dirs::data_dir().ok_or_else(|| TextureStoreError::Storage {
+        let base = crate::services::data_base().ok_or_else(|| TextureStoreError::Storage {
             path: "<data dir>".to_owned(),
             reason: "the operating system has no user data directory".to_owned(),
         })?;
-        Ok(Self::at(base.join("daidalos").join("textures")))
+        Ok(Self::at(
+            base.join(crate::services::APP_FOLDER).join("textures"),
+        ))
     }
 
     fn storage_error(path: &std::path::Path, error: &std::io::Error) -> TextureStoreError {

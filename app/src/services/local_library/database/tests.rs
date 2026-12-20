@@ -158,7 +158,7 @@ async fn a_file_that_is_not_a_database_is_refused_citing_the_path() {
 async fn a_folder_that_cannot_be_created_is_refused_citing_the_path() {
     let scratch = ScratchDir::new("blocked");
     std::fs::write(
-        scratch.path().join("daidalos"),
+        scratch.path().join(".daidalos"),
         "um arquivo no lugar da pasta",
     )
     .unwrap();

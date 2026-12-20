@@ -236,11 +236,15 @@ impl LocalKitStore {
     /// # Ok::<(), daidalos_app::services::KitStoreError>(())
     /// ```
     pub fn in_data_dir() -> Result<Self, KitStoreError> {
-        let base = dirs::data_dir().ok_or_else(|| KitStoreError::Storage {
+        let base = crate::services::data_base().ok_or_else(|| KitStoreError::Storage {
             path: "<data dir>".to_owned(),
             reason: "the operating system has no user data directory".to_owned(),
         })?;
-        Ok(Self::at(base.join("daidalos").join("objects").join("kits")))
+        Ok(Self::at(
+            base.join(crate::services::APP_FOLDER)
+                .join("objects")
+                .join("kits"),
+        ))
     }
 
     fn index_path(&self) -> PathBuf {

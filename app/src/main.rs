@@ -20,7 +20,7 @@ use daidalos_app::services::{
     LocalLibraryOpener, LocalObjectStore, LocalScatterSetStore, LocalTextureStore,
     LocalThumbnailStore, NativeFilePicker, NativeFolderPicker, NativeSavePicker, ObjectStore,
     ScatterSetStore, SystemWallClock, TextureFilePicker, TextureStore, ThumbnailStore,
-    UuidV7IdSource, app_update_source, use_desktop_window_chrome,
+    UuidV7IdSource, app_update_source, data_base, migrate_data_folder, use_desktop_window_chrome,
 };
 use daidalos_app::state::{
     ExportDriver, ExportPorts, ExportStatus, KitPorts, LocalKitFolderOpener, ThreadExecutor,
@@ -43,6 +43,7 @@ fn main() {
         return;
     }
     let scene = options.scene;
+    let data_base_folder = move_old_data();
     let (textures, objects) = (texture_store(), object_store());
     let kits = kit_ports(Arc::clone(&textures), Arc::clone(&objects));
     let launcher = dioxus::LaunchBuilder::desktop()
@@ -69,10 +70,27 @@ fn main() {
         SceneMode::Normal => {
             let thumbnails = thumbnail_store();
             launcher
-                .with_context(library_ports(Arc::clone(&thumbnails)))
+                .with_context(library_ports(data_base_folder, Arc::clone(&thumbnails)))
                 .with_context(thumbnails)
                 .with_context_provider(|| Box::new(app_update_source()))
                 .launch(App);
+        }
+    }
+}
+
+/// Leva os dados do `AppData` para a pasta nova e devolve a base dela. Se a
+/// cópia falha, devolve `None`: a biblioteca não abre (em vez de abrir vazia) e
+/// a cópia é tentada de novo na próxima vez.
+fn move_old_data() -> Option<std::path::PathBuf> {
+    let base = data_base()?;
+    let Some(old) = dirs::data_dir() else {
+        return Some(base);
+    };
+    match migrate_data_folder(&old, &base) {
+        Ok(_) => Some(base),
+        Err(error) => {
+            tracing::error!(%error, "old data was not copied");
+            None
         }
     }
 }
@@ -233,9 +251,12 @@ fn texture_picker() -> Arc<dyn TextureFilePicker> {
 }
 
 /// A biblioteca local (que abre já com a tela de pé) e o relógio.
-fn library_ports(thumbnails: Arc<dyn ThumbnailStore>) -> LibraryPorts {
+fn library_ports(
+    base: Option<std::path::PathBuf>,
+    thumbnails: Arc<dyn ThumbnailStore>,
+) -> LibraryPorts {
     let clock = Arc::new(SystemWallClock);
-    let opener = LocalLibraryOpener::in_data_dir(id_source(), clock.clone(), thumbnails);
+    let opener = LocalLibraryOpener::under(base, id_source(), clock.clone(), thumbnails);
     LibraryPorts {
         opener: Arc::new(opener),
         clock,

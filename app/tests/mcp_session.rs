@@ -103,9 +103,9 @@ async fn ports_under(root: &Path) -> McpPorts {
         library: Arc::new(library),
         ids,
         clock,
-        stores: stores_under(&root.join("daidalos")),
+        stores: stores_under(&root.join(".daidalos")),
         export_sink: Arc::new(LocalExportSink),
-        app_dir: root.join("daidalos"),
+        app_dir: root.join(".daidalos"),
         export_dir: Some(root.join("pictures")),
     }
 }

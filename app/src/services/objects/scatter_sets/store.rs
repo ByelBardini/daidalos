@@ -156,11 +156,13 @@ impl LocalScatterSetStore {
     /// # Ok::<(), daidalos_app::services::ScatterSetStoreError>(())
     /// ```
     pub fn in_data_dir() -> Result<Self, ScatterSetStoreError> {
-        let base = dirs::data_dir().ok_or_else(|| ScatterSetStoreError::Storage {
+        let base = crate::services::data_base().ok_or_else(|| ScatterSetStoreError::Storage {
             path: "<data dir>".to_owned(),
             reason: "the operating system has no user data directory".to_owned(),
         })?;
-        Ok(Self::at(base.join("daidalos").join("objects")))
+        Ok(Self::at(
+            base.join(crate::services::APP_FOLDER).join("objects"),
+        ))
     }
 
     fn file_path(&self) -> PathBuf {
