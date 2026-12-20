@@ -1,14 +1,12 @@
-//! A porta que põe texto na área de transferência do sistema, o adaptador pelo
-//! `navigator.clipboard` do webview, o fake e o caminho do programa em execução
-//! (o texto que o diálogo "Conectar ao Claude" manda copiar leva esse caminho).
+//! A porta que põe texto na área de transferência do sistema, o adaptador
+//! nativo (`arboard`, só aqui), o fake e o caminho do programa em execução
+//! (o texto que o diálogo "Conectar uma IA" manda copiar leva esse caminho).
 
 use std::cell::RefCell;
 use std::future::Future;
 use std::pin::Pin;
 
-use dioxus::prelude::*;
-
-/// A cópia em andamento. Sem `Send`: o `document::eval` mora na thread da tela.
+/// A cópia em andamento. Sem `Send`: quem espera é a thread da tela.
 pub type ClipboardFuture = Pin<Box<dyn Future<Output = Result<(), ClipboardError>>>>;
 
 /// A cópia que não aconteceu.
@@ -49,36 +47,31 @@ pub trait TextClipboard {
     fn write(&self, text: String) -> ClipboardFuture;
 }
 
-/// O adaptador do app: `navigator.clipboard.writeText` no webview.
+/// O adaptador do app: a área de transferência do sistema, pelo `arboard`. O
+/// `navigator.clipboard` não serve: no Windows o webview carrega a tela de
+/// `http://dioxus.index.html`, que não é um contexto seguro, e ele não existe.
 ///
 /// # Examples
 ///
 /// ```
-/// use daidalos_app::services::{TextClipboard, WebviewClipboard};
+/// use daidalos_app::services::{SystemClipboard, TextClipboard};
 ///
-/// let clipboard: &dyn TextClipboard = &WebviewClipboard;
+/// let clipboard: &dyn TextClipboard = &SystemClipboard;
 /// # let _ = clipboard;
 /// ```
 #[derive(Debug, Clone, Copy, Default)]
-pub struct WebviewClipboard;
+pub struct SystemClipboard;
 
-const WRITE_TEXT_JS: &str = "const text = await dioxus.recv(); \
-    try { await navigator.clipboard.writeText(text); return true; } \
-    catch (error) { return String(error); }";
-
-impl TextClipboard for WebviewClipboard {
+impl TextClipboard for SystemClipboard {
     fn write(&self, text: String) -> ClipboardFuture {
-        Box::pin(async move {
-            let length = text.chars().count();
-            let failed = |reason: String| ClipboardError { length, reason };
-            let eval = document::eval(WRITE_TEXT_JS);
-            eval.send(text).map_err(|error| failed(error.to_string()))?;
-            let answer = eval.await.map_err(|error| failed(error.to_string()))?;
-            match answer.as_bool() {
-                Some(true) => Ok(()),
-                _ => Err(failed(answer.to_string())),
-            }
-        })
+        let length = text.chars().count();
+        let written = arboard::Clipboard::new()
+            .and_then(|mut system| system.set_text(text))
+            .map_err(|error| ClipboardError {
+                length,
+                reason: error.to_string(),
+            });
+        Box::pin(std::future::ready(written))
     }
 }
 
@@ -182,6 +175,21 @@ mod tests {
             .await
             .expect_err("it refuses");
         assert_eq!(error.length, 4);
+    }
+
+    // Mexe na área de transferência de quem roda: fora da suíte, à mão.
+    #[tokio::test]
+    #[ignore = "writes to the real system clipboard"]
+    async fn the_system_clipboard_keeps_the_text() {
+        let mut system = arboard::Clipboard::new().expect("a desktop session");
+        let before = system.get_text().ok();
+        let text = "daidalos \"C:\\Program Files\\á\"\n--mcp".to_owned();
+        assert_eq!(SystemClipboard.write(text.clone()).await, Ok(()));
+        let after = system.get_text();
+        if let Some(before) = before {
+            system.set_text(before).expect("restored");
+        }
+        assert_eq!(after.expect("text on the clipboard"), text);
     }
 
     #[test]

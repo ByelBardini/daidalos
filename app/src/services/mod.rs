@@ -44,7 +44,7 @@ pub use objects::{
 };
 pub use openings::OpeningPack;
 pub use text_clipboard::{
-    ClipboardError, ClipboardFuture, RecordingClipboard, TextClipboard, WebviewClipboard,
+    ClipboardError, ClipboardFuture, RecordingClipboard, SystemClipboard, TextClipboard,
     running_program_path,
 };
 pub use textures::{

@@ -1,7 +1,7 @@
 //! O diálogo "Conectar ao Claude": o comando do Claude Code e a configuração do
 //! Claude Desktop que apontam para este executável com `--mcp`. O app não mexe
 //! no arquivo de outro programa: só copia. A cópia passa pelo [`TextClipboard`]
-//! do contexto; sem ele, pelo do webview.
+//! do contexto; sem ele, pelo do sistema.
 
 use std::rc::Rc;
 
@@ -11,7 +11,7 @@ use crate::components::{
     Dialog, FormMessage, FormMessageTone, SecondaryButton, SecondaryButtonSize,
 };
 use crate::i18n::{Translator, use_translator};
-use crate::services::{TextClipboard, WebviewClipboard};
+use crate::services::{SystemClipboard, TextClipboard};
 
 /// Qual dos dois trechos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,9 +130,9 @@ fn Snippets(exe_path: String) -> Element {
     }
 }
 
-/// A porta do contexto ou, sem ela, a do webview.
+/// A porta do contexto ou, sem ela, a do sistema.
 fn clipboard_port() -> Rc<dyn TextClipboard> {
-    try_consume_context::<Rc<dyn TextClipboard>>().unwrap_or_else(|| Rc::new(WebviewClipboard))
+    try_consume_context::<Rc<dyn TextClipboard>>().unwrap_or_else(|| Rc::new(SystemClipboard))
 }
 
 #[component]
