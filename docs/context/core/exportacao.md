@@ -7,8 +7,9 @@ Hub: [`../core.md`](../core.md). O módulo responde **o que** vira imagem e **de
 | `src/export/mod.rs` | `export_image(&MapDocument, &ExportOptions, &impl RenderAssets, &mut impl ExportProgress, &mut impl Write) -> Result<ExportReport, ExportError>`, `ExportReport { missing_objects }`, `ExportError` |
 | `src/export/master.rs` (+ `master/`; testes em `master/tests.rs`) | `export_master_image` (assinatura de `export_image`), `master_image_size(&MapDocument, &ExportOptions) -> Result<ImageSize, ExportError>` |
 | `src/export/preview.rs` (+ `preview/reduce.rs`; testes em `preview/tests.rs`) | `render_preview(&MapDocument, &PreviewRequest, &impl RenderAssets) -> Result<Preview, ExportError>`, `PreviewRequest { layers, grid, lighting, area: AreaChoice, max_side: u16 }`, `Preview { png, width, height, area: ExportArea }` |
+| `src/export/lorkarium/` (testes em `tests.rs`, `walls/tests.rs` e `tokens/tests.rs`) | `lorkarium_summary(&MapDocument, &ExportOptions) -> Result<LorkariumSummary, LorkariumError>`, `export_lorkarium` (assinatura de `export_image`, erro `LorkariumError`): o `.lkmap` |
 | `src/export/progress.rs` | `ExportProgress::report(percent) -> Flow`, `Flow::{Continue, Cancel}` |
-| `src/export/options.rs` | `ExportOptions { format, pixels_per_cell, layers, grid, lighting, area }`, `ImageFormat::{Png, Jpeg { quality }, Webp { quality }, WebpLossless}`, `AreaChoice::{Content, Marked}`, `Quality` (`new`, `get`, `DEFAULT` 90), `QualityError::OutOfRange { value }` |
+| `src/export/options.rs` | `ExportOptions { format, pixels_per_cell, layers, token_layers, grid, lighting, area }` (`token_layers` só vale no `.lkmap`), `ImageFormat::{Png, Jpeg { quality }, Webp { quality }, WebpLossless}`, `AreaChoice::{Content, Marked}`, `Quality` (`new`, `get`, `DEFAULT` 90), `QualityError::OutOfRange { value }` |
 | `src/export/region.rs` | `export_region(&MapDocument, &ExportOptions) -> Result<ExportArea, RegionError>`, `RegionError::{Empty, NoMarkedArea, TooLarge { columns, rows }, OutOfCellRange(WorldError)}` |
 | `src/export/size.rs` | `ImageSize { width, height }` (`of(area, pixels_per_cell)`, `memory_bytes`, `verdict(format)`), `SizeVerdict::{Fits, Large, OverFormat { max_side }}` |
 
@@ -31,6 +32,20 @@ Hub: [`../core.md`](../core.md). O módulo responde **o que** vira imagem e **de
 - Andamento: de 0 a 90 depois de cada faixa, 100 depois de escrito. `Flow::Cancel` só é ouvido nas faixas (`Cancelled`, nada escrito): quem pede para parar durante a codificação confere a própria bandeira antes de aproveitar o arquivo.
 - `ExportError::{Region, OverFormat { width, height, max_side }, OutOfMemory, Render, Cancelled, Encode { reason }, Write(io::Error)}`. `Write` leva o erro original do destino, com o `ErrorKind`.
 - PNG e JPG pelo `image`; WebP pelo `webp` (pronto na memória, depois escrito). PNG e WebP sem perdas guardam os pixels do render.
+
+## Arquivo do Lorkarium (`.lkmap`)
+
+JSON que o Lorkarium importa. O formato é um **contrato com o outro projeto**: mudar um campo aqui exige mudar o importador de lá. `tests/lorkarium_export.rs` confere os campos contra o exemplo de referência.
+
+- Raiz: `format: "lorkarium-map"`, `formatVersion: 1`, `name`, `grid { widthCells, heightCells, visible, opacity 0..100 }`, `vision` (`dark` com a iluminação ligada, senão `daylight`), `background { type: "image/webp", data: base64 }`, `walls`, `lights`, `tokenImages` (até 100 WebP com transparência, base64), `tokens` (até 500 de `{ name, col, row, width, height, image }`).
+- `walls[]`: `{ kind: wall|grate|door, shape: line|freehand, x, y, width, height, points, doorState }`. Caixa em casas a partir do canto da área, 2 casas decimais; `points` relativos a ela. Parede = `wall_pieces` (sem os vãos); porta e janela = o segmento do vão (`opening_gap`), janela como `grate`. `doorState` é `closed`/`open` na porta e `null` no resto.
+- `lights[]`: `{ x, y, bright, dim, color }`; `bright = raio × (1 − suavidade)`, `dim = raio × suavidade`. Entram os pontos de luz (camada de Iluminação com opacidade > 0) e os objetos acesos, dentro da área.
+- Contam as camadas de `options.layers`; `options.grid` só vira `grid.visible`; `options.format`, `lighting` e as notas não entram.
+- O recorte é o de `export_region`; parede que sai da área é cortada na borda (pode virar várias), trecho menor que 0,01 some, mais de 500 pontos vira itens emendados.
+- Tetos (`limits.rs`): 100 × 100 casas, 500 itens de parede, 4000 segmentos, 100 luzes; fundo até 20 MiB. Pixels por célula = o pedido, reduzido para o maior lado caber em 4096 px.
+- Fundo: WebP 90, `grid: false` e `lighting: true` (a iluminação sai desenhada quando o mapa a tem ligada; o Lorkarium ainda calcula a dele pelas luzes do arquivo). `Flow::Cancel` nas faixas não escreve nada.
+- Tokens (`lorkarium/tokens.rs`): objetos das camadas em `ExportOptions::token_layers` com o centro na área. Saem do desenho do fundo (`RenderView::unstamped`), mas a luz e a sombra deles continuam. A imagem leva giro, espelho, tinta e a opacidade da camada, e dois objetos iguais dividem a mesma. O lado é o menor múltiplo de meia casa que cobre a caixa girada (0,5 a 10, e dentro da grade); `col`/`row` é a casa mais próxima. Nome: o da camada e um número. Objeto sem imagem não vira token e conta em `missing_objects`. Passou de 500 tokens ou 100 imagens: `LorkariumError::{TooManyTokens, TooManyTokenImages}`. A imagem sai de `object_sprite` ([`render.md`](render.md)) e é gravada por `encode_rgba_webp` (`encode.rs`).
+- `LorkariumSummary`: casas, pixels efetivos, `size`, contagens (`walls`, `doors`, `windows`, `lights`, `tokens`) e o que fica de fora (`light_areas`, `magic_darkness`). Não desenha.
 
 ## Imagem pequena
 

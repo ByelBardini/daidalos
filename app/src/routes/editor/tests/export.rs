@@ -17,7 +17,7 @@ use crate::i18n::Translator;
 use crate::routes::EditorScreen;
 use crate::routes::library::fixtures::dom_events::{Listeners, mount, mouse, press_with, rerender};
 use crate::services::{
-    InMemoryExportSink, InMemoryObjectStore, InMemoryTextureStore, ScriptedSavePicker,
+    InMemoryExportSink, InMemoryObjectStore, InMemoryTextureStore, SaveKind, ScriptedSavePicker,
 };
 use crate::state::{ExportDriver, ExportExecutor, ExportPorts, ExportStatus};
 
@@ -211,7 +211,10 @@ fn confirming_asks_where_to_save_closes_and_shows_the_strip() {
     mouse(&editor.dom, "click", dialog.with_attr("class", CONFIRM));
     rerender(&mut editor.dom);
     let asked = editor.fakes.picker.asked();
-    assert_eq!(asked, [("Cripta".to_owned(), ImageFormat::Png)]);
+    assert_eq!(
+        asked,
+        [("Cripta".to_owned(), SaveKind::Image(ImageFormat::Png))]
+    );
     let running = ExportStatus::Running {
         file_name: "Cripta.png".to_owned(),
         percent: 0,
@@ -238,7 +241,7 @@ fn the_master_image_is_suggested_with_its_own_name_and_unchecked_next_time() {
     rerender(&mut editor.dom);
     let asked = editor.fakes.picker.asked();
     let name = "Cripta do Rei Afogado (mestre)".to_owned();
-    assert_eq!(asked, [(name, ImageFormat::Png)]);
+    assert_eq!(asked, [(name, SaveKind::Image(ImageFormat::Png))]);
     editor.ctrl_e();
     let html = editor.html();
     assert!(html.contains("Imagem do mestre"), "{html}");

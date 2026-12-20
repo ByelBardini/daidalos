@@ -9,20 +9,22 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use daidalos_core::document::MapDocument;
 use daidalos_core::export::{
-    ExportError, ExportOptions, ExportProgress, ExportReport, Flow, export_image,
-    export_master_image,
+    ExportError, ExportOptions, ExportProgress, ExportReport, Flow, LorkariumError, export_image,
+    export_lorkarium, export_master_image,
 };
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::editor::export_options::is_master_image;
-use crate::services::{ExportSink, PackRenderAssets, SinkError};
+use crate::services::{ExportFile, ExportSink, PackRenderAssets, SaveKind, SinkError};
 
 /// Um pedido de exportação: o que "Tentar de novo" refaz, com o mesmo destino
 /// e a mesma cópia do mapa.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExportRequest {
-    /// Onde a imagem é gravada.
+    /// Onde o arquivo é gravado.
     pub destination: PathBuf,
+    /// Imagem ou `.lkmap`.
+    pub kind: SaveKind,
     /// O mapa como estava no clique em "Exportar".
     pub document: MapDocument,
     /// As escolhas do diálogo.
@@ -88,6 +90,15 @@ impl From<&ExportError> for ExportFailure {
         match error {
             ExportError::Write(cause) => Self::from(cause),
             ExportError::OutOfMemory { .. } => Self::OutOfMemory,
+            _ => Self::Other,
+        }
+    }
+}
+
+impl From<&LorkariumError> for ExportFailure {
+    fn from(error: &LorkariumError) -> Self {
+        match error {
+            LorkariumError::Export(cause) => Self::from(cause),
             _ => Self::Other,
         }
     }
@@ -264,28 +275,63 @@ pub(super) struct ExportWork {
 impl ExportWork {
     pub(super) fn run(self, mut reporter: Reporter) {
         let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
-        let outcome = self.write_image(&mut reporter);
+        let outcome = self.write_file(&mut reporter);
         reporter.finish(outcome);
     }
 
-    fn write_image(&self, reporter: &mut Reporter) -> Result<ExportReport, ExportFailure> {
+    fn write_file(&self, reporter: &mut Reporter) -> Result<ExportReport, ExportFailure> {
         reporter.ensure_wanted()?;
-        let request = &self.request;
-        let opened = self.sink.open(&request.destination);
+        let opened = self.sink.open(&self.request.destination);
         let mut file = opened.map_err(|error| sink_failed(&error))?;
-        let (map, options) = (&request.document, &request.options);
-        let report = if is_master_image(map, options) {
-            export_master_image(map, options, &self.assets, reporter, &mut file)
-        } else {
-            export_image(map, options, &self.assets, reporter, &mut file)
-        };
-        let report = report.map_err(|error| image_failed(&error))?;
+        let report = self.generate(reporter, &mut file)?;
         // `Flow::Cancel` só é ouvido entre as faixas: durante a codificação o
         // pedido de parar chega aqui, e o arquivo é descartado sem `commit`.
         reporter.ensure_wanted()?;
         file.commit().map_err(|error| sink_failed(&error))?;
         Ok(report)
     }
+}
+
+impl ExportWork {
+    fn generate(
+        &self,
+        reporter: &mut Reporter,
+        file: &mut Box<dyn ExportFile>,
+    ) -> Result<ExportReport, ExportFailure> {
+        match self.request.kind {
+            SaveKind::Image(_) => self.image(reporter, file),
+            SaveKind::Lorkarium => self.lorkarium(reporter, file),
+        }
+    }
+
+    fn image(
+        &self,
+        reporter: &mut Reporter,
+        file: &mut Box<dyn ExportFile>,
+    ) -> Result<ExportReport, ExportFailure> {
+        let (map, options) = (&self.request.document, &self.request.options);
+        let report = if is_master_image(map, options) {
+            export_master_image(map, options, &self.assets, reporter, file)
+        } else {
+            export_image(map, options, &self.assets, reporter, file)
+        };
+        report.map_err(|error| image_failed(&error))
+    }
+
+    fn lorkarium(
+        &self,
+        reporter: &mut Reporter,
+        file: &mut Box<dyn ExportFile>,
+    ) -> Result<ExportReport, ExportFailure> {
+        let (map, options) = (&self.request.document, &self.request.options);
+        let report = export_lorkarium(map, options, &self.assets, reporter, file);
+        report.map_err(|error| lorkarium_failed(&error))
+    }
+}
+
+fn lorkarium_failed(error: &LorkariumError) -> ExportFailure {
+    tracing::warn!(%error, "export lkmap was not generated");
+    ExportFailure::from(error)
 }
 
 fn sink_failed(error: &SinkError) -> ExportFailure {

@@ -31,7 +31,7 @@ fn expected_master(map: &MapDocument) -> Vec<u8> {
 fn without_the_notes_layer_the_file_is_the_players_one_byte_for_byte() {
     let (mut fixture, sink) = saving_to_memory(1);
     let map = noted_room();
-    fixture.driver.start(&map, options(), "Cripta");
+    fixture.start(&map, options(), "Cripta");
     fixture.finish_jobs();
     let written = sink.committed(Path::new(DESTINATION)).expect("written");
     assert_eq!(written, expected_image(&room("Cripta", 4.0)));
@@ -43,9 +43,7 @@ fn with_the_notes_layer_the_file_is_the_master_one_and_retry_keeps_it() {
     let picked = vec![Some(PathBuf::from(DESTINATION))];
     let mut fixture = Fixture::new(picked, sink.clone());
     let map = noted_room();
-    fixture
-        .driver
-        .start(&map, master_options(), "Cripta (mestre)");
+    fixture.start(&map, master_options(), "Cripta (mestre)");
     fixture.finish_jobs();
     assert_eq!(reason_of(&fixture.status()), Some(ExportFailure::DiskFull));
     fixture.driver.retry();

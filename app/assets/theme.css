@@ -3057,6 +3057,24 @@ kbd {
   overflow-wrap: anywhere;
 }
 
+.export__layer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.export__tokens-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+}
+
+.export__layer .tag-chip {
+  flex: none;
+}
+
 .export__label {
   font-size: 12px;
   font-weight: 600;

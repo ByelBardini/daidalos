@@ -13,6 +13,8 @@ use crate::i18n::Translator;
 use crate::i18n::recording::RecordingSubscriber;
 use crate::routes::library::fixtures::dom_events::{Listeners, mount, mouse, rerender, type_text};
 
+mod lorkarium;
+
 #[derive(Clone, Default)]
 struct EventLog(Rc<RefCell<Vec<ExportDialogEvent>>>);
 

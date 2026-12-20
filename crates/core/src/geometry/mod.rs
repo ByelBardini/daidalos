@@ -24,6 +24,7 @@ pub(crate) use shape::AffineMap;
 pub use shape::{MirrorAxis, ShapeError, ShapeGeometry, ShapeView};
 pub use snap::snap_to_grid;
 pub use wall_hit::{OpeningSlot, SegmentHit, nearest_segment, slot_along};
+pub(crate) use wall_pieces::opening_gap;
 pub use wall_pieces::wall_pieces;
 pub use world::{CellCoord, WorldError, WorldPoint};
 pub use world_rect::WorldRect;

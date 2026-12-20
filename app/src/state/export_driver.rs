@@ -2,6 +2,7 @@
 //! imagens do mapa, entrega o trabalho ao executor, publica cada estado no
 //! `Signal<ExportStatus>` que a faixa lê e lembra as escolhas da sessão.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -16,7 +17,8 @@ use super::export_job::{
 };
 use crate::editor::export_options::ExportMemory;
 use crate::services::{
-    ExportSink, ObjectStore, PackRenderAssets, SavePicker, TextureStore, suggested_file_stem,
+    ExportSink, ObjectStore, PackRenderAssets, SaveKind, SavePicker, TextureStore,
+    suggested_file_stem,
 };
 
 /// O I/O de que a exportação precisa, cada um atrás da sua porta.
@@ -45,6 +47,8 @@ struct CurrentJob {
 struct Jobs {
     started: u64,
     current: Option<CurrentJob>,
+    /// Há um "Salvar como" sem resposta.
+    choosing: bool,
 }
 
 /// Dono da exportação enquanto o app vive, uma por vez. Clonar divide o mesmo
@@ -106,26 +110,69 @@ impl ExportDriver {
     }
 
     /// "Exportar…": pergunta o destino, sugerindo `suggested` sem o que o
-    /// Windows recusa, e gera uma cópia de `document`. Desistir no diálogo não muda nada; com um trabalho rodando, nada.
+    /// Windows recusa, e gera uma cópia de `document`. Desistir no diálogo não
+    /// muda nada; com um trabalho rodando ou o diálogo já aberto, nada.
     ///
     /// # Examples
     ///
     /// Ver [`ExportDriver`].
-    pub fn start(&self, document: &MapDocument, options: ExportOptions, suggested: &str) {
+    pub async fn start(&self, document: &MapDocument, options: ExportOptions, suggested: &str) {
+        let kind = SaveKind::Image(options.format);
+        self.start_as(kind, document, options, suggested).await;
+    }
+
+    /// "Exportar…" no formato Lorkarium: como [`ExportDriver::start`], gravando
+    /// o `.lkmap`.
+    ///
+    /// # Examples
+    ///
+    /// Ver [`ExportDriver`].
+    pub async fn start_lorkarium(
+        &self,
+        document: &MapDocument,
+        options: ExportOptions,
+        suggested: &str,
+    ) {
+        self.start_as(SaveKind::Lorkarium, document, options, suggested)
+            .await;
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "o tipo mais o que o pedido público já recebe"
+    )]
+    async fn start_as(
+        &self,
+        kind: SaveKind,
+        document: &MapDocument,
+        options: ExportOptions,
+        suggested: &str,
+    ) {
         if self.is_running() {
             return;
         }
-        let stem = suggested_file_stem(suggested);
-        let Some(destination) = self.ports.picker.pick(&stem, options.format) else {
+        let Some(destination) = self.ask_destination(suggested, kind).await else {
             return;
         };
-        self.remember(&options);
+        self.remember(kind, &options);
         let request = ExportRequest {
             destination,
+            kind,
             document: document.clone(),
             options,
         };
         self.launch(Arc::new(request));
+    }
+
+    /// Um "Salvar como" por vez: o segundo pedido não abre outro.
+    async fn ask_destination(&self, suggested: &str, kind: SaveKind) -> Option<PathBuf> {
+        if std::mem::replace(&mut lock(&self.jobs).choosing, true) {
+            return None;
+        }
+        let stem = suggested_file_stem(suggested);
+        let destination = self.ports.picker.pick(&stem, kind).await;
+        lock(&self.jobs).choosing = false;
+        destination
     }
 
     /// "Cancelar": o trabalho para sem gravar e a faixa some.
@@ -184,8 +231,12 @@ impl ExportDriver {
         lock(&self.jobs).current.is_some()
     }
 
-    fn remember(&self, options: &ExportOptions) {
-        let remembered = self.memory.peek().remember(options);
+    fn remember(&self, kind: SaveKind, options: &ExportOptions) {
+        let before = *self.memory.peek();
+        let remembered = match kind {
+            SaveKind::Image(_) => before.remember(options),
+            SaveKind::Lorkarium => before.remember_lorkarium(options),
+        };
         let mut memory = self.memory;
         memory.set(remembered);
     }

@@ -41,6 +41,7 @@ use legend::Sheet;
 ///     layers: vec![LayerId::FIRST, LayerId::FIFTH],
 ///     grid: true,
 ///     lighting: true,
+///     token_layers: Vec::new(),
 ///     area: AreaChoice::Marked,
 /// };
 /// // Sem notas, não há coluna.
@@ -111,6 +112,7 @@ pub fn master_image_size(
 ///     layers: vec![LayerId::FIRST, LayerId::FIFTH],
 ///     grid: true,
 ///     lighting: true,
+///     token_layers: Vec::new(),
 ///     area: AreaChoice::Marked,
 /// };
 /// let mut file = Vec::new();

@@ -1,7 +1,7 @@
 //! Os campos do diálogo de exportar. Cada um lê e escreve no mesmo
 //! [`ExportForm`].
 
-use daidalos_core::document::MapDocument;
+use daidalos_core::document::{LayerContent, LayerId, MapDocument};
 use daidalos_core::export::{AreaChoice, Quality};
 use dioxus::prelude::*;
 
@@ -11,10 +11,11 @@ use crate::editor::export_options::offers_in_export;
 use crate::editor::export_options::{ExportForm, FormatChoice, PIXEL_PRESETS};
 use crate::i18n::{MessageArg, use_translator};
 
-const FORMATS: [(FormatChoice, &str); 3] = [
+const FORMATS: [(FormatChoice, &str); 4] = [
     (FormatChoice::Png, "export-format-png"),
     (FormatChoice::Jpeg, "export-format-jpg"),
     (FormatChoice::Webp, "export-format-webp"),
+    (FormatChoice::Lorkarium, "export-format-lorkarium"),
 ];
 
 /// Uma opção de um `.segmented`.
@@ -39,13 +40,13 @@ fn Choice(
     }
 }
 
-/// PNG, JPG ou WebP; a qualidade só no que tem perdas, "Sem perdas" só no WebP.
+/// PNG, JPG, WebP ou Lorkarium; a qualidade só no que tem perdas, "Sem perdas" só no WebP.
 #[component]
 pub(super) fn FormatFields(mut form: Signal<ExportForm>) -> Element {
     let translator = use_translator();
     let choices = form.read().choices;
     let lossy = match choices.format {
-        FormatChoice::Png => false,
+        FormatChoice::Png | FormatChoice::Lorkarium => false,
         FormatChoice::Jpeg => true,
         FormatChoice::Webp => !choices.lossless,
     };
@@ -231,28 +232,34 @@ pub(super) fn LayerFields(mut form: Signal<ExportForm>, map: MapDocument) -> Ele
     let translator = use_translator();
     let choices = form.read().choices;
     let grid = form.read().grid();
+    // O Lorkarium desenha o grid e a luz dele: daqui só vai se o grid aparece.
+    let lorkarium = choices.format == FormatChoice::Lorkarium;
+    let (section, grid_label) = if lorkarium {
+        ("export-in-lorkarium", "export-grid-show")
+    } else {
+        ("export-in-image", "export-grid")
+    };
     rsx! {
         span { class: "export__label", {translator.tr("export-layers")} }
         for layer in map.layers().iter().rev().filter(|layer| offers_in_export(layer)) {
-            {
-                let id = layer.id();
-                rsx! {
-                    CheckboxField {
-                        key: "{id:?}",
-                        checked: form.read().includes(id),
-                        label: layer.name().as_str(),
-                        onchange: move |included| form.write().set_layer(id, included),
-                    }
-                }
+            LayerRow {
+                key: "{layer.id():?}",
+                form,
+                id: layer.id(),
+                name: layer.name().as_str(),
+                tokens: lorkarium && matches!(layer.content(), LayerContent::Objects { .. }),
             }
         }
-        span { class: "export__label", {translator.tr("export-in-image")} }
+        if lorkarium && offers_tokens(&form.read(), &map) {
+            p { class: "export__tokens-hint", {translator.tr("export-tokens-hint")} }
+        }
+        span { class: "export__label", {translator.tr(section)} }
         CheckboxField {
             checked: grid,
-            label: translator.tr("export-grid"),
+            label: translator.tr(grid_label),
             onchange: move |grid| form.write().set_grid(grid),
         }
-        if map.lighting().enabled {
+        if map.lighting().enabled && !lorkarium {
             CheckboxField {
                 checked: choices.lighting,
                 label: translator.tr("export-lighting"),
@@ -260,4 +267,38 @@ pub(super) fn LayerFields(mut form: Signal<ExportForm>, map: MapDocument) -> Ele
             }
         }
     }
+}
+
+/// A camada e, nas de Objetos marcadas no Lorkarium, o botão "Token".
+#[component]
+fn LayerRow(mut form: Signal<ExportForm>, id: LayerId, name: String, tokens: bool) -> Element {
+    let translator = use_translator();
+    let included = form.read().includes(id);
+    let pressed = form.read().makes_tokens(id);
+    let described = [("layer", MessageArg::from(name.as_str()))];
+    rsx! {
+        div { class: "export__layer",
+            CheckboxField {
+                checked: included,
+                label: name,
+                onchange: move |included| form.write().set_layer(id, included),
+            }
+            if tokens && included {
+                button {
+                    class: "tag-chip",
+                    r#type: "button",
+                    "aria-pressed": "{pressed}",
+                    "aria-label": translator.tr_with("export-tokens", &described),
+                    onclick: move |_| form.write().set_tokens(id, !pressed),
+                    {translator.tr("export-tokens-chip")}
+                }
+            }
+        }
+    }
+}
+
+fn offers_tokens(form: &ExportForm, map: &MapDocument) -> bool {
+    map.layers().iter().any(|layer| {
+        matches!(layer.content(), LayerContent::Objects { .. }) && form.includes(layer.id())
+    })
 }

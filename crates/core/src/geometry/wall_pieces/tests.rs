@@ -1,6 +1,6 @@
 use uuid::Uuid;
 
-use super::wall_pieces;
+use super::{opening_gap, wall_pieces};
 use crate::document::{
     Color, Opening, OpeningId, OpeningKind, OpeningSprite, OpeningWidth, Paint, SegmentFraction,
     Wall, WallId, WallThickness,
@@ -146,4 +146,24 @@ fn same_wall_gives_the_same_pieces() {
         vec![opening(2, 0, 0.5, 1.0)],
     );
     assert_eq!(wall_pieces(&w), wall_pieces(&w));
+}
+
+#[test]
+fn opening_gap_is_the_stretch_the_pieces_leave_out() {
+    let door = opening(2, 1, 0.5, 1.0);
+    let w = wall(
+        &[(0.0, 0.0), (4.0, 0.0), (4.0, 3.0)],
+        false,
+        vec![door.clone()],
+    );
+    assert_eq!(
+        opening_gap(&w, &door),
+        Some((point(4.0, 1.0), point(4.0, 2.0)))
+    );
+}
+
+#[test]
+fn opening_on_a_missing_segment_has_no_gap() {
+    let w = wall(&[(0.0, 0.0), (4.0, 0.0)], false, Vec::new());
+    assert_eq!(opening_gap(&w, &opening(2, 1, 0.5, 1.0)), None);
 }

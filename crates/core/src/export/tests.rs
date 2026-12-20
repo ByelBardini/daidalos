@@ -111,6 +111,7 @@ fn options(format: ImageFormat) -> ExportOptions {
         layers: vec![LayerId::FIRST, LayerId::THIRD],
         grid: true,
         lighting: true,
+        token_layers: Vec::new(),
         area: AreaChoice::Content,
     }
 }

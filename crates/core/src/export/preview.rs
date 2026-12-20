@@ -39,6 +39,7 @@ impl PreviewRequest {
             layers: self.layers.clone(),
             grid: self.grid,
             lighting: self.lighting,
+            token_layers: Vec::new(),
             area: self.area,
         }
     }

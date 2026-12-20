@@ -83,6 +83,7 @@ fn options() -> ExportOptions {
         layers: vec![LayerId::FIRST, LayerId::FIFTH],
         grid: false,
         lighting: false,
+        token_layers: Vec::new(),
         area: AreaChoice::Content,
     }
 }
@@ -200,6 +201,7 @@ fn marked_with(notes: &[Note]) -> MapDocument {
 
 fn marked() -> ExportOptions {
     ExportOptions {
+        token_layers: Vec::new(),
         area: AreaChoice::Marked,
         ..options()
     }

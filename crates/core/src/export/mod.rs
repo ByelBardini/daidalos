@@ -10,6 +10,7 @@ use crate::render::{AssetCache, RenderAssets, RenderError, RenderView, render_re
 
 mod compose;
 mod encode;
+mod lorkarium;
 mod master;
 mod options;
 mod preview;
@@ -19,6 +20,7 @@ mod size;
 
 use compose::compose;
 use encode::encode;
+pub use lorkarium::{LorkariumError, LorkariumSummary, export_lorkarium, lorkarium_summary};
 pub use master::{export_master_image, master_image_size};
 pub use options::{AreaChoice, ExportOptions, ImageFormat, Quality, QualityError};
 pub use preview::{Preview, PreviewRequest, render_preview};
@@ -140,6 +142,7 @@ pub enum ExportError {
 ///     layers: vec![LayerId::FIRST],
 ///     grid: true,
 ///     lighting: true,
+///     token_layers: Vec::new(),
 ///     area: AreaChoice::Content,
 /// };
 /// let mut file = Vec::new();
@@ -189,6 +192,7 @@ fn view_of<'a>(
         area,
         pixels_per_cell: options.pixels_per_cell,
         layers: &options.layers,
+        unstamped: &[],
         grid: options.grid,
         lighting: options.lighting,
     }

@@ -5,6 +5,7 @@
 use daidalos_core::commands::EditCommand;
 use daidalos_core::document::{ExportArea, MapDocument};
 use daidalos_core::export::ExportOptions;
+use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 
 use super::viewport_pane::AreaMarking;
@@ -64,7 +65,7 @@ pub(super) fn use_export_link(editing: Signal<Option<MapEditing>>, stopped: bool
     let translator = use_translator();
     let on_event = use_callback(move |event| {
         let chosen = match event {
-            ExportDialogEvent::Export(options) => Some(options),
+            ExportDialogEvent::Export(_) | ExportDialogEvent::ExportLorkarium(_) => Some(event),
             ExportDialogEvent::Close => None,
             ExportDialogEvent::MarkArea => {
                 if !stopped {
@@ -86,8 +87,9 @@ pub(super) fn use_export_link(editing: Signal<Option<MapEditing>>, stopped: bool
         document::eval(FOCUS_FRAME);
         // A cópia solta o mapa antes do "Salvar como", que prende a thread.
         let map = copy_of_map(editing);
-        if let (Some(driver), Some(options), Some(map)) = (driver.as_ref(), chosen, map) {
-            start_export(driver, &translator, &map, options);
+        if let (Some(driver), Some(chosen), Some(map)) = (driver.clone(), chosen, map) {
+            // Numa tarefa do app: o "Salvar como" não pode segurar este evento.
+            spawn_forever(start_export(driver, translator.clone(), map, chosen));
         }
     });
     ExportLink {
@@ -108,14 +110,23 @@ fn copy_of_map(editing: Signal<Option<MapEditing>>) -> Option<MapDocument> {
     guard.as_ref().map(|state| state.document().clone())
 }
 
-fn start_export(
-    driver: &ExportDriver,
-    translator: &Translator,
-    map: &MapDocument,
-    options: ExportOptions,
+async fn start_export(
+    driver: ExportDriver,
+    translator: Translator,
+    map: MapDocument,
+    chosen: ExportDialogEvent,
 ) {
-    let name = suggested_name(translator, map, &options);
-    driver.start(map, options, &name);
+    match chosen {
+        ExportDialogEvent::Export(options) => {
+            let name = suggested_name(&translator, &map, &options);
+            driver.start(&map, options, &name).await;
+        }
+        ExportDialogEvent::ExportLorkarium(options) => {
+            let name = map.name().as_str();
+            driver.start_lorkarium(&map, options, name).await;
+        }
+        ExportDialogEvent::MarkArea | ExportDialogEvent::ClearArea | ExportDialogEvent::Close => {}
+    }
 }
 
 /// O nome do mapa; a imagem do mestre diz no nome o que é.

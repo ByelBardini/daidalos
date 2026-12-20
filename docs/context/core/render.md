@@ -5,7 +5,7 @@ Hub: [`../core.md`](../core.md). Desenha o mapa em pixels, ladrilho a ladrilho, 
 ## API
 
 - `render_tile(&RenderView, &mut AssetCache, TileRect) -> Result<Tile, RenderError>`.
-- `RenderView { document, area: ExportArea, pixels_per_cell, layers: &[LayerId], grid, lighting }`: só `layers` decide o que sai, só `grid` liga o grid; a visibilidade do documento (camada e grid) não conta. A luz sai com `lighting` **e** a iluminação ligada no mapa. A ordem é a do documento.
+- `RenderView { document, area: ExportArea, pixels_per_cell, layers: &[LayerId], unstamped: &[LayerId], grid, lighting }`: só `layers` decide o que sai (os objetos das camadas em `unstamped` não são desenhados, mas a luz e a sombra deles continuam), só `grid` liga o grid; a visibilidade do documento (camada e grid) não conta. A luz sai com `lighting` **e** a iluminação ligada no mapa. A ordem é a do documento.
 - `TileRect { x, y, width, height }`: pixels da imagem final. `Tile` (`width`, `height`, `rgba()`): RGBA opaco; esconde o `Pixmap`.
 - `render_report(&RenderView, &mut AssetCache) -> RenderReport { missing_objects }`: objetos das camadas escolhidas, tocando a área, sem arquivo legível. É a conta da imagem inteira: chame uma vez, não por ladrilho.
 - `RenderError::TileSize { rect }`: ladrilho vazio ou que não cabe num buffer.
@@ -19,6 +19,7 @@ Hub: [`../core.md`](../core.md). Desenha o mapa em pixels, ladrilho a ladrilho, 
 | `walls.rs` | os trechos de `wall_pieces` de cada parede num caminho só |
 | `openings.rs` | porta e janela no vão |
 | `objects.rs` | a imagem do objeto na caixa girada, com espelhamento |
+| `sprite.rs` | `pub(crate) object_sprite`: um objeto sozinho sobre fundo transparente (RGBA sem alfa multiplicado), para os tokens do `.lkmap` |
 | `grid.rs` | as linhas e o pontilhado |
 | `lighting.rs` (testes em `lighting/tests.rs`) | o mapa de luz, as luzes pontuais e o cache da cena |
 | `glow.rs` | a área que é fonte de luz |
