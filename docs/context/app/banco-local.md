@@ -5,13 +5,14 @@
 ## A porta (`repository.rs`)
 
 - `LocalLibraryRepository` implementa o `LibraryRepository` inteiro entregando cada método ao store (`LocalMaps`, `LocalFolders`, `LocalTags`, `LocalTrash`), sem regra própria.
-- `new(database, ids, clock)` sobre um banco aberto; o `LocalLibraryOpener::in_data_dir(ids, clock, thumbnails)` abre `library_path(dirs::data_dir())` e falha com `LibraryFailure::Storage` quando o sistema não informa a pasta.
+- `new(database, ids, clock)` sobre um banco aberto; o `LocalLibraryOpener::in_data_dir(ids, clock, thumbnails)` abre `library_path(data_base())` e falha com `LibraryFailure::Storage` quando o sistema não informa a pasta.
 - `purge_expired(now)` não é da porta: quem monta o app chama no tipo concreto, antes de embrulhar em `Arc<dyn LibraryRepository>`.
 - Depois do expurgo, o opener chama `ThumbnailStore::keep_only` com os ids de todos os mapas do banco, vivos e na lixeira (`LocalMaps::all_ids`, pelo `map_ids` do repositório, também fora da porta). Falha na leitura dos ids (nada é apagado) ou no store vira `warn` e a biblioteca abre.
 
 ## Arquivo e abertura (`database.rs`)
 
-- Caminho: `library_path(data_dir)` = `<data_dir>/daidalos/library.db` (em produção, `%APPDATA%\daidalos\library.db`; quem chama passa a pasta).
+- Caminho: `library_path(data_dir)` = `<base>/.daidalos/library.db` (em produção a base é o perfil, `services::data_base()`; quem chama passa a base). Todos os stores usam a mesma base e `APP_FOLDER`.
+- **Fora do `AppData` de propósito** (`services/data_folder.rs`): o Windows dá aos programas abertos por um app da loja (o Claude desktop, e o `--mcp` com ele) uma cópia privada do `AppData`. `migrate_data_folder(%APPDATA%, perfil)` copia os dados antigos quando há `library.db` lá e nenhum na pasta nova; o banco chega por último e a pasta antiga fica como reserva. Só o app com janela migra (`main::move_old_data`); se falhar, a biblioteca não abre e a cópia roda de novo na próxima vez.
 - `LocalDatabase::open(path)` cria a pasta e o arquivo, liga WAL, `foreign_keys` e `busy_timeout` de 5 s e aplica `app/migrations/`. `close()` solta o arquivo. `Clone` divide o mesmo pool.
 - `change_stamp()` da porta é o `PRAGMA data_version` (`LocalDatabase::data_version`): muda só quando outra conexão (outro processo) grava. Depende de a conexão única nunca ser reciclada.
 - **Uma conexão só** (`max_connections(1)`): não pegue uma segunda com uma transação aberta, que a chamada espera a primeira até o tempo limite do pool e falha. Escrita que lê antes usa `write()` (`BEGIN IMMEDIATE`).
