@@ -314,3 +314,20 @@ library-empty-trash-text =
                *[other] {" e "}{ $folders } pastas serão apagados
             }
     } de vez. Isso não tem volta.
+
+## Diálogo "Conectar ao Claude" (routes/library/connect_dialog.rs)
+
+connect-side-panel = Conectar ao Claude
+connect-title = Conectar ao Claude
+connect-description = Com o Daidalos ligado ao Claude, ele cria e edita mapas na sua biblioteca. Escolha onde você usa o Claude.
+connect-code-title = Claude Code
+connect-code-step = Cole no terminal e rode uma vez.
+connect-code-copy = Copiar comando
+connect-code-copied = Comando copiado. Cole no terminal.
+connect-desktop-title = Claude Desktop
+connect-desktop-step = Em Configurações → Desenvolvedor → Editar configuração, cole no arquivo e reabra o Claude. Se o arquivo já tiver “mcpServers”, acrescente só o bloco “daidalos”.
+connect-desktop-copy = Copiar configuração
+connect-desktop-copied = Configuração copiada. Cole no arquivo de configuração.
+connect-copy-failed = Não deu para copiar. Selecione o texto e use Ctrl+C.
+connect-program-missing = Não achei o programa do Daidalos neste computador. Feche o app, abra de novo e tente outra vez.
+connect-close = Fechar

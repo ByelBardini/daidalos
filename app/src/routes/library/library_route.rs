@@ -8,7 +8,7 @@ use std::sync::Arc;
 use daidalos_api::library::MapId;
 use dioxus::prelude::*;
 
-use super::side_panel::use_kits_link;
+use super::side_panel::{ConnectHost, use_connect_link, use_kits_link};
 use super::update_host::{tracked, use_install_when_ready};
 use super::{LibraryEvents, LibraryScreen, NewItemName, NewItemRequest, RenameRequest};
 use crate::i18n::relative_time::LocalNow;
@@ -39,6 +39,7 @@ pub fn LibraryRoute() -> Element {
     let writing = use_signal(|| 0_u32);
     use_install_when_ready(writing);
     use_kits_link();
+    let connecting = use_connect_link();
     use_thumbnail_requests(view);
     let now = use_memo(move || {
         // Ler a vista inscreve o memo: cada leitura nova relê o relógio.
@@ -52,6 +53,7 @@ pub fn LibraryRoute() -> Element {
     let LocalNow { at, offset } = now();
     rsx! {
         LibraryScreen { view: view(), now: at, offset, on }
+        ConnectHost { open: connecting }
     }
 }
 
