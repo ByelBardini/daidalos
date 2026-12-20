@@ -103,12 +103,14 @@ fn saved_kits_survive_reopening_in_alphabetical_order_ignoring_case() {
 fn index_lives_in_the_root_and_leaves_no_draft_behind() {
     let data = TempData::new("layout");
     data.store().save(kit("Gelo")).expect("writable");
-    let files: Vec<_> = std::fs::read_dir(data.objects().join("kits"))
+    let mut files: Vec<_> = std::fs::read_dir(data.objects().join("kits"))
         .into_iter()
         .flatten()
         .map(|entry| entry.expect("readable").path())
         .collect();
-    assert_eq!(files, vec![data.index()]);
+    files.sort();
+    let lock = data.index().with_extension("json.lock");
+    assert_eq!(files, vec![data.index(), lock]);
 }
 
 #[test]

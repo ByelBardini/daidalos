@@ -7,6 +7,7 @@
 //! moldura (o único lugar que usa `dioxus::desktop`).
 
 mod export;
+mod file_lock;
 mod id_source;
 mod library_repository;
 mod local_library;

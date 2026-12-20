@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use super::AssetTags;
 
+use crate::services::file_lock::FileLock;
+
 const TAGS_FILE: &str = "tags.json";
 
 /// O arquivo das tags recusou a operação.
@@ -90,8 +92,6 @@ pub trait AssetTagStore: Send + Sync {
 #[derive(Debug)]
 pub struct LocalAssetTagStore {
     root: PathBuf,
-    /// Cada gravação relê o arquivo: sem a trava, duas juntas perderiam uma.
-    writing: Mutex<()>,
 }
 
 /// Fake de teste: guarda na memória, com as mesmas regras de tag.
@@ -128,10 +128,7 @@ impl LocalAssetTagStore {
     /// ```
     #[must_use]
     pub fn at(root: PathBuf) -> Self {
-        Self {
-            root,
-            writing: Mutex::new(()),
-        }
+        Self { root }
     }
 
     /// Arquivo na pasta de dados do usuário.
@@ -158,6 +155,12 @@ impl LocalAssetTagStore {
 
     fn file_path(&self) -> PathBuf {
         self.root.join(TAGS_FILE)
+    }
+
+    /// Vale entre processos: a janela e o `--mcp` gravam o mesmo arquivo.
+    fn lock(&self) -> Result<FileLock, AssetTagStoreError> {
+        let path = self.file_path();
+        FileLock::acquire(&path).map_err(|error| storage_error(&path, &error))
     }
 
     /// Grava ao lado e renomeia: uma queda no meio não deixa o arquivo pela metade.
@@ -200,7 +203,7 @@ impl AssetTagStore for LocalAssetTagStore {
 
     fn set(&self, asset: &ObjectRef, tags: Vec<TagName>) -> Result<(), AssetTagStoreError> {
         let tags = accepted(tags)?;
-        let _writing = locked(&self.writing);
+        let _writing = self.lock()?;
         let mut all = self.all()?;
         all.put(asset.clone(), tags);
         self.write_file(&all)

@@ -182,7 +182,7 @@ fn corrupted_index_cites_the_path_and_keeps_every_file() {
     assert_eq!(std::fs::read_to_string(&index).expect("kept"), "{not json");
     assert!(store.load(&object.hash).expect("readable").is_some());
     let files = std::fs::read_dir(folder.path()).expect("readable").count();
-    assert_eq!(files, 2, "index and the first image only");
+    assert_eq!(files, 3, "index, its lock and the first image only");
 }
 
 #[test]
