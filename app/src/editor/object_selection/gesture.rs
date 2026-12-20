@@ -277,7 +277,11 @@ fn boxed(
 
 /// O fator preso para que nenhuma escala do conjunto saia da faixa (o conjunto
 /// não se deforma) e cada centro afastado de `pivot` na mesma medida.
-fn scaled(layer: ObjectLayerSelection<'_>, pivot: WorldPoint, factor: f32) -> Vec<PlacedObject> {
+pub(crate) fn scaled(
+    layer: ObjectLayerSelection<'_>,
+    pivot: WorldPoint,
+    factor: f32,
+) -> Vec<PlacedObject> {
     let (min, max) = SCALE_LIMITS;
     let scales = || layer.chosen().map(|object| object.scale.get());
     let lowest = scales().map(|scale| min / scale).fold(0.0, f32::max);
@@ -296,7 +300,7 @@ fn scaled(layer: ObjectLayerSelection<'_>, pivot: WorldPoint, factor: f32) -> Ve
         .collect()
 }
 
-fn turned(object: &PlacedObject, pivot: WorldPoint, degrees: f32) -> PlacedObject {
+pub(crate) fn turned(object: &PlacedObject, pivot: WorldPoint, degrees: f32) -> PlacedObject {
     let (sin, cos) = degrees.to_radians().sin_cos();
     let dx = object.position.x() - pivot.x();
     let dy = object.position.y() - pivot.y();

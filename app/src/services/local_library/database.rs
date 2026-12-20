@@ -150,6 +150,14 @@ impl LocalDatabase {
         self.pool.begin_with("BEGIN IMMEDIATE").await
     }
 
+    /// O `PRAGMA data_version` da conexão: só muda quando **outra** conexão
+    /// grava. Vale porque o pool tem uma conexão só, nunca reciclada.
+    pub(super) async fn data_version(&self) -> Result<i64, sqlx::Error> {
+        sqlx::query_scalar("PRAGMA data_version")
+            .fetch_one(&self.pool)
+            .await
+    }
+
     pub(super) fn pool(&self) -> &SqlitePool {
         &self.pool
     }

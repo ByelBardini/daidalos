@@ -14,6 +14,7 @@ O Compose, o Dockerfile e o `.env` são só do server; o app não precisa deles 
 - Por usuário, sem admin: `%LOCALAPPDATA%\Programs\Daidalos`, atalho no menu Iniciar (e na área de trabalho, se marcado), desinstalação em "Aplicativos instalados". O WebView2 só é baixado se faltar.
 - **Dados** (`%APPDATA%\daidalos`): instalar e atualizar nunca tocam; desinstalar só apaga com a caixa marcada (desinstalação silenciosa mantém).
 - **Contrato com o atualizador** (`cargo-packager-updater` 0.2.3): ele roda `setup.exe /P /R` pelo `Start-Process` e encerra o app em seguida. `/P` = só o progresso; `/R` = reabrir o app ao terminar (com `/P` ou `/S`); `/S` = silencioso. O instalador espera o `.exe` liberar (5 s) e depois pergunta (Repetir/Cancelar).
+- **MCP aberto** (`daidalos-app --mcp`, o mesmo `.exe`, sem janela): com o arquivo preso, `DD_WAIT_APP_CLOSED` (instalador e desinstalador) grava `%APPDATA%\daidalos\mcp.stop` a cada volta da espera e o apaga ao sair dela, também no cancelamento. O MCP sai ao vê-lo ([`mcp.md`](mcp.md)); quem só tem a janela aberta continua recebendo a pergunta.
 
 ## Release (`.github/workflows/release.yml`)
 

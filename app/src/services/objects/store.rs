@@ -9,6 +9,8 @@ use daidalos_core::document::{ContentHash, ObjectError, ObjectSize};
 use daidalos_core::texture::{TextureImage, TextureImageError, check_texture_image};
 use serde::{Deserialize, Serialize};
 
+use crate::services::file_lock::FileLock;
+
 /// Menor largura de um objeto importado, em células.
 pub const MIN_UPLOAD_WIDTH: f32 = 0.25;
 /// Maior largura de um objeto importado, em células.
@@ -189,6 +191,12 @@ impl LocalObjectStore {
         std::fs::write(&target, bytes).map_err(|error| storage_error(&target, &error))
     }
 
+    /// Vale entre processos: a janela e o `--mcp` gravam o mesmo índice.
+    fn lock(&self) -> Result<FileLock, ObjectStoreError> {
+        let path = self.root.join(INDEX_FILE);
+        FileLock::acquire(&path).map_err(|error| storage_error(&path, &error))
+    }
+
     /// Grava ao lado e renomeia: uma queda no meio não deixa o índice pela metade.
     fn write_index(&self, index: &[UploadedObject]) -> Result<(), ObjectStoreError> {
         let target = self.root.join(INDEX_FILE);
@@ -208,6 +216,7 @@ impl ObjectStore for LocalObjectStore {
         width_cells: f32,
     ) -> Result<UploadedObject, ObjectStoreError> {
         let object = checked_upload(bytes, name, width_cells)?;
+        let _writing = self.lock()?;
         // Antes de gravar qualquer coisa: índice corrompido não é sobrescrito.
         let mut index = self.list()?;
         self.write_image(&object.hash, bytes)?;

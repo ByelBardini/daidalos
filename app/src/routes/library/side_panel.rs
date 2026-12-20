@@ -1,7 +1,8 @@
 //! O painel da biblioteca: a árvore de pastas (com a raiz "Biblioteca"), as
-//! tags e, embaixo, os kits e a lixeira. O nome fica numa linha, cortado com
+//! tags e, embaixo, os kits, o "Conectar ao Claude" e a lixeira. O nome fica numa linha, cortado com
 //! "…", e o nome inteiro vai no `title`.
 
+mod connect_item;
 mod kits_item;
 
 use std::collections::{HashMap, HashSet};
@@ -12,6 +13,8 @@ use daidalos_api::tags::TagSummary;
 use daidalos_core::library::FolderName;
 use dioxus::prelude::*;
 
+pub(super) use self::connect_item::{ConnectHost, use_connect_link};
+use self::connect_item::{ConnectItem, ConnectLink};
 pub(super) use self::kits_item::use_kits_link;
 use self::kits_item::{KitsItem, KitsLink};
 pub(in crate::routes) use self::kits_item::{KitsSidePanel, use_back_to_library};
@@ -186,6 +189,7 @@ pub(super) fn SidePanel(view: LibraryView, actions: LibraryActions) -> Element {
     let on_open = actions.on.open_place;
     let kits = try_use_context::<KitsLink>();
     let kits_open = kits.is_some_and(|link| link.current);
+    let connect = try_use_context::<ConnectLink>();
     let busy = view.load == LoadState::Loading;
     let current_tag = match &view.place {
         LibraryPlace::Tag(tag) if !kits_open => Some(tag.clone()),
@@ -204,6 +208,9 @@ pub(super) fn SidePanel(view: LibraryView, actions: LibraryActions) -> Element {
                 ul { class: "side-tree",
                     if let Some(link) = kits {
                         KitsItem { link }
+                    }
+                    if let Some(link) = connect {
+                        ConnectItem { link }
                     }
                     PlaceItem {
                         place: LibraryPlace::Trash,

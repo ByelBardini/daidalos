@@ -123,22 +123,38 @@ fn template_answers_the_updater_flags() {
     assert!(template.contains("${GetOptions} $0 \"/R\""));
 }
 
-/// As linhas, de qualquer arquivo do instalador, que citam a pasta de dados.
+/// O pedido de saída do MCP: o único arquivo da pasta de dados que o
+/// instalador cria e apaga por conta própria.
+const STOP_FILE: &str = r"$APPDATA\daidalos\mcp.stop";
+
+/// As linhas, de qualquer arquivo do instalador, que citam a pasta de dados, já
+/// com o apelido do `mcp.stop` expandido para nenhum apagamento passar por ele.
 fn lines_touching_data() -> Vec<String> {
     let mut touching = Vec::new();
     for (name, source) in nsis_sources() {
-        let lines = source.lines().map(str::trim);
+        let lines = source
+            .lines()
+            .map(|line| line.trim().replace("${DD_MCP_STOP_FILE}", STOP_FILE));
         let data_lines = lines.filter(|line| line.contains("$APPDATA"));
         touching.extend(data_lines.map(|line| format!("{name}: {line}")));
     }
+    touching.sort();
     touching
 }
 
 #[test]
 fn only_the_checked_box_of_the_uninstaller_removes_the_data() {
+    let delete_stop_file = format!("app-closed.nsh: Delete \"{STOP_FILE}\"");
     assert_eq!(
         lines_touching_data(),
-        ["installer.nsi: RMDir /r \"$APPDATA\\daidalos\""]
+        [
+            format!("app-closed.nsh: !define DD_MCP_STOP_FILE \"{STOP_FILE}\""),
+            r#"app-closed.nsh: CreateDirectory "$APPDATA\daidalos""#.to_owned(),
+            delete_stop_file.clone(),
+            delete_stop_file,
+            format!("app-closed.nsh: FileOpen $R9 \"{STOP_FILE}\" w"),
+            r#"installer.nsi: RMDir /r "$APPDATA\daidalos""#.to_owned(),
+        ]
     );
 
     let template = nsis_source("installer.nsi");

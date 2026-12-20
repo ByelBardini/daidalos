@@ -7,6 +7,7 @@ Hub: [`../core.md`](../core.md). O módulo responde **o que** vira imagem e **de
 | `src/export/mod.rs` | `export_image(&MapDocument, &ExportOptions, &impl RenderAssets, &mut impl ExportProgress, &mut impl Write) -> Result<ExportReport, ExportError>`, `ExportReport { missing_objects }`, `ExportError` |
 | `src/export/master.rs` (+ `master/`; testes em `master/tests.rs`) | `export_master_image` (assinatura de `export_image`), `master_image_size(&MapDocument, &ExportOptions) -> Result<ImageSize, ExportError>` |
 | `src/export/preview.rs` (+ `preview/reduce.rs`; testes em `preview/tests.rs`) | `render_preview(&MapDocument, &PreviewRequest, &impl RenderAssets) -> Result<Preview, ExportError>`, `PreviewRequest { layers, grid, lighting, area: AreaChoice, max_side: u16 }`, `Preview { png, width, height, area: ExportArea }` |
+| `src/export/inspection.rs` | `render_inspection(&MapDocument, &InspectionRequest, &impl RenderAssets) -> Result<Preview, ExportError>`, `InspectionRequest { region: Option<ExportArea>, rulers, grid, lighting, max_side: u16 }`: a imagem de conferência |
 | `src/export/lorkarium/` (testes em `tests.rs`, `walls/tests.rs` e `tokens/tests.rs`) | `lorkarium_summary(&MapDocument, &ExportOptions) -> Result<LorkariumSummary, LorkariumError>`, `export_lorkarium` (assinatura de `export_image`, erro `LorkariumError`): o `.lkmap` |
 | `src/export/progress.rs` | `ExportProgress::report(percent) -> Flow`, `Flow::{Continue, Cancel}` |
 | `src/export/options.rs` | `ExportOptions { format, pixels_per_cell, layers, token_layers, grid, lighting, area }` (`token_layers` só vale no `.lkmap`), `ImageFormat::{Png, Jpeg { quality }, Webp { quality }, WebpLossless}`, `AreaChoice::{Content, Marked}`, `Quality` (`new`, `get`, `DEFAULT` 90), `QualityError::OutOfRange { value }` |
@@ -53,6 +54,13 @@ JSON que o Lorkarium importa. O formato é um **contrato com o outro projeto**: 
 - Escala = `max_side` / maior lado da área, presa em 10..=400 px por célula; área pequena para no teto e sai menor que `max_side`.
 - O que ainda passa de `max_side` é reduzido por média de bloco (`preview/reduce.rs`): ladrilhos de 512 px somados direto no destino, sem a imagem grande na memória. O lado menor nunca é 0; `max_side` 0 vale 1.
 - Sem andamento nem cancelamento; o tempo cresce com as células da área (o mínimo é 10 px por célula).
+
+## Imagem de inspeção
+
+- É `render_preview` numa cópia do mapa com o recorte como área marcada, sempre PNG. Saem as camadas visíveis no documento, menos as de Notas.
+- Sem `region`: o recorte do conteúdo dessas camadas (borda de 1 célula, como em `export_region`); sem desenho nelas, 20 × 15 células a partir da origem. `TooLarge` e `OutOfCellRange` continuam sendo erro.
+- `max_side` limita o desenho do mapa; com `rulers`, `width` e `height` somam os 32 px da faixa ([`render.md`](render.md)) e `area` continua sendo o pedaço do mundo. Célula em pixels = (`width` − 32) / `area.columns()`.
+- `export::opaque_png` (`pub(crate)`) codifica o RGBA que o `render` monta (réguas e folha de contatos).
 
 ## Imagem do mestre
 

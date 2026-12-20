@@ -38,7 +38,8 @@ Opcional, na raiz da pasta. `KitManifest::parse(texto)` (`kits/manifest.rs`) ace
 - `list()` vem em ordem alfabética sem caixa; sem o arquivo, vazio.
 - `save(kit)` apara o nome e substitui por inteiro o kit de mesmo nome (sem caixa e sem espaços nas pontas). `remove(nome)` casa igual; nome inexistente é `Ok`.
 - O índice só lista: as imagens ficam por hash em `objects/` e `textures/`, e `remove` não as apaga.
-- Escrito em `index.json.tmp` e renomeado, com `save` e `remove` serializados por uma trava do adaptador (uma instância por pasta). Índice ilegível é `KitStoreError::CorruptIndex` e não é sobrescrito.
+- Escrito em `index.json.tmp` e renomeado, com `save` e `remove` sob o `FileLock` do índice (ver abaixo). Índice ilegível é `KitStoreError::CorruptIndex` e não é sobrescrito.
+- **Trava entre processos** (`services/file_lock.rs`, `FileLock`): a janela e o `--mcp` gravam os mesmos arquivos, então todo ler-mudar-gravar dos quatro índices (`objects/index.json`, `kits/index.json`, `tags.json`, `scatter-sets.json`) segura um `<índice>.lock` (`File::lock`), que também exclui threads. O `.lock` fica na pasta. Índice novo que seja relido para gravar entra na mesma regra; a leitura pura não trava (a gravação é por rename).
 - A imagem de um objeto de kit entra por `ObjectStore::keep(bytes)`: valida pelo core e grava sob o hash **sem** entrar em "Seus objetos" (`list()`). A de textura entra por `TextureStore::import`, que já não tem índice.
 
 ## Importação

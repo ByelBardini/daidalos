@@ -1,7 +1,8 @@
 //! O autosave na tela do editor: o mapa aberto e o estado do salvamento
 //! nascem juntos (e renascem no "Recarregar o mapa"), o driver roda numa
 //! tarefa da moldura; a saída pelo caminho e o fechamento da janela passam
-//! pela guarda que salva antes ou pergunta "Sair sem salvar?".
+//! pela guarda que salva antes ou pergunta "Sair sem salvar?". Quando outro
+//! processo grava o mapa aberto e não há nada por salvar, ele é relido.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -13,10 +14,11 @@ use dioxus::prelude::*;
 
 use super::note_events::NoteLink;
 use super::save_notice::{LeaveDialog, NoticeAction};
+use crate::editor::ObjectImports;
 use crate::editor::frame::TitleCrumb;
 use crate::editor::map_editing::MapEditing;
-use crate::services::{LibraryRepository, WindowChromeHandle};
-use crate::state::{MapAutosave, MapSaveDriver, MapSaveTarget, SaveStatus};
+use crate::services::{LibraryFailure, LibraryRepository, WindowChromeHandle};
+use crate::state::{ExternalChanges, MapAutosave, MapSaveDriver, MapSaveTarget, SaveStatus};
 
 /// O que a rota passa ao editor para salvar o mapa aberto: o id, o
 /// `doc_version` lido e o que os botões do aviso fazem.
@@ -71,9 +73,15 @@ impl MapSaving {
     }
 }
 
+/// O id do mapa aberto, para a moldura saber o que reler.
+#[derive(Clone, Copy)]
+struct OpenedMapId(Signal<MapId>);
+
 /// O mapa em edição e o autosave dele: nascem do `document` e do
 /// `doc_version` recebidos e renascem juntos quando eles mudam (o
-/// "Recarregar" depois de um conflito); sem documento, `None`.
+/// "Recarregar" depois de um conflito); sem documento, `None`. Um documento
+/// que chega com mudança por salvar (e o autosave não parou) é ignorado: o
+/// conflito aparece ao gravar.
 pub(super) fn use_opened_map(
     document: Option<&MapDocument>,
     doc_version: Option<u64>,
@@ -89,11 +97,42 @@ pub(super) fn use_opened_map(
         if same && opened.get() == doc_version {
             return;
         }
+        if holds_unsaved(&autosave.peek()) {
+            return;
+        }
         opened.set(doc_version);
-        editing.set(document.map(MapEditing::new));
+        let next = document.map(|document| reopened(editing.peek().as_ref(), document));
+        editing.set(next);
         autosave.set(MapAutosave::new(doc_version.unwrap_or_default(), 0));
     }));
     (editing, autosave)
+}
+
+/// O mapa em edição do documento recebido; a camada ativa de antes continua
+/// se ainda existe.
+fn reopened(previous: Option<&MapEditing>, document: MapDocument) -> MapEditing {
+    let mut next = MapEditing::new(document);
+    if let Some(layer) = previous.and_then(MapEditing::active_layer) {
+        next.set_active_layer(layer);
+    }
+    next
+}
+
+/// Mudança por salvar que um documento novo apagaria; parado (conflito,
+/// sumiço) não conta, porque aí o "Recarregar" é o pedido de descartá-la.
+fn holds_unsaved(autosave: &MapAutosave) -> bool {
+    !autosave.is_clean() && !matches!(autosave.status(), SaveStatus::Stopped(_))
+}
+
+/// Se a mudança de fora pede a releitura: o mapa sumiu (`None`) ou passou da
+/// versão do autosave, e não há nada por salvar.
+fn reloads(found: Option<u64>, autosave: &MapAutosave) -> bool {
+    is_behind(found, autosave.doc_version()) && autosave.is_clean()
+}
+
+/// O que está no disco passou da versão conhecida, ou sumiu.
+fn is_behind(found: Option<u64>, known: u64) -> bool {
+    found.is_none_or(|version| version > known)
 }
 
 /// O salvamento do mapa aberto: com `link`, o estado e o driver (que roda
@@ -124,6 +163,7 @@ fn use_save_driver(
     let repository = try_use_context::<Arc<dyn LibraryRepository>>();
     let first = map.clone().unwrap_or_else(|| MapId::new(""));
     let mut map_signal = use_signal(move || first);
+    use_context_provider(|| OpenedMapId(map_signal));
     use_effect(use_reactive!(|map| {
         if let Some(map) = map.filter(|map| *map_signal.peek() != *map) {
             map_signal.set(map);
@@ -196,6 +236,7 @@ pub(super) fn use_leave_guard(saving: Option<MapSaving>) -> LeaveGuard {
         note,
     };
     use_close_hold(guard.clone());
+    use_external_changes(guard.clone());
     guard
 }
 
@@ -221,6 +262,53 @@ fn use_close_hold(guard: LeaveGuard) {
             window.release_close();
         }
     });
+}
+
+/// A cada gravação de fora ([`ExternalChanges`]): marca os objetos importados
+/// (uma imagem nova não pode sair como ausente) e relê o mapa aberto. Sem o
+/// sinal no contexto (testes, mockup, cena de carga), nada.
+fn use_external_changes(guard: LeaveGuard) {
+    let changes = try_use_context::<ExternalChanges>();
+    let imports = try_use_context::<ObjectImports>();
+    let opened = try_use_context::<OpenedMapId>();
+    let repository = try_use_context::<Arc<dyn LibraryRepository>>();
+    let seen = use_hook(|| Rc::new(Cell::new(changes.map(|changes| *changes.0.peek()))));
+    let follow = use_callback(move |()| {
+        if let Some(ObjectImports(mut imports)) = imports {
+            imports += 1;
+        }
+        if let (Some(opened), Some(repository)) = (opened, repository.clone()) {
+            let map = opened.0.peek().clone();
+            spawn(follow_external_change(repository, map, guard.clone()));
+        }
+    });
+    use_effect(move || {
+        let now = changes.map(|changes| *changes.0.read());
+        if seen.replace(now) != now {
+            follow.call(());
+        }
+    });
+}
+
+/// Relê o mapa; se ele sumiu ou passou da versão do autosave, grava antes o
+/// rascunho de nota (que vira mudança por salvar) e, com tudo salvo, pede o
+/// "Recarregar".
+async fn follow_external_change(
+    repository: Arc<dyn LibraryRepository>,
+    map: MapId,
+    guard: LeaveGuard,
+) {
+    let Some(saving) = &guard.saving else { return };
+    let found = match repository.get_map(&map).await {
+        Ok(found) => Some(found.summary.doc_version),
+        Err(LibraryFailure::NotFound) => None,
+        Err(failure) => return tracing::warn!(%failure, "cannot read the map changed outside"),
+    };
+    // A versão é vista antes: gravação em outro mapa não fecha o cartão de nota.
+    let behind = is_behind(found, saving.autosave.peek().doc_version());
+    if behind && guard.commits_note(saving) && reloads(found, &saving.autosave.peek()) {
+        saving.on_reload.call(());
+    }
 }
 
 impl LeaveGuard {
@@ -317,3 +405,6 @@ pub(super) fn LeavePrompt(guard: LeaveGuard, map_name: String) -> Element {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

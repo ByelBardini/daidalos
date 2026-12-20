@@ -10,6 +10,7 @@ use crate::render::{AssetCache, RenderAssets, RenderError, RenderView, render_re
 
 mod compose;
 mod encode;
+mod inspection;
 mod lorkarium;
 mod master;
 mod options;
@@ -20,6 +21,7 @@ mod size;
 
 use compose::compose;
 use encode::encode;
+pub use inspection::{InspectionRequest, render_inspection};
 pub use lorkarium::{LorkariumError, LorkariumSummary, export_lorkarium, lorkarium_summary};
 pub use master::{export_master_image, master_image_size};
 pub use options::{AreaChoice, ExportOptions, ImageFormat, Quality, QualityError};
@@ -207,6 +209,16 @@ fn refuse_over_format(size: ImageSize, format: ImageFormat) -> Result<(), Export
         height: size.height,
         max_side,
     })
+}
+
+/// O PNG opaco dos pixels RGBA que o `render` monta: o codificador mora aqui.
+pub(crate) fn opaque_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, ExportError> {
+    let size = ImageSize { width, height };
+    let mut rgb = compose::reserved(size)?;
+    compose::append_rgb(&mut rgb, rgba);
+    let mut png = Vec::new();
+    encode(&compose::Picture { size, rgb }, ImageFormat::Png, &mut png)?;
+    Ok(png)
 }
 
 #[cfg(test)]

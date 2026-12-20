@@ -8,7 +8,7 @@ O Daidalos é um **app desktop** para montar mapas de batalha em grid para RPG. 
 
 Funciona **inteiro no seu computador**: sem conta, sem servidor, nada enviado para a nuvem. A internet só é usada para procurar atualização.
 
-> **Estado:** em construção, nas versões `0.x`. A exportação do mapa como imagem (PNG, JPG ou WebP) ainda não existe: é o próximo passo (spec §10).
+> **Estado:** em construção, nas versões `0.x`.
 
 ## Instalar (Windows)
 
@@ -19,6 +19,25 @@ Funciona **inteiro no seu computador**: sem conta, sem servidor, nada enviado pa
 ### Atualizações
 
 Quando abre, o Daidalos procura uma versão nova. Havendo, a biblioteca mostra o aviso com **Atualizar agora** ou **Depois**. Em "Atualizar agora" o app baixa, confere a assinatura, fecha, instala e abre de novo. Os mapas ficam como estão.
+
+### Conectar ao Claude
+
+Ligado ao Daidalos, o Claude cria, edita, vê e exporta os mapas da sua biblioteca a partir de um pedido em conversa. Funciona com o **Claude Desktop** e o **Claude Code** no mesmo computador (não pelo celular nem pelo site), com o Daidalos instalado.
+
+1. No Daidalos, na biblioteca, clique em **Conectar ao Claude**, no painel da esquerda.
+2. Ligue o Claude que você usa:
+   - **Claude Code:** **Copiar comando**, cole no terminal e rode uma vez. O comando é `claude mcp add --scope user daidalos -- "<caminho do daidalos-app.exe>" --mcp`.
+   - **Claude Desktop:** **Copiar configuração**; no Claude, vá em **Configurações → Desenvolvedor → Editar configuração**, cole no arquivo e reabra o Claude. Se o arquivo já tiver `mcpServers`, acrescente só o bloco `daidalos`.
+3. Peça o mapa em conversa. Por exemplo: "crie um mapa de uma cripta com duas salas, porta entre elas e uma tocha, e me mostre".
+
+O Daidalos não precisa estar aberto. Aberto, ele redesenha sozinho o que o Claude grava, sem trocar de tela. Se você e o Claude mexerem no mesmo mapa ao mesmo tempo, o app avisa do conflito em vez de sobrescrever.
+
+O que saber antes:
+
+- O Claude não apaga de vez: mapas e pastas vão para a lixeira.
+- As imagens exportadas saem em `Imagens\Daidalos`, sem sobrescrever arquivo que já existe.
+- O `Ctrl+Z` do app não desfaz o que o Claude fez; peça a ele para desfazer.
+- A atualização ou a desinstalação do Daidalos encerra a ligação: reabra o Claude depois.
 
 ### Onde ficam os seus dados
 

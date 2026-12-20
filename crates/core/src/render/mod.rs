@@ -12,6 +12,7 @@ use crate::geometry::PixelsPerCell;
 mod assets;
 mod blur;
 mod canvas;
+mod contact_sheet;
 mod floor;
 mod glow;
 mod grid;
@@ -23,12 +24,17 @@ mod objects;
 mod openings;
 mod paint;
 mod path;
+mod rulers;
 mod sprite;
 mod text;
 mod walls;
 
 pub use assets::{AssetCache, RenderAssets};
+pub use contact_sheet::{ContactItem, ContactSheetError, render_contact_sheet};
 pub(crate) use marks::{Mark, Pin, TextMark, blank_tile, paste, stamp};
+#[cfg(test)]
+pub(crate) use rulers::RULER_BAND;
+pub(crate) use rulers::ruled;
 pub(crate) use sprite::object_sprite;
 pub(crate) use text::Typeface;
 

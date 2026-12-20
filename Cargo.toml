@@ -35,6 +35,7 @@ uuid = { version = "1", features = ["v7", "serde"] }
 time = "0.3"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+rmcp = { version = "3.16", default-features = false, features = ["server", "macros", "transport-io"] }
 anyhow = "1"
 argon2 = "0.6"
 sha2 = "0.11"

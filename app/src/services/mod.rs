@@ -3,15 +3,17 @@
 //! (pacote, cache por hash e diálogo de arquivo), os objetos (set embutido e
 //! cache dos importados), o cache das miniaturas, os sprites de porta e
 //! janela, a exportação (onde salvar, gravar, as imagens do desenho e mostrar
-//! na pasta), a atualização do app (checar, baixar, instalar) e a janela sem
+//! na pasta), a área de transferência de texto, a atualização do app (checar, baixar, instalar) e a janela sem
 //! moldura (o único lugar que usa `dioxus::desktop`).
 
 mod export;
+mod file_lock;
 mod id_source;
 mod library_repository;
 mod local_library;
 mod objects;
 mod openings;
+mod text_clipboard;
 mod textures;
 mod thumbnails;
 mod updates;
@@ -41,6 +43,10 @@ pub use objects::{
     SkipReason, SkippedFile, TagCount, UploadedObject, import_kit,
 };
 pub use openings::OpeningPack;
+pub use text_clipboard::{
+    ClipboardError, ClipboardFuture, RecordingClipboard, TextClipboard, WebviewClipboard,
+    running_program_path,
+};
 pub use textures::{
     FilePickError, InMemoryTextureStore, KitFolderPicker, LocalTextureStore, NativeFilePicker,
     NativeFolderPicker, PackTexture, PickedTexture, ScriptedFilePicker, ScriptedFolderPicker,

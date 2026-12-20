@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::oneshot;
 
 use daidalos_api::folders::{
@@ -57,6 +58,7 @@ macro_rules! scripted_queues {
             $($queue: AnswerQueue<$answer>,)*
             calls: Mutex<Vec<LibraryCall>>,
             save_gate: Mutex<Option<oneshot::Receiver<()>>>,
+            stamp: AtomicU64,
         }
 
         impl ScriptedLibraryRepository {
@@ -99,6 +101,12 @@ impl ScriptedLibraryRepository {
         self
     }
 
+    /// O próximo `change_stamp` devolve `stamp`, como depois de uma gravação
+    /// de fora. A leitura do selo não entra em `calls()`.
+    pub(crate) fn set_change_stamp(&self, stamp: u64) {
+        self.stamp.store(stamp, Ordering::SeqCst);
+    }
+
     pub(crate) fn calls(&self) -> Vec<LibraryCall> {
         lock(&self.calls).clone()
     }
@@ -117,6 +125,11 @@ impl ScriptedLibraryRepository {
 }
 
 impl LibraryRepository for ScriptedLibraryRepository {
+    fn change_stamp(&self) -> LibraryFuture<'_, u64> {
+        let stamp = self.stamp.load(Ordering::SeqCst);
+        Box::pin(async move { Ok(stamp) })
+    }
+
     fn list_maps<'a>(&'a self, query: &'a MapListQuery) -> LibraryFuture<'a, MapListResponse> {
         self.answer(LibraryCall::ListMaps(query.clone()), &self.list_maps)
     }

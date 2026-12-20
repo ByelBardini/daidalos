@@ -19,6 +19,14 @@ O mapa aberto pela rota `/maps/:id` se salva sozinho no banco local (`LibraryRep
 - `run()`: laço sem fim — lê a `revision()` do `MapEditing`, salva o que venceu, senão dorme até o prazo (`timeout_at`) ou uma edição (`edited()` acorda). O documento é clonado **antes** do primeiro `await`: é o da revisão do job. Falha vai ao log (`map autosave failed`).
 - `edited()`, `retry_now()`, `flush() -> bool`: salva já o que espera (ou aguarda o que está a caminho) e devolve se tudo foi gravado. `flush_blocking()`: o mesmo sem devolver a thread (`block_in_place` + `block_on`, pede o runtime de várias threads), para o fechamento da janela.
 
+## Gravação de fora (outro processo, ex.: o MCP)
+
+- `state/library_watch.rs`: `LibraryWatch` lê `LibraryRepository::change_stamp()` a cada 1 s (`WATCH_INTERVAL`); a primeira leitura só guarda o selo. `ExternalChanges(Signal<u64>)` (posto pelo `LibraryBoot`) sobe a cada mudança.
+- Na moldura (`use_external_changes`, em `routes/editor/autosave.rs`, chamado pela `use_leave_guard`): marca o `ObjectImports` e relê o mapa aberto. Versão maior que a do autosave (ou mapa sumido) → grava o rascunho de nota e, com o autosave limpo, chama `on_reload`. Sujo → nada; o conflito aparece ao gravar.
+- A recarga mantém câmera, ferramenta e a camada ativa (se existe); seleção e histórico zeram (`reopened`). O app nunca troca de tela sozinho.
+- `use_opened_map` ignora documento novo quando há mudança por salvar e o autosave não parou (`holds_unsaved`): cobre a edição feita entre a checagem e a chegada da releitura.
+- O id do mapa chega à moldura pelo contexto `OpenedMapId`, posto pelo driver.
+
 ## Na tela (`app/src/routes/editor/autosave.rs`, `save_notice.rs`)
 
 - A `EditorRoute` passa `EditorScreen { save: Some(MapSaveLink { map, doc_version, on_reload, on_back }) }` quando o mapa abriu (reexportado em `daidalos_app::routes`). `on_reload` = `restart` do recurso da leitura; `on_back` = a raiz da biblioteca.

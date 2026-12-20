@@ -9,6 +9,8 @@ use daidalos_core::document::{Color, ContentHash, LightSource, ObjectSize};
 use daidalos_core::library::TagName;
 use serde::{Deserialize, Serialize};
 
+use crate::services::file_lock::FileLock;
+
 const INDEX_FILE: &str = "index.json";
 
 /// Um kit importado: o nome e o que ele põe no painel Objetos e na aba Textura.
@@ -188,9 +190,6 @@ pub trait KitStore: Send + Sync {
 #[derive(Debug)]
 pub struct LocalKitStore {
     root: PathBuf,
-    /// A importação grava de uma thread enquanto a tela pode remover: sem a
-    /// trava, um dos dois leria o índice antigo e desfaria o outro.
-    writing: Mutex<()>,
 }
 
 /// Fake de teste: guarda na memória, com as mesmas regras de nome e de ordem.
@@ -219,10 +218,7 @@ impl LocalKitStore {
     /// ```
     #[must_use]
     pub fn at(root: PathBuf) -> Self {
-        Self {
-            root,
-            writing: Mutex::new(()),
-        }
+        Self { root }
     }
 
     /// Índice na pasta de dados do usuário.
@@ -251,6 +247,12 @@ impl LocalKitStore {
         self.root.join(INDEX_FILE)
     }
 
+    /// Vale entre processos: a janela e o `--mcp` gravam o mesmo índice.
+    fn lock(&self) -> Result<FileLock, KitStoreError> {
+        let path = self.index_path();
+        FileLock::acquire(&path).map_err(|error| storage_error(&path, &error))
+    }
+
     /// Grava ao lado e renomeia: uma queda no meio não deixa o índice pela metade.
     fn write_index(&self, kits: &[Kit]) -> Result<(), KitStoreError> {
         std::fs::create_dir_all(&self.root).map_err(|error| storage_error(&self.root, &error))?;
@@ -274,14 +276,14 @@ impl KitStore for LocalKitStore {
     }
 
     fn save(&self, kit: Kit) -> Result<(), KitStoreError> {
-        let _writing = locked(&self.writing);
+        let _writing = self.lock()?;
         let mut kits = self.list()?;
         upsert(&mut kits, kit);
         self.write_index(&kits)
     }
 
     fn remove(&self, name: &str) -> Result<(), KitStoreError> {
-        let _writing = locked(&self.writing);
+        let _writing = self.lock()?;
         let mut kits = self.list()?;
         if !discard(&mut kits, name) {
             return Ok(());

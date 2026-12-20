@@ -371,3 +371,44 @@ async fn deleting_the_open_tag_goes_back_to_the_library() {
     assert_eq!(fixture.view().place, LibraryPlace::Folder(None));
     assert_eq!(fixture.view().load, LoadState::Ready);
 }
+
+#[tokio::test]
+async fn a_refresh_reads_the_place_again_without_going_through_loading() {
+    let script = ScriptedLibraryRepository::default()
+        .with_list_folders(Ok(folders()))
+        .with_list_tags(Ok(TagListResponse { tags: Vec::new() }))
+        .with_list_maps(Ok(MapListResponse {
+            maps: vec![map("m1", "Adega")],
+        }))
+        .with_list_folders(Err(LibraryFailure::Storage));
+    let fixture = DriverFixture::new(script);
+    fixture.driver.refresh().await;
+    assert_eq!(fixture.view().load, LoadState::Ready);
+    assert_eq!(fixture.view().maps.len(), 1);
+
+    // Releitura que falha no fundo: o que está na tela fica.
+    fixture.driver.refresh().await;
+    assert_eq!(fixture.view().load, LoadState::Ready);
+    assert_eq!(fixture.view().maps.len(), 1);
+}
+
+#[tokio::test]
+async fn a_refresh_of_a_folder_trashed_outside_goes_back_to_the_root() {
+    let empty = || TagListResponse { tags: Vec::new() };
+    let script = ScriptedLibraryRepository::default()
+        .with_list_folders(Ok(folders()))
+        .with_list_tags(Ok(empty()))
+        .with_list_maps(Ok(MapListResponse { maps: Vec::new() }))
+        .with_list_folders(Ok(folders()))
+        .with_list_tags(Ok(empty()))
+        .with_list_maps(Err(LibraryFailure::NotFound))
+        .with_list_folders(Ok(folders()))
+        .with_list_tags(Ok(empty()))
+        .with_list_maps(Ok(MapListResponse { maps: Vec::new() }));
+    let fixture = DriverFixture::new(script);
+    let folder = LibraryPlace::Folder(Some(FolderId::new("A")));
+    fixture.driver.open(folder).await;
+    fixture.driver.refresh().await;
+    assert_eq!(fixture.view().place, LibraryPlace::default());
+    assert_eq!(fixture.view().load, LoadState::Ready);
+}

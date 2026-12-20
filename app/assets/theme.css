@@ -2366,6 +2366,37 @@ kbd {
   gap: 10px;
 }
 
+/* Trechos para copiar (routes/library/connect_dialog.rs); rolam na janela baixa */
+.connect-snippets {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.connect-snippet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.connect-snippet .panel-section__title {
+  margin: 0;
+}
+
+.connect-snippet__code {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  user-select: text;
+}
+
 .dialog .text-input {
   background: var(--color-background);
 }

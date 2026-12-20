@@ -5,6 +5,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use super::{ScatterSet, ScatterSetName};
 
+use crate::services::file_lock::FileLock;
+
 const SETS_FILE: &str = "scatter-sets.json";
 
 /// O arquivo dos conjuntos recusou a operação.
@@ -106,8 +108,6 @@ pub trait ScatterSetStore: Send + Sync {
 #[derive(Debug)]
 pub struct LocalScatterSetStore {
     root: PathBuf,
-    /// Cada gravação relê o arquivo: sem a trava, duas juntas perderiam uma.
-    writing: Mutex<()>,
 }
 
 /// Fake de teste: guarda na memória, com as mesmas regras de nome e de ordem.
@@ -138,10 +138,7 @@ impl LocalScatterSetStore {
     /// ```
     #[must_use]
     pub fn at(root: PathBuf) -> Self {
-        Self {
-            root,
-            writing: Mutex::new(()),
-        }
+        Self { root }
     }
 
     /// Arquivo na pasta de dados do usuário.
@@ -170,6 +167,12 @@ impl LocalScatterSetStore {
         self.root.join(SETS_FILE)
     }
 
+    /// Vale entre processos: a janela e o `--mcp` gravam o mesmo arquivo.
+    fn lock(&self) -> Result<FileLock, ScatterSetStoreError> {
+        let path = self.file_path();
+        FileLock::acquire(&path).map_err(|error| storage_error(&path, &error))
+    }
+
     /// Grava ao lado e renomeia: uma queda no meio não deixa o arquivo pela metade.
     fn write_file(&self, sets: &[ScatterSet]) -> Result<(), ScatterSetStoreError> {
         std::fs::create_dir_all(&self.root).map_err(|error| storage_error(&self.root, &error))?;
@@ -193,7 +196,7 @@ impl ScatterSetStore for LocalScatterSetStore {
     }
 
     fn save(&self, set: ScatterSet) -> Result<(), ScatterSetStoreError> {
-        let _writing = locked(&self.writing);
+        let _writing = self.lock()?;
         let mut sets = self.list()?;
         upsert(&mut sets, set);
         self.write_file(&sets)
@@ -204,14 +207,14 @@ impl ScatterSetStore for LocalScatterSetStore {
         from: &ScatterSetName,
         to: ScatterSetName,
     ) -> Result<(), ScatterSetStoreError> {
-        let _writing = locked(&self.writing);
+        let _writing = self.lock()?;
         let mut sets = self.list()?;
         retitle(&mut sets, from, to)?;
         self.write_file(&sets)
     }
 
     fn remove(&self, name: &ScatterSetName) -> Result<(), ScatterSetStoreError> {
-        let _writing = locked(&self.writing);
+        let _writing = self.lock()?;
         let mut sets = self.list()?;
         if !discard(&mut sets, name) {
             return Ok(());

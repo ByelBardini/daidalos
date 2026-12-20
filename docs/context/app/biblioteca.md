@@ -25,6 +25,7 @@
 | `rename_tag(&TagId, &RenameTagRequest)` | `TagSummary` |
 | `delete_tag(&TagId)` | `()` |
 | `set_map_tags(&MapId, &SetMapTagsRequest)` | `MapSummary` |
+| `change_stamp()` | `u64`; só muda quando outra conexão grava; o padrão da trait devolve 0 |
 | `list_trash()` | `TrashListResponse` |
 | `restore(TrashKind, &str)` | `RestoreResponse` |
 | `purge(TrashKind, &str)` / `empty_trash()` | `()` |
@@ -75,6 +76,12 @@ Máquina pura: sem async, I/O nem relógio, e sem texto (o de cada aviso e rótu
 - `restore` com `restored_to: Root` → `RestoredToRoot` com o `name` e o `origin` do `TrashItem`.
 - Apagar a tag aberta ou mandar à lixeira a pasta aberta → `open(Folder(None))` em vez de reler um lugar que sumiu.
 
+## Gravação de fora
+
+- O `LibraryBoot` vigia o `change_stamp()` (`state/library_watch.rs`, 1 s). A cada mudança: sobe o `ExternalChanges`, `KitDriver::retry()` (quando há o driver no contexto) e `LibraryDriver::refresh()`.
+- `refresh()` relê o lugar aberto sem passar por `Loading`; leitura que falha não muda a tela. Pasta aberta que sumiu (`NotFound`) → volta à raiz.
+- Editor aberto: [`../editor/salvamento.md`](../editor/salvamento.md).
+
 ## Miniaturas (`state/thumbnails.rs`, `state/thumbnail_driver.rs`)
 
 O `LibraryBoot` põe no contexto **os dois**, e roda o `run` numa tarefa que vive com a biblioteca aberta: o `Signal<Thumbnails>` (a grade o lê para redesenhar) e o `ThumbnailDriver` (a rota pede, a lixeira consulta); sem eles os cartões ficam no fundo + grid. A `LibraryRoute` chama `request(&view.maps)` num `use_effect` a cada vista `Ready`. O cache em arquivos (`ThumbnailStore`) está descrito em [`../app.md`](../app.md).
@@ -123,6 +130,12 @@ Guiada só pela `LibraryView`; a rota `/` é a `LibraryRoute` (abaixo). Todo tex
 - Cada `LibraryEvents` vira uma chamada do driver num `spawn`: `open_place` → `open`, `search` → `search` (a cada tecla, sem atraso), `sort` → `set_sort`, `retry` → `retry`; as ações (`rename` → `rename_map(id, doc_version, name)`/`rename_folder`, `move_item`, `duplicate`, `trash_item`, `set_tags`, `rename_tag`, `delete_tag`, `restore`, `purge`, `empty_trash`) descartam o `Result`: a falha já é o aviso do topo.
 - `create`: mapa criado → `navigator().push(Route::Editor { id })` sem chamar `settled` (o diálogo some com a rota); pasta criada ou qualquer falha → `request.settled`. `open_map` → o mesmo `push`.
 
+## Conectar ao Claude (`connect_dialog.rs`, `side_panel/connect_item.rs`)
+
+- Item "Conectar ao Claude" no painel, entre "Kits" e a Lixeira (`role="button"`, clique e Enter). Só existe com o `ConnectLink` no contexto: `use_connect_link()` o põe e devolve o sinal de aberto, e o `ConnectHost { open }` desenha o diálogo. A `LibraryRoute` e o `KitsSidePanel` fazem os dois.
+- `ConnectDialog { exe_path: Option<String>, on_close }`: dois trechos (comando do Claude Code e JSON `mcpServers` do Claude Desktop, com o caminho escapado por `serde_json`), cada um com o botão de copiar e, embaixo dele, o aviso de copiado (neutro) ou de falha (erro, "use Ctrl+C"). Sem caminho, só o aviso de que não achou o programa. Textos `connect-*` em `library.ftl`.
+- Porta `TextClipboard` (`services/text_clipboard.rs`): `write(String) -> ClipboardFuture` (sem `Send`), erro `ClipboardError`; adaptador `WebviewClipboard` (`navigator.clipboard.writeText` por `document::eval`), fake `RecordingClipboard` (`refusing()`). O diálogo usa a do contexto (`Rc<dyn TextClipboard>`, os testes) ou a do webview (o app não registra nenhuma no `main`). O mesmo arquivo tem `running_program_path()` (`std::env::current_exe`).
+
 ## Aviso de atualização (`update_host.rs`, `update_notice.rs`)
 
 - `UpdateHost { children }` (público, no `main.rs` acima do `LibraryBoot` e do `Router`; a cena de carga não tem): lê o `Arc<dyn UpdateSource>` do contexto, põe o `Signal<AppUpdate>` e as `UpdateActions { download, postpone, install }` (`Callback`) e chama `check` uma vez. As tarefas nascem no escopo dele, então o download continua com o editor aberto.
@@ -146,7 +159,7 @@ Guiada só pela `LibraryView`; a rota `/` é a `LibraryRoute` (abaixo). Todo tex
 
 ## Fakes (`app/src/test_support.rs`, `#[cfg(test)]`, `pub(crate)`)
 
-- `ScriptedLibraryRepository` (em `test_support/scripted_library.rs`, reexportado): uma fila por método, `with_<método>(Result<T, LibraryFailure>)` (`with_list_maps`, `with_create_map`, … `with_empty_trash`); fila vazia → `Unexpected`. `calls()` devolve um `LibraryCall` por chamada, na ordem, com o que ela levou (`ListMaps(MapListQuery)`, `RenameMap(MapId, RenameMapRequest)`, `SaveMapDocument(MapId, u64)` (só o `doc_version`), `Restore(TrashKind, String)`, `EmptyTrash`…).
+- `ScriptedLibraryRepository` (em `test_support/scripted_library.rs`, reexportado): uma fila por método, `with_<método>(Result<T, LibraryFailure>)` (`with_list_maps`, `with_create_map`, … `with_empty_trash`); fila vazia → `Unexpected`. `set_change_stamp(n)` simula gravação de fora (a leitura do selo não entra em `calls()`). `calls()` devolve um `LibraryCall` por chamada, na ordem, com o que ela levou (`ListMaps(MapListQuery)`, `RenameMap(MapId, RenameMapRequest)`, `SaveMapDocument(MapId, u64)` (só o `doc_version`), `Restore(TrashKind, String)`, `EmptyTrash`…).
 - `FixedWallClock::at(UnixMillis)` (em UTC), `in_offset(UtcOffset)` e `advance(millis: i64)` (anda sem dormir; `&self`, cabe num `Arc`).
 - `ScriptedLibraryOpener::opening(Arc<dyn LibraryRepository>)` abre sempre; `::failing()` devolve `Storage` na primeira vez (o "Tentar de novo" dos testes do `LibraryBoot`). O `LocalLibraryOpener` é testado com uma pasta temporária.
 - Rotas por `dioxus-ssr` com o `Router::<Route>` de verdade: `routes::routed_test_app::RoutedApp::at(rota, Arc<ScriptedLibraryRepository>)` (só `#[cfg(test)]`) põe na raiz o que o `LibraryBoot` poria, com a rota inicial por `MemoryHistory::with_initial_path`. `mount()` pinta a primeira vez; `settle().await` roda tarefas e `use_effect`; `route()` lê a rota do histórico.

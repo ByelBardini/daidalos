@@ -39,6 +39,7 @@ use crate::services::{IdSource, LibraryFailure, LibraryFuture, LibraryRepository
 /// ```
 #[derive(Clone)]
 pub struct LocalLibraryRepository {
+    database: LocalDatabase,
     maps: LocalMaps,
     folders: LocalFolders,
     tags: LocalTags,
@@ -65,7 +66,8 @@ impl LocalLibraryRepository {
             maps: LocalMaps::new(database.clone(), ids.clone(), clock.clone()),
             folders: LocalFolders::new(database.clone(), ids.clone(), clock.clone()),
             tags: LocalTags::new(database.clone(), ids, clock),
-            trash: LocalTrash::new(database),
+            trash: LocalTrash::new(database.clone()),
+            database,
         }
     }
 
@@ -98,6 +100,14 @@ impl LocalLibraryRepository {
         self.trash.purge_expired(now).await
     }
 
+    async fn read_change_stamp(&self) -> Result<u64, LibraryFailure> {
+        let version = self.database.data_version().await.map_err(|error| {
+            tracing::error!(%error, "cannot read the library data_version");
+            LibraryFailure::Storage
+        })?;
+        u64::try_from(version).map_err(|_| LibraryFailure::Storage)
+    }
+
     /// Os ids de todos os mapas, os da lixeira inclusive.
     pub(super) async fn map_ids(&self) -> Result<Vec<MapId>, LibraryFailure> {
         self.maps.all_ids().await
@@ -105,6 +115,10 @@ impl LocalLibraryRepository {
 }
 
 impl LibraryRepository for LocalLibraryRepository {
+    fn change_stamp(&self) -> LibraryFuture<'_, u64> {
+        Box::pin(self.read_change_stamp())
+    }
+
     fn list_maps<'a>(&'a self, query: &'a MapListQuery) -> LibraryFuture<'a, MapListResponse> {
         Box::pin(self.maps.list(query))
     }

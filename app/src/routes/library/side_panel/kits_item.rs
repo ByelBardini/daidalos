@@ -8,6 +8,7 @@ use dioxus::prelude::*;
 use super::super::LibraryEvents;
 use super::super::item_menu::use_library_actions;
 use super::SidePanel;
+use super::connect_item::{ConnectHost, use_connect_link};
 use crate::components::{Icon, IconName};
 use crate::i18n::use_translator;
 use crate::routes::Route;
@@ -53,7 +54,11 @@ pub(in crate::routes) fn KitsSidePanel() -> Element {
     });
     let on = use_hook(|| navigating_events(back));
     let actions = use_library_actions(&on);
-    rsx! { SidePanel { view: view(), actions } }
+    let connecting = use_connect_link();
+    rsx! {
+        SidePanel { view: view(), actions }
+        ConnectHost { open: connecting }
+    }
 }
 
 /// O painel só navega: as ações de item não têm onde nascer nele, e não há o

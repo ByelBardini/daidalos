@@ -225,3 +225,28 @@ async fn purge_expired_removes_what_passed_thirty_days_in_the_trash() {
     assert_eq!(report.unwrap().maps, 1);
     assert_eq!(library.list_trash().await.unwrap().items.len(), 0);
 }
+
+async fn file_port(path: &std::path::Path) -> Arc<dyn LibraryRepository> {
+    Arc::new(LocalLibraryRepository::new(
+        LocalDatabase::open(path).await.unwrap(),
+        Arc::new(SequentialIdSource::default()),
+        Arc::new(FixedWallClock::at(UnixMillis::new(START))),
+    ))
+}
+
+#[tokio::test]
+async fn the_change_stamp_moves_only_when_another_connection_writes() {
+    let scratch = ScratchDir::new("stamp");
+    let path = library_path(scratch.path());
+    let app = file_port(&path).await;
+    let outside = file_port(&path).await;
+
+    let start = app.change_stamp().await.unwrap();
+    app.create_map(&new_map("Adega", None)).await.unwrap();
+    let after_own = app.change_stamp().await.unwrap();
+    outside.create_tag(&new_tag("Porões")).await.unwrap();
+    let after_outside = app.change_stamp().await.unwrap();
+
+    assert_eq!(after_own, start);
+    assert_ne!(after_outside, start);
+}

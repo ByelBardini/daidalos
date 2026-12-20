@@ -8,6 +8,7 @@ mod kit_driver;
 mod kit_import;
 mod library;
 mod library_driver;
+mod library_watch;
 mod map_autosave;
 mod map_save_driver;
 mod minimap_render;
@@ -29,6 +30,7 @@ pub use library::{
     LoadState, MoveTarget, breadcrumb, can_drop, folder_path, move_targets, subfolders,
 };
 pub use library_driver::LibraryDriver;
+pub(crate) use library_watch::{ExternalChanges, LibraryWatch};
 pub use map_autosave::{MapAutosave, RetryPlan, SAVE_DELAY, SaveJob, SaveStatus, StopReason};
 pub use map_save_driver::{MapSaveDriver, MapSaveTarget};
 pub use minimap_render::{MinimapImage, MinimapPorts, MinimapRender};
