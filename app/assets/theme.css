@@ -2366,13 +2366,10 @@ kbd {
   gap: 10px;
 }
 
-/* Trechos para copiar (routes/library/connect_dialog.rs); rolam na janela baixa */
-.connect-snippets {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  max-height: 60vh;
-  overflow-y: auto;
+/* O seletor da IA e o trecho para copiar (routes/library/connect_dialog.rs);
+   o trecho rola na janela baixa */
+.dialog .sort-select {
+  margin-left: 0;
 }
 
 .connect-snippet {
@@ -2381,11 +2378,9 @@ kbd {
   gap: 8px;
 }
 
-.connect-snippet .panel-section__title {
-  margin: 0;
-}
-
 .connect-snippet__code {
+  max-height: 40vh;
+  overflow-y: auto;
   margin: 0;
   padding: 10px 12px;
   font-size: 12px;

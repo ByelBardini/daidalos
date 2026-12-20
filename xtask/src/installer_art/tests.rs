@@ -123,9 +123,10 @@ fn template_answers_the_updater_flags() {
     assert!(template.contains("${GetOptions} $0 \"/R\""));
 }
 
-/// O pedido de saída do MCP: o único arquivo da pasta de dados que o
-/// instalador cria e apaga por conta própria.
-const STOP_FILE: &str = r"$APPDATA\daidalos\mcp.stop";
+/// O pedido de saída do MCP: o único arquivo das pastas de dados (a nova e a
+/// antiga) que o instalador cria e apaga por conta própria.
+const STOP_FILE: &str = r"$PROFILE\.daidalos\mcp.stop";
+const OLD_STOP_FILE: &str = r"$APPDATA\daidalos\mcp.stop";
 
 /// As linhas, de qualquer arquivo do instalador, que citam a pasta de dados, já
 /// com o apelido do `mcp.stop` expandido para nenhum apagamento passar por ele.
@@ -134,28 +135,39 @@ fn lines_touching_data() -> Vec<String> {
     for (name, source) in nsis_sources() {
         let lines = source
             .lines()
-            .map(|line| line.trim().replace("${DD_MCP_STOP_FILE}", STOP_FILE));
-        let data_lines = lines.filter(|line| line.contains("$APPDATA"));
+            .map(|line| line.trim().replace("${DD_MCP_STOP_FILE}", STOP_FILE))
+            .map(|line| line.replace("${DD_MCP_OLD_STOP_FILE}", OLD_STOP_FILE));
+        let data_lines =
+            lines.filter(|line| line.contains("$APPDATA") || line.contains("$PROFILE"));
         touching.extend(data_lines.map(|line| format!("{name}: {line}")));
     }
     touching.sort();
     touching
 }
 
+/// Tudo o que o instalador faz com as pastas de dados, em ordem.
+fn expected_data_lines() -> [String; 12] {
+    let delete = format!("app-closed.nsh: Delete \"{STOP_FILE}\"");
+    let delete_old = format!("app-closed.nsh: Delete \"{OLD_STOP_FILE}\"");
+    [
+        format!("app-closed.nsh: !define DD_MCP_OLD_STOP_FILE \"{OLD_STOP_FILE}\""),
+        format!("app-closed.nsh: !define DD_MCP_STOP_FILE \"{STOP_FILE}\""),
+        r#"app-closed.nsh: CreateDirectory "$APPDATA\daidalos""#.to_owned(),
+        r#"app-closed.nsh: CreateDirectory "$PROFILE\.daidalos""#.to_owned(),
+        delete_old.clone(),
+        delete_old,
+        delete.clone(),
+        delete,
+        format!("app-closed.nsh: FileOpen $R9 \"{OLD_STOP_FILE}\" w"),
+        format!("app-closed.nsh: FileOpen $R9 \"{STOP_FILE}\" w"),
+        r#"installer.nsi: RMDir /r "$APPDATA\daidalos""#.to_owned(),
+        r#"installer.nsi: RMDir /r "$PROFILE\.daidalos""#.to_owned(),
+    ]
+}
+
 #[test]
 fn only_the_checked_box_of_the_uninstaller_removes_the_data() {
-    let delete_stop_file = format!("app-closed.nsh: Delete \"{STOP_FILE}\"");
-    assert_eq!(
-        lines_touching_data(),
-        [
-            format!("app-closed.nsh: !define DD_MCP_STOP_FILE \"{STOP_FILE}\""),
-            r#"app-closed.nsh: CreateDirectory "$APPDATA\daidalos""#.to_owned(),
-            delete_stop_file.clone(),
-            delete_stop_file,
-            format!("app-closed.nsh: FileOpen $R9 \"{STOP_FILE}\" w"),
-            r#"installer.nsi: RMDir /r "$APPDATA\daidalos""#.to_owned(),
-        ]
-    );
+    assert_eq!(lines_touching_data(), expected_data_lines());
 
     let template = nsis_source("installer.nsi");
     let uninstall = template.split("Section \"Uninstall\"").nth(1).unwrap_or("");
@@ -165,6 +177,7 @@ fn only_the_checked_box_of_the_uninstaller_removes_the_data() {
         .and_then(|after| after.split("${EndIf}").next())
         .unwrap_or("");
     assert!(guarded.contains("RMDir /r \"$APPDATA\\daidalos\""));
+    assert!(guarded.contains("RMDir /r \"$PROFILE\\.daidalos\""));
 }
 
 #[test]

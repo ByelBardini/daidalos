@@ -1,10 +1,24 @@
 # Servidor MCP (`daidalos-app --mcp`)
 
-`app/src/mcp/`: o próprio executável, sem janela, atende o Claude (Desktop e Code) por stdio e opera a biblioteca local. SDK: `rmcp` 3.16 (só dentro de `app/src/mcp/`).
+`app/src/mcp/`: o próprio executável, sem janela, atende por stdio o cliente MCP instalado (Claude, ChatGPT e Codex, Gemini CLI, Cursor, VS Code) e opera a biblioteca local. SDK: `rmcp` 3.16 (só dentro de `app/src/mcp/`).
 
-## Como a pessoa liga o Claude
+## Como a pessoa liga uma IA
 
-Pelo item "Conectar ao Claude" do painel da biblioteca ([`app/biblioteca.md`](app/biblioteca.md)): o diálogo dá o comando `claude mcp add --scope user daidalos -- "<exe>" --mcp` e o bloco `mcpServers` do Claude Desktop, com o caminho do executável em execução. O app só copia; não escreve no arquivo de outro programa.
+Pelo item "Conectar uma IA" do painel da biblioteca ([`app/biblioteca.md`](app/biblioteca.md)): o diálogo tem o seletor "Qual IA você usa?" (abre em Claude Code) e mostra, da IA escolhida, um passo (onde colar), o trecho com o caminho do executável em execução e um botão Copiar. O app só copia; não escreve no arquivo de outro programa.
+
+Os trechos por IA ficam em `app/src/routes/library/connect_clients.rs` (`AiClient`, puro): `ALL` (ordem do seletor), `value`/`from_value` (o `value` do `<select>`), `label_key`/`step_key` (chaves Fluent `connect-client-*`/`connect-step-*`), `snippet_for(exe)` (`None` só para `Other`) e `snippet(exe, &Translator)` (o de `Other` usa `connect-other-program`/`connect-other-argument`). Sempre stdio, com `--mcp`:
+
+| IA (`AiClient`) | Onde a pessoa cola | Formato |
+| --- | --- | --- |
+| `ClaudeCode` | terminal | `claude mcp add --scope user daidalos -- "<exe>" --mcp` |
+| `ClaudeDesktop` | `claude_desktop_config.json` (Configurações → Desenvolvedor) | JSON `mcpServers.daidalos` `{command, args}` |
+| `ChatGptCodex` | `~\.codex\config.toml` (o ChatGPT para computador aceita os mesmos dados na tela de servidores MCP) | TOML `[mcp_servers.daidalos]`; caminho em string literal `'…'`, ou básica escapada se tiver apóstrofo |
+| `GeminiCli` | `~\.gemini\settings.json` | JSON `mcpServers.daidalos` |
+| `Cursor` | `~\.cursor\mcp.json` | JSON `mcpServers.daidalos` |
+| `VsCode` | `mcp.json` do usuário ("MCP: Open User Configuration") | JSON `servers.daidalos` com `"type": "stdio"` |
+| `Other` | onde a IA pedir | "Programa: <exe>" e "Argumento: --mcp" |
+
+Os arquivos e chaves de cada IA vêm das docs oficiais e o teste ponta a ponta prova o esquema portátil, mas a conferência à mão em cada IA (colar o trecho, ver as 31 ferramentas, criar um mapa) ainda não foi feita.
 
 ## Como sobe
 
@@ -14,15 +28,18 @@ Pelo item "Conectar ao Claude" do painel da biblioteca ([`app/biblioteca.md`](ap
 
 ## Portas (`ports.rs`)
 
-`McpPorts`: `library`, `ids`, `clock`, `stores` (`AssetStores`: `textures`, `objects`, `kits`, `tags`, `scatter_sets`), `export_sink`, `app_dir` (`<dados>/daidalos`) e `export_dir` (`<Imagens>/Daidalos`, `None` sem pasta de imagens). `McpPorts::local` é o outro lugar (além dos `services/`) que usa `dirs`.
+`McpPorts`: `library`, `ids`, `clock`, `stores` (`AssetStores`: `textures`, `objects`, `kits`, `tags`, `scatter_sets`), `export_sink`, `app_dir` (`<perfil>/.daidalos`; com a biblioteca ainda só no `AppData`, o `--mcp` recusa subir com `LibraryNotMoved`: quem migra é a janela) e `export_dir` (`<Imagens>/Daidalos`, `None` sem pasta de imagens). `McpPorts::local` é o outro lugar (além dos `services/`) que usa `dirs`.
 
 ## Servidor e ferramentas
 
 - `server.rs`: `DaidalosServer { ports, sessions, tools }`, soma um roteador por módulo e define as `instructions` (unidade = 1 célula, y para baixo, tipos de camada, fluxo catálogo → criar → editar → ver → corrigir).
 - Um módulo registra ferramentas no próprio arquivo, num `#[tool_router(router = <nome>_router, vis = "pub(super)", allow_empty)] impl DaidalosServer`, com `#[tool(description = "…")]` em `async fn` que recebe `Parameters<T>` e devolve `Result<String, ToolFailure>` (ou `Result<CallToolResult, ToolFailure>` para imagem).
 - Parâmetros: `Deserialize` + `JsonSchema` com `#[schemars(crate = "rmcp::schemars")]` e `#[serde(deny_unknown_fields)]`; o `///` do campo vira a descrição no schema. Convertidos para `daidalos-api`/core antes de tocar a biblioteca.
+- Esquema publicado (`schema.rs`): `all_tools()` passa o roteador por `publish_portable_schemas`, que reescreve o `input_schema` (e o `output_schema`, se houver) de cada ferramenta no subconjunto que os clientes aceitam: `$ref` vira a definição no lugar (a descrição do campo vence a da definição) e `$defs`/`$schema` somem; `"type": ["x","null"]` vira `"x"`; `anyOf` de um tipo com nulo vira o tipo; `oneOf` de constantes vira `type: string` + `enum` (a descrição de cada constante vai para a do campo, "`lkmap`: …"); `oneOf` de objetos marcados vira `anyOf`; `const` vira `enum` de um valor; `format` some; array sempre tem `items`; raiz `object` sem `properties` ganha `{}`. Só a forma publicada muda: a desserialização continua a do serde (o `rmcp` não valida o argumento pelo esquema). `properties` é mapa de nomes: um campo `format` fica.
+- **Ferramenta nova** não precisa de nada além do `JsonSchema` derivado; o teste ponta a ponta recusa, em qualquer profundidade, `$ref`, `$defs`, `$schema`, `oneOf`, `const`, `format`, tipo em lista ou `"null"`, array sem `items` e composição na raiz. Tipo de parâmetro recursivo não é suportado (o inline estouraria a pilha).
+- Nenhum texto publicado (as `instructions`, descrições, erros) cita o Claude: o servidor serve a qualquer cliente.
 - `failure.rs`: `ToolFailure` (`new`, `invalid(campo, valor, esperado)`, `library(falha, assunto)`, `at_operation(i)`) chega ao modelo como resultado `isError`; parâmetro que não desserializa também. `reply::json` monta a resposta.
-- Nomes, descrições e erros em inglês (são lidos pelo modelo).
+- Nomes, descrições e erros em inglês (são lidos pelo modelo). **Armadilha:** o `///` de um tipo de parâmetro também chega ao modelo; alguns ainda estão em português (`FileFormat` em `export/params.rs`, `PaintSpec` em `floor/paint.rs`, `SortOrder` em `library_tools/params.rs`).
 
 | Módulo | Ferramentas |
 | ------ | ----------- |
@@ -93,9 +110,9 @@ Toda ferramenta que muda o documento passa por aqui; nenhuma grava direto na bib
 
 ## Parada pelo instalador (`lifetime.rs`)
 
-O MCP em execução prende o `.exe`, então o instalador pede a saída em `<app_dir>/mcp.stop` (`%APPDATA%\daidalos\mcp.stop`; ver [`infra.md`](infra.md)).
+O MCP em execução prende o `.exe`, então o instalador pede a saída em `<app_dir>/mcp.stop` (`%USERPROFILE%\.daidalos\mcp.stop`; ver [`infra.md`](infra.md)).
 
-- `stop_requested` confere o arquivo a cada 500 ms; presente, o `serve` termina a chamada em andamento e o processo sai com código 0. O Claude precisa ser reaberto depois.
+- `stop_requested` confere o arquivo a cada 500 ms; presente, o `serve` termina a chamada em andamento e o processo sai com código 0. A IA precisa ser reaberta depois.
 - Ao subir: arquivo com menos de 2 minutos (data de escrita contra o `WallClock`) → sai na hora; mais velho é sobra de instalação interrompida e é apagado.
 - O nome e a pasta estão repetidos no `app-closed.nsh`; um teste confere que continuam iguais.
 
@@ -103,6 +120,6 @@ O MCP em execução prende o `.exe`, então o instalador pede a saída em `<app_
 
 `cargo test -p daidalos-app mcp`. `test_support.rs`: `TestMcp::new()` (banco em arquivo e stores numa `TempFolder`, `FixedWallClock`, `SequentialIdSource`, `InMemoryExportSink`), `TestMcp::over(biblioteca)` para o `ScriptedLibraryRepository`, `params(json!(…))` e `memory_stores()`. `serve/tests.rs` fala o protocolo por um duplex.
 
-Ponta a ponta: `cargo test -p daidalos-app --test mcp_session`. Um cliente `rmcp` (feature `client`, só em dev-dependencies) lista as ferramentas, monta um mapa, vê, exporta e tem um parâmetro desconhecido recusado, pela API pública (`serve`, `McpPorts`, os stores locais). **Ferramenta nova entra na lista do teste**, que confere o conjunto exato.
+Ponta a ponta: `cargo test -p daidalos-app --test mcp_session`. Um cliente `rmcp` (feature `client`, só em dev-dependencies) lista as ferramentas, confere que todo esquema é portátil, monta um mapa, vê, exporta e tem um parâmetro desconhecido recusado, pela API pública (`serve`, `McpPorts`, os stores locais). **Ferramenta nova entra na lista do teste**, que confere o conjunto exato.
 
-Teste à mão sem tocar na biblioteca real: rodar o `.exe --mcp` com `USERPROFILE` apontando para uma pasta temporária que já tenha `AppData\Roaming` e `Pictures` (sem elas o sistema não informa as pastas). Antes, conferir para onde apontam, num processo com o mesmo ambiente (`[Environment]::GetFolderPath('ApplicationData')` e `'MyPictures'`): pasta redirecionada (OneDrive) não segue o `USERPROFILE`.
+Teste à mão sem tocar na biblioteca real: rodar o `.exe --mcp` com `USERPROFILE` apontando para uma pasta temporária que já tenha `AppData\Roaming` e `Pictures` (os dados vão para `<pasta>\.daidalos`) (sem elas o sistema não informa as pastas). Antes, conferir para onde apontam, num processo com o mesmo ambiente (`[Environment]::GetFolderPath('ApplicationData')` e `'MyPictures'`): pasta redirecionada (OneDrive) não segue o `USERPROFILE`.

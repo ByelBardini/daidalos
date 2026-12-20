@@ -7,6 +7,7 @@
 //! exportação ([`ExportStrip`]), do `ExportHost`.
 
 mod area_menu;
+pub mod connect_clients;
 mod connect_dialog;
 mod drag_drop;
 mod item_menu;

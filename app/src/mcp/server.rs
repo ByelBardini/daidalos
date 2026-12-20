@@ -14,6 +14,7 @@ use tokio::sync::RwLock;
 
 use super::McpPorts;
 use super::edit_session::EditSessions;
+use super::schema::publish_portable_schemas;
 
 const INSTRUCTIONS: &str = "\
 Daidalos is a local editor of RPG battle maps. These tools read and write the same library as \
@@ -59,6 +60,12 @@ impl DaidalosServer {
     }
 
     fn all_tools() -> ToolRouter<Self> {
+        let mut tools = Self::every_router();
+        publish_portable_schemas(&mut tools);
+        tools
+    }
+
+    fn every_router() -> ToolRouter<Self> {
         Self::library_router()
             + Self::edit_session_router()
             + Self::map_read_router()
@@ -111,5 +118,6 @@ mod tests {
         for expected in ["1 grid cell", "y grows DOWN", "lighting", "view_map"] {
             assert!(instructions.contains(expected), "{expected}");
         }
+        assert!(!instructions.contains("Claude"), "{instructions}");
     }
 }

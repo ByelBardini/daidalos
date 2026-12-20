@@ -32,7 +32,7 @@ Opcional, na raiz da pasta. `KitManifest::parse(texto)` (`kits/manifest.rs`) ace
 
 ## Índice dos kits
 
-`KitStore` (`kits/store.rs`, `Send + Sync`: a importação roda numa thread) lista, grava e remove os kits. Adaptadores: `LocalKitStore` (`at(pasta)` ou `in_data_dir()`, em `<dados>/daidalos/objects/kits/index.json`) e o fake `InMemoryKitStore`.
+`KitStore` (`kits/store.rs`, `Send + Sync`: a importação roda numa thread) lista, grava e remove os kits. Adaptadores: `LocalKitStore` (`at(pasta)` ou `in_data_dir()`, em `<dados>/.daidalos/objects/kits/index.json`) e o fake `InMemoryKitStore`.
 
 - `Kit { name, objects, textures }`; `KitObject { hash, name, group, size, light, blocks_light, tags }` (`tags` com `#[serde(default)]`: índice gravado antes abre sem elas; reimportar troca as do kit); `KitTexture { hash, name, group, average }`.
 - `list()` vem em ordem alfabética sem caixa; sem o arquivo, vazio.

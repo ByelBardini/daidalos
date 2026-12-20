@@ -1,78 +1,21 @@
-//! O diálogo "Conectar ao Claude": o comando do Claude Code e a configuração do
-//! Claude Desktop que apontam para este executável com `--mcp`. O app não mexe
+//! O diálogo "Conectar uma IA": a pessoa escolhe a IA que usa e copia o trecho
+//! que aponta para este executável com `--mcp` ([`AiClient`]). O app não mexe
 //! no arquivo de outro programa: só copia. A cópia passa pelo [`TextClipboard`]
-//! do contexto; sem ele, pelo do webview.
+//! do contexto; sem ele, pelo do sistema.
 
 use std::rc::Rc;
 
 use dioxus::prelude::*;
 
+use super::connect_clients::AiClient;
 use crate::components::{
     Dialog, FormMessage, FormMessageTone, SecondaryButton, SecondaryButtonSize,
 };
 use crate::i18n::{Translator, use_translator};
-use crate::services::{TextClipboard, WebviewClipboard};
+use crate::services::{SystemClipboard, TextClipboard};
 
-/// Qual dos dois trechos.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Snippet {
-    Code,
-    Desktop,
-}
-
-impl Snippet {
-    const fn title_key(self) -> &'static str {
-        match self {
-            Self::Code => "connect-code-title",
-            Self::Desktop => "connect-desktop-title",
-        }
-    }
-
-    const fn step_key(self) -> &'static str {
-        match self {
-            Self::Code => "connect-code-step",
-            Self::Desktop => "connect-desktop-step",
-        }
-    }
-
-    const fn button_key(self) -> &'static str {
-        match self {
-            Self::Code => "connect-code-copy",
-            Self::Desktop => "connect-desktop-copy",
-        }
-    }
-
-    const fn copied_key(self) -> &'static str {
-        match self {
-            Self::Code => "connect-code-copied",
-            Self::Desktop => "connect-desktop-copied",
-        }
-    }
-
-    fn text(self, exe_path: &str) -> String {
-        match self {
-            Self::Code => claude_code_command(exe_path),
-            Self::Desktop => claude_desktop_config(exe_path),
-        }
-    }
-}
-
-/// A última cópia pedida e se ela deu certo.
-type CopyOutcome = Option<(Snippet, bool)>;
-
-fn claude_code_command(exe_path: &str) -> String {
-    format!("claude mcp add --scope user daidalos -- \"{exe_path}\" --mcp")
-}
-
-/// O bloco `mcpServers`; o caminho sai como string JSON (barras e aspas
-/// escapadas).
-fn claude_desktop_config(exe_path: &str) -> String {
-    let command = serde_json::Value::from(exe_path);
-    format!(
-        "{{\n  \"mcpServers\": {{\n    \"daidalos\": {{\n      \"command\": {command},\n      \
-         \"args\": [\"--mcp\"]\n    }}\n  }}\n}}"
-    )
-}
+/// A última cópia pedida: de qual IA e se deu certo.
+type CopyOutcome = Option<(AiClient, bool)>;
 
 /// O diálogo. Sem `exe_path` ele diz que não achou o programa.
 #[component]
@@ -80,12 +23,12 @@ pub(super) fn ConnectDialog(exe_path: Option<String>, on_close: EventHandler<()>
     let translator = use_translator();
     rsx! {
         Dialog {
-            title_id: "connect-claude",
+            title_id: "connect-ai",
             title: translator.tr("connect-title"),
             description: translator.tr("connect-description"),
             on_close,
             if let Some(exe_path) = exe_path {
-                Snippets { exe_path }
+                ClientSnippet { exe_path }
             } else {
                 FormMessage {
                     tone: FormMessageTone::Error,
@@ -102,61 +45,91 @@ pub(super) fn ConnectDialog(exe_path: Option<String>, on_close: EventHandler<()>
     }
 }
 
+/// O seletor e o trecho da IA escolhida; trocar de IA apaga o aviso da cópia.
 #[component]
-fn Snippets(exe_path: String) -> Element {
+fn ClientSnippet(exe_path: String) -> Element {
+    let mut client = use_signal(|| AiClient::ClaudeCode);
+    let mut outcome = use_signal(|| None::<(AiClient, bool)>);
+    let copy = use_copy(outcome);
+    rsx! {
+        ClientPicker {
+            chosen: client(),
+            on_pick: move |picked| {
+                client.set(picked);
+                outcome.set(None);
+            },
+        }
+        SnippetSection { client: client(), exe_path, outcome: outcome(), copy }
+    }
+}
+
+/// Escreve o trecho na área de transferência e guarda o resultado em `outcome`.
+fn use_copy(mut outcome: Signal<CopyOutcome>) -> Callback<(AiClient, String)> {
     let clipboard = use_hook(clipboard_port);
-    let mut outcome = use_signal(|| None::<(Snippet, bool)>);
-    let copy = use_callback(move |(snippet, text): (Snippet, String)| {
+    use_callback(move |(client, text): (AiClient, String)| {
         let written = clipboard.write(text);
         spawn(async move {
             let result = written.await;
             if let Err(error) = &result {
                 tracing::warn!(%error, "clipboard write failed");
             }
-            outcome.set(Some((snippet, result.is_ok())));
+            outcome.set(Some((client, result.is_ok())));
         });
-    });
+    })
+}
+
+/// A porta do contexto ou, sem ela, a do sistema.
+fn clipboard_port() -> Rc<dyn TextClipboard> {
+    try_consume_context::<Rc<dyn TextClipboard>>().unwrap_or_else(|| Rc::new(SystemClipboard))
+}
+
+#[component]
+fn ClientPicker(chosen: AiClient, on_pick: EventHandler<AiClient>) -> Element {
+    let translator = use_translator();
     rsx! {
-        div { class: "connect-snippets",
-            for snippet in [Snippet::Code, Snippet::Desktop] {
-                SnippetSection {
-                    snippet,
-                    text: snippet.text(&exe_path),
-                    outcome: outcome(),
-                    copy,
+        label { class: "sort-select",
+            {translator.tr("connect-client-label")}
+            select {
+                oninput: move |event: FormEvent| {
+                    if let Some(picked) = AiClient::from_value(&event.value()) {
+                        on_pick.call(picked);
+                    }
+                },
+                for client in AiClient::ALL {
+                    option {
+                        key: "{client.value()}",
+                        value: client.value(),
+                        selected: client == chosen,
+                        {translator.tr(client.label_key())}
+                    }
                 }
             }
         }
     }
 }
 
-/// A porta do contexto ou, sem ela, a do webview.
-fn clipboard_port() -> Rc<dyn TextClipboard> {
-    try_consume_context::<Rc<dyn TextClipboard>>().unwrap_or_else(|| Rc::new(WebviewClipboard))
-}
-
 #[component]
 fn SnippetSection(
-    snippet: Snippet,
-    text: String,
+    client: AiClient,
+    exe_path: String,
     outcome: CopyOutcome,
-    copy: Callback<(Snippet, String)>,
+    copy: Callback<(AiClient, String)>,
 ) -> Element {
     let translator = use_translator();
+    let text = client.snippet(&exe_path, &translator);
     let copied = text.clone();
     let message = outcome
-        .filter(|(asked, _)| *asked == snippet)
-        .map(|(_, done)| copy_message(&translator, snippet, done));
+        .filter(|(asked, _)| *asked == client)
+        .map(|(_, done)| copy_message(&translator, done));
     rsx! {
         section { class: "connect-snippet",
-            h3 { class: "panel-section__title", {translator.tr(snippet.title_key())} }
-            p { class: "dialog__text", {translator.tr(snippet.step_key())} }
+            p { class: "dialog__text", {translator.tr(client.step_key())} }
             pre { class: "mono connect-snippet__code", "{text}" }
             div {
                 SecondaryButton {
-                    label: translator.tr(snippet.button_key()),
+                    label: translator.tr("connect-copy"),
                     size: SecondaryButtonSize::Small,
-                    onclick: move |_| copy.call((snippet, copied.clone())),
+                    onclick: move |_| copy.call((client, copied.clone())),
                 }
             }
             if let Some((tone, message)) = message {
@@ -166,16 +139,9 @@ fn SnippetSection(
     }
 }
 
-fn copy_message(
-    translator: &Translator,
-    snippet: Snippet,
-    done: bool,
-) -> (FormMessageTone, String) {
+fn copy_message(translator: &Translator, done: bool) -> (FormMessageTone, String) {
     if done {
-        (
-            FormMessageTone::Neutral,
-            translator.tr(snippet.copied_key()),
-        )
+        (FormMessageTone::Neutral, translator.tr("connect-copied"))
     } else {
         (FormMessageTone::Error, translator.tr("connect-copy-failed"))
     }

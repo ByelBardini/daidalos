@@ -1,5 +1,6 @@
-//! O servidor MCP (`daidalos-app --mcp`): o Claude opera a biblioteca local e o
-//! mapa por stdio, sem janela. O stdout é só do protocolo; o log vai ao stderr.
+//! O servidor MCP (`daidalos-app --mcp`): uma IA instalada no computador opera a
+//! biblioteca local e o mapa por stdio, sem janela. O stdout é só do protocolo;
+//! o log vai ao stderr.
 
 mod catalog;
 mod edit_session;
@@ -15,13 +16,14 @@ mod map_read;
 mod objects;
 mod ports;
 mod reply;
+mod schema;
 mod serve;
 mod server;
 mod view;
 mod walls;
 
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 
 pub use ports::{AssetStores, McpPorts};
 pub use serve::{McpError, run, serve};

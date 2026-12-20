@@ -12,7 +12,7 @@
 
 O Daidalos é um **app desktop** para montar mapas em grid. O mestre pinta o chão, desenha paredes, posiciona objetos de uma biblioteca e organiza tudo em camadas. No fim, exporta uma imagem (PNG/JPG/WebP) pronta para os jogadores.
 
-O app é **100% local**: sem conta e sem servidor, os mapas, as pastas, as tags, a lixeira e as imagens enviadas ficam no computador de quem usa. O mestre também pode pedir o mapa em conversa: o mesmo executável atende o Claude por **MCP**, na mesma máquina, e opera a mesma biblioteca. É distribuído como um instalador de Windows pelos releases do GitHub e se atualiza por dentro. Um **servidor** continua no repositório, só com contas e login, como base de uma futura biblioteca compartilhada.
+O app é **100% local**: sem conta e sem servidor, os mapas, as pastas, as tags, a lixeira e as imagens enviadas ficam no computador de quem usa. O mestre também pode pedir o mapa em conversa: o mesmo executável atende a IA instalada (Claude, ChatGPT e Codex, Gemini, Cursor, VS Code…) por **MCP**, na mesma máquina, e opera a mesma biblioteca. É distribuído como um instalador de Windows pelos releases do GitHub e se atualiza por dentro. Um **servidor** continua no repositório, só com contas e login, como base de uma futura biblioteca compartilhada.
 
 ### Objetivos
 - Editor agradável e rápido de usar, com interface bonita
@@ -40,7 +40,7 @@ O app é **100% local**: sem conta e sem servidor, os mapas, as pastas, as tags,
 |---|---|
 | Linguagem | Rust em tudo (cliente e servidor) |
 | Cliente | App desktop com **Dioxus** (desktop/webview), estilo em CSS |
-| Dados do app | **SQLite** local (`%APPDATA%\daidalos`), acesso via **SQLx**; texturas e objetos importados em pastas ao lado |
+| Dados do app | **SQLite** local (`%USERPROFILE%\.daidalos`), acesso via **SQLx**; texturas e objetos importados em pastas ao lado |
 | Login no app | Não há: o app não fala com servidor |
 | Servidor | Rust com **Axum** + **PostgreSQL**, só contas e login; base da futura biblioteca compartilhada |
 | Login no servidor | Usuário e senha (Argon2id) + token de sessão |
@@ -57,7 +57,7 @@ O app é **100% local**: sem conta e sem servidor, os mapas, as pastas, as tags,
 | Salvamento | Autosave + undo/redo |
 | Exportação | PNG/JPG/WebP, pixels por célula, escolha de camadas e grid |
 | Lorkarium | Só exportar arquivo (sem integração direta) |
-| Assistente (MCP) | O próprio executável com `--mcp` (sem janela, stdio, crate `rmcp`), para Claude Desktop e Claude Code na mesma máquina; faz o que o editor e a biblioteca fazem, menos apagar de vez |
+| Assistente (MCP) | O próprio executável com `--mcp` (sem janela, stdio, crate `rmcp`), para a IA instalada na mesma máquina que abra um servidor MCP local; faz o que o editor e a biblioteca fazem, menos apagar de vez |
 | Idioma | Português, com i18n preparado |
 | Tema | Só escuro |
 | Arquivo local | Pacote portátil `.daidalos` (zip com mapa + assets), com importar/exportar |
@@ -72,7 +72,7 @@ O app é **100% local**: sem conta e sem servidor, os mapas, as pastas, as tags,
 │  editor, biblioteca, export │                              └──────────────────┘
 └───────┬──────────────┬──────┘
         │ usa          │ lê e grava
-┌───────▼───────┐  %APPDATA%\daidalos: library.db (SQLite), textures/, objects/
+┌───────▼───────┐  %USERPROFILE%\.daidalos: library.db (SQLite), textures/, objects/
 │ daidalos-core │
 └───────▲───────┘  ┌──────────────────────────┐
         │ usa      │  daidalos-server (Axum)  │ ───► PostgreSQL (contas e sessões)
@@ -83,7 +83,7 @@ O app é **100% local**: sem conta e sem servidor, os mapas, as pastas, as tags,
 O app e o servidor não se falam hoje.
 
 ### Servidor MCP (`daidalos-app --mcp`)
-Processo à parte do app aberto, sem janela, iniciado pelo Claude: fala o protocolo pelo stdio (o log vai ao stderr) e usa o mesmo `library.db`, os mesmos stores e o mesmo renderizador (`app/src/mcp/`, sem crate nova). Os dois processos se entendem pelo banco: o app aberto percebe a escrita de fora (`PRAGMA data_version`) e redesenha; a gravação segue o `doc_version`, e o MCP relê e reaplica em vez de sobrescrever. O instalador pede a saída do processo por `%APPDATA%\daidalos\mcp.stop`, para não prender o `.exe`.
+Processo à parte do app aberto, sem janela, iniciado pela IA: fala o protocolo pelo stdio (o log vai ao stderr) e usa o mesmo `library.db`, os mesmos stores e o mesmo renderizador (`app/src/mcp/`, sem crate nova). Os dois processos se entendem pelo banco: o app aberto percebe a escrita de fora (`PRAGMA data_version`) e redesenha; a gravação segue o `doc_version`, e o MCP relê e reaplica em vez de sobrescrever. O instalador pede a saída do processo por `%USERPROFILE%\.daidalos\mcp.stop`, para não prender o `.exe`.
 
 ### Workspace Cargo
 
@@ -214,13 +214,14 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 - Indicador de estado: "salvo", "salvando…", "erro ao salvar" (tenta de novo sozinho)
 - Controle de versão otimista (`doc_version`): se o mapa mudou em outro lugar (outra janela), avisa em vez de sobrescrever
 
-### Pelo Claude (MCP)
-- Ligação pelo item **Conectar ao Claude** da biblioteca, que só copia o comando (Claude Code) ou a configuração (Claude Desktop); o app não escreve no arquivo de outro programa
+### Por uma IA (MCP)
+- Ligação pelo item **Conectar uma IA** da biblioteca: a pessoa escolhe a IA (Claude Code, Claude Desktop, ChatGPT e Codex, Gemini CLI, Cursor, VS Code ou Outra) e o app mostra onde colar e copia o trecho dela; o app não escreve no arquivo de outro programa
+- Os esquemas das ferramentas saem no subconjunto de JSON Schema que todo cliente aceita, e nenhum texto publicado cita uma IA específica
 - Faz pelas ferramentas o que o editor e a biblioteca fazem: mapas, pastas e tags; camadas, notas e grid; chão e borracha; paredes, portas e janelas; objetos e dispersão; luzes e áreas de luz; importar textura, objeto e kit por caminho no computador; ver e exportar
 - **Ver o mapa** devolve a imagem do renderizador da exportação, com réguas em células (não é foto da janela e funciona com o app fechado)
 - Apagar mapa ou pasta é só mandar para a lixeira; não há apagar de vez, esvaziar, apagar tag nem remover kit
 - Exportação em `Imagens\Daidalos`, sem sobrescrever
-- O desfazer do Claude vale para a conversa dele; o `Ctrl+Z` do app não alcança essas mudanças
+- O desfazer da IA vale para a conversa dela; o `Ctrl+Z` do app não alcança essas mudanças
 - Nomes, descrições e erros das ferramentas em inglês (são lidos pelo modelo)
 
 ---
@@ -264,7 +265,7 @@ O usuário cria quantas camadas quiser, de qualquer tipo, e pode renomear, reord
 ## 8. Dados, distribuição e servidor
 
 ### Dados no computador
-Tudo o que o usuário cria fica em `%APPDATA%\daidalos`:
+Tudo o que o usuário cria fica em `%USERPROFILE%\.daidalos`:
 
 | Item | Conteúdo |
 |---|---|

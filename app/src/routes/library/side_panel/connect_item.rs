@@ -1,4 +1,4 @@
-//! O item "Conectar ao Claude" do painel e o diálogo que ele abre. Como o
+//! O item "Conectar uma IA" do painel e o diálogo que ele abre. Como o
 //! "Kits", ele só aparece com o link no contexto ([`use_connect_link`]).
 
 use dioxus::prelude::*;
@@ -8,7 +8,7 @@ use crate::components::{Icon, IconName};
 use crate::i18n::use_translator;
 use crate::services::running_program_path;
 
-/// O que o item "Conectar ao Claude" faz.
+/// O que o item "Conectar uma IA" faz.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct ConnectLink {
     open: Callback<()>,
@@ -34,7 +34,7 @@ pub(in crate::routes::library) fn ConnectHost(open: Signal<bool>) -> Element {
     }
 }
 
-/// "Conectar ao Claude", abaixo de "Kits": clique e Enter abrem o diálogo.
+/// "Conectar uma IA", abaixo de "Kits": clique e Enter abrem o diálogo.
 #[component]
 pub(super) fn ConnectItem(link: ConnectLink) -> Element {
     let translator = use_translator();

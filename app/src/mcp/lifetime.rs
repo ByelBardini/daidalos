@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn the_installer_writes_the_file_the_server_watches() {
         let script = include_str!("../../installer/app-closed.nsh");
-        let watched = format!(r"$APPDATA\daidalos\{STOP_FILE}");
+        let watched = format!(r"$PROFILE\.daidalos\{STOP_FILE}");
         assert!(script.contains(&watched), "expected {watched}");
     }
 }

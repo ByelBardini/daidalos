@@ -47,7 +47,7 @@ impl LocalLibraryOpener {
         clock: Arc<dyn WallClock>,
         thumbnails: Arc<dyn ThumbnailStore>,
     ) -> Self {
-        Self::under(dirs::data_dir(), ids, clock, thumbnails)
+        Self::under(crate::services::data_base(), ids, clock, thumbnails)
     }
 
     /// A biblioteca sob `data_dir`; sem pasta de dados, a abertura falha.

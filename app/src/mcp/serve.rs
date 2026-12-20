@@ -24,6 +24,11 @@ pub enum McpError {
     /// O sistema não informou a pasta de dados do usuário.
     #[error("cannot locate the data folder: expected a user data directory, got none")]
     NoDataDir,
+    /// Os mapas ainda estão na pasta antiga: quem os move é o app com janela.
+    #[error(
+        "the maps are still in the old AppData folder, expected them in .daidalos: open the Daidalos app once, then reconnect"
+    )]
+    LibraryNotMoved,
     /// O banco local não abriu.
     #[error(transparent)]
     Database(#[from] LocalDatabaseError),

@@ -1,5 +1,5 @@
 //! O painel da biblioteca: a árvore de pastas (com a raiz "Biblioteca"), as
-//! tags e, embaixo, os kits, o "Conectar ao Claude" e a lixeira. O nome fica numa linha, cortado com
+//! tags e, embaixo, os kits, o "Conectar uma IA" e a lixeira. O nome fica numa linha, cortado com
 //! "…", e o nome inteiro vai no `title`.
 
 mod connect_item;
