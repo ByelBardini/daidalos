@@ -66,6 +66,12 @@ pub type LibraryFuture<'a, T> =
 /// }
 /// ```
 pub trait LibraryRepository: Send + Sync {
+    /// Um selo que só muda quando **outro** processo grava na biblioteca (o
+    /// MCP, por exemplo); o que o app grava não o muda. O padrão, 0, é o de
+    /// quem não tem escritor de fora.
+    fn change_stamp(&self) -> LibraryFuture<'_, u64> {
+        Box::pin(async { Ok(0) })
+    }
     /// Os mapas vivos de um lugar, na ordem pedida.
     fn list_maps<'a>(&'a self, query: &'a MapListQuery) -> LibraryFuture<'a, MapListResponse>;
     /// Cria o mapa com o documento inicial.

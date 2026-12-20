@@ -160,3 +160,23 @@ async fn an_opened_library_reads_the_map_that_still_has_no_thumbnail_to_draw_it(
     let read = LibraryCall::GetMap(MapId::new("Cripta"));
     assert!(library.calls().contains(&read), "{:?}", library.calls());
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_write_from_outside_reads_the_library_again() {
+    let library = Arc::new(library_of(Vec::new()));
+    let opener = ScriptedLibraryOpener::default().opening(library.clone());
+    let mut dom = booted(opener);
+    dom.rebuild_in_place();
+    let _ = settle(&mut dom).await;
+    library.set_change_stamp(1);
+    for _ in 0..3 {
+        let _ = tokio::time::timeout(Duration::from_millis(1200), dom.wait_for_work()).await;
+        dom.render_immediate(&mut NoOpMutations);
+    }
+    let listed = library
+        .calls()
+        .iter()
+        .filter(|call| matches!(call, LibraryCall::ListFolders))
+        .count();
+    assert_eq!(listed, 2, "{:?}", library.calls());
+}

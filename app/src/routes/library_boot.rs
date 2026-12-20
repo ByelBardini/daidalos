@@ -15,7 +15,8 @@ use crate::services::{
     WindowChromeHandle,
 };
 use crate::state::{
-    LibraryDriver, LibraryView, ThreadExecutor, ThumbnailDriver, ThumbnailPorts, Thumbnails,
+    ExternalChanges, KitDriver, LibraryDriver, LibraryView, LibraryWatch, ThreadExecutor,
+    ThumbnailDriver, ThumbnailPorts, Thumbnails,
 };
 
 /// A asa no disco. Fixa, do próprio repositório; a cor crua mora no arquivo
@@ -43,7 +44,8 @@ impl PartialEq for OpenedPort {
 
 /// Abre a biblioteca com as [`LibraryPorts`] do contexto e só então mostra
 /// `children`, já com o repositório, os drivers, o `Signal<Thumbnails>` e o
-/// relógio no contexto. Se não abre, "Tentar de novo" pede outra vez; nada é
+/// relógio no contexto, e passa a vigiar o que outro processo grava
+/// (`PRAGMA data_version`). Se não abre, "Tentar de novo" pede outra vez; nada é
 /// apagado. Também pede do contexto os `Arc` de `ThumbnailStore`,
 /// `TextureStore` e `ObjectStore`, com que desenha as miniaturas.
 ///
@@ -90,11 +92,30 @@ fn OpenedLibrary(library: OpenedPort, children: Element) -> Element {
     let view = use_context_provider(|| Signal::new(LibraryView::default()));
     let repository = library.0;
     let driven = Arc::clone(&repository);
-    use_context_provider(move || LibraryDriver::new(driven, view));
+    let driver = use_context_provider(move || LibraryDriver::new(driven, view));
+    use_external_changes(Arc::clone(&repository), driver);
     use_thumbnails(Arc::clone(&repository));
     use_context_provider(move || repository);
     use_context_provider(move || clock);
     children
+}
+
+/// Vigia o que outro processo grava: avisa as telas pelo [`ExternalChanges`],
+/// relê o catálogo de kits (quando há um) e o lugar aberto na biblioteca.
+fn use_external_changes(repository: Arc<dyn LibraryRepository>, driver: LibraryDriver) {
+    let changes = use_context_provider(|| ExternalChanges(Signal::new(0)));
+    let kits = use_hook(try_consume_context::<KitDriver>);
+    use_hook(move || {
+        let ExternalChanges(mut changes) = changes;
+        let on_change = async move || {
+            changes += 1;
+            if let Some(kits) = &kits {
+                kits.retry();
+            }
+            driver.refresh().await;
+        };
+        spawn(LibraryWatch::new(repository).run(on_change));
+    });
 }
 
 /// Põe no contexto o `Signal<Thumbnails>`, que a grade lê, e o

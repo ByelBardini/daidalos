@@ -13,6 +13,7 @@
 
 - Caminho: `library_path(data_dir)` = `<data_dir>/daidalos/library.db` (em produção, `%APPDATA%\daidalos\library.db`; quem chama passa a pasta).
 - `LocalDatabase::open(path)` cria a pasta e o arquivo, liga WAL, `foreign_keys` e `busy_timeout` de 5 s e aplica `app/migrations/`. `close()` solta o arquivo. `Clone` divide o mesmo pool.
+- `change_stamp()` da porta é o `PRAGMA data_version` (`LocalDatabase::data_version`): muda só quando outra conexão (outro processo) grava. Depende de a conexão única nunca ser reciclada.
 - **Uma conexão só** (`max_connections(1)`): não pegue uma segunda com uma transação aberta, que a chamada espera a primeira até o tempo limite do pool e falha. Escrita que lê antes usa `write()` (`BEGIN IMMEDIATE`).
 - Banco que já existe é conferido por uma conexão só de leitura, antes de qualquer escrita: migração que o app não conhece → `NewerThanApp { path, found, latest }` e o arquivo fica intacto; migração pendente → cópia `library.db.bak` (`VACUUM INTO` num `.bak.part` renomeado) antes de aplicar. Só há uma cópia: a da última migração.
 - `LocalDatabaseError`: `NoDataDir` (o único sem caminho), `Directory`, `NewerThanApp`, `Open` (arquivo que não é SQLite), `Backup`, `Migrate`; os demais citam o caminho.

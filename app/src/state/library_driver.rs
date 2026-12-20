@@ -72,6 +72,28 @@ impl LibraryDriver {
         self.run(self.current().retry()).await;
     }
 
+    /// Relê o lugar aberto depois de uma gravação de fora, sem passar por
+    /// `Loading`. A releitura que falha não muda a tela; o lugar que sumiu
+    /// (pasta na lixeira) volta à raiz.
+    pub(crate) async fn refresh(&self) {
+        let request = self.current().fetch_request();
+        match self.fetch(&request).await {
+            Ok(contents) => {
+                let (view, _) = self.current().on_fetched(&request, Ok(contents));
+                self.show(view);
+            }
+            Err(failure) => self.refresh_failed(&request, failure).await,
+        }
+    }
+
+    async fn refresh_failed(&self, request: &FetchRequest, failure: LibraryFailure) {
+        let gone = failure == LibraryFailure::NotFound;
+        if gone && self.current().fetch_request() == *request {
+            return self.open(LibraryPlace::default()).await;
+        }
+        tracing::warn!(%failure, "library refresh failed");
+    }
+
     /// Cria o mapa na pasta aberta; o id volta para a tela abrir o editor.
     ///
     /// # Errors
