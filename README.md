@@ -20,28 +20,27 @@ Funciona **inteiro no seu computador**: sem conta, sem servidor, nada enviado pa
 
 Quando abre, o Daidalos procura uma versão nova. Havendo, a biblioteca mostra o aviso com **Atualizar agora** ou **Depois**. Em "Atualizar agora" o app baixa, confere a assinatura, fecha, instala e abre de novo. Os mapas ficam como estão.
 
-### Conectar ao Claude
+### Conectar uma IA
 
-Ligado ao Daidalos, o Claude cria, edita, vê e exporta os mapas da sua biblioteca a partir de um pedido em conversa. Funciona com o **Claude Desktop** e o **Claude Code** no mesmo computador (não pelo celular nem pelo site), com o Daidalos instalado.
+Ligada ao Daidalos, a IA cria, edita, vê e exporta os mapas da sua biblioteca a partir de um pedido em conversa. Funciona com IAs instaladas no mesmo computador que abrem um servidor MCP local (não pelo celular nem pelo site): **Claude Code**, **Claude Desktop**, **ChatGPT e Codex**, **Gemini CLI**, **Cursor**, **VS Code** ou outra que aceite um programa e um argumento.
 
-1. No Daidalos, na biblioteca, clique em **Conectar ao Claude**, no painel da esquerda.
-2. Ligue o Claude que você usa:
-   - **Claude Code:** **Copiar comando**, cole no terminal e rode uma vez. O comando é `claude mcp add --scope user daidalos -- "<caminho do daidalos-app.exe>" --mcp`.
-   - **Claude Desktop:** **Copiar configuração**; no Claude, vá em **Configurações → Desenvolvedor → Editar configuração**, cole no arquivo e reabra o Claude. Se o arquivo já tiver `mcpServers`, acrescente só o bloco `daidalos`.
-3. Peça o mapa em conversa. Por exemplo: "crie um mapa de uma cripta com duas salas, porta entre elas e uma tocha, e me mostre".
+1. No Daidalos, na biblioteca, clique em **Conectar uma IA**, no painel da esquerda.
+2. Em **Qual IA você usa?**, escolha a sua. O diálogo mostra onde colar e o trecho pronto, com o caminho do `daidalos-app.exe`.
+3. Clique em **Copiar**, cole onde o passo indica (o terminal, para o Claude Code; o arquivo de configuração da IA, nas outras) e reabra a IA.
+4. Peça o mapa em conversa. Por exemplo: "crie um mapa de uma cripta com duas salas, porta entre elas e uma tocha, e me mostre".
 
-O Daidalos não precisa estar aberto. Aberto, ele redesenha sozinho o que o Claude grava, sem trocar de tela. Se você e o Claude mexerem no mesmo mapa ao mesmo tempo, o app avisa do conflito em vez de sobrescrever.
+O Daidalos não precisa estar aberto. Aberto, ele redesenha sozinho o que a IA grava, sem trocar de tela. Se você e a IA mexerem no mesmo mapa ao mesmo tempo, o app avisa do conflito em vez de sobrescrever.
 
 O que saber antes:
 
-- O Claude não apaga de vez: mapas e pastas vão para a lixeira.
+- A IA não apaga de vez: mapas e pastas vão para a lixeira.
 - As imagens exportadas saem em `Imagens\Daidalos`, sem sobrescrever arquivo que já existe.
-- O `Ctrl+Z` do app não desfaz o que o Claude fez; peça a ele para desfazer.
-- A atualização ou a desinstalação do Daidalos encerra a ligação: reabra o Claude depois.
+- O `Ctrl+Z` do app não desfaz o que a IA fez; peça a ela para desfazer.
+- A atualização ou a desinstalação do Daidalos encerra a ligação: reabra a IA depois.
 
 ### Onde ficam os seus dados
 
-Tudo em `%APPDATA%\daidalos` (cole esse caminho na barra do Explorador de Arquivos):
+Tudo em `%USERPROFILE%\.daidalos` (cole esse caminho na barra do Explorador de Arquivos):
 
 | Item | O que é |
 | ---- | ------- |
@@ -49,7 +48,7 @@ Tudo em `%APPDATA%\daidalos` (cole esse caminho na barra do Explorador de Arquiv
 | `textures\` | Texturas que você enviou |
 | `objects\` | Objetos que você importou |
 
-**Backup:** feche o Daidalos e copie a pasta `daidalos` inteira para outro lugar. Para restaurar, ou levar para outro computador, instale o app, feche-o e coloque a cópia no lugar da pasta.
+**Backup:** feche o Daidalos e copie a pasta `.daidalos` inteira para outro lugar. Para restaurar, ou levar para outro computador, instale o app, feche-o e coloque a cópia no lugar da pasta.
 
 **Desinstalar** (em "Aplicativos instalados") mantém os dados. Eles só são apagados se você marcar "Apagar também meus mapas, texturas e objetos".
 
@@ -85,7 +84,7 @@ São o `dx` (CLI do Dioxus), o `cargo machete` (dependência sem uso) e o `sqlx`
 cargo xtask dev
 ```
 
-Roda o `dx serve`. Não há banco, storage nem API para subir. O app em desenvolvimento usa a mesma pasta de dados do app instalado (`%APPDATA%\daidalos` no Windows) e não procura atualização.
+Roda o `dx serve`. Não há banco, storage nem API para subir. O app em desenvolvimento usa a mesma pasta de dados do app instalado (`%USERPROFILE%\.daidalos` no Windows) e não procura atualização.
 
 ### Rodando o servidor
 
