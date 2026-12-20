@@ -152,11 +152,10 @@ fn subject(map_id: &MapId) -> String {
 
 /// O histórico guardado, se ainda é o da versão do banco; senão, um vazio.
 fn history_at(sessions: &HashMap<MapId, Session>, map_id: &MapId, doc_version: u64) -> History {
-    sessions
-        .get(map_id)
-        .filter(|session| session.doc_version == doc_version)
-        .map(|session| session.history.clone())
-        .unwrap_or_default()
+    match sessions.get(map_id) {
+        Some(session) if session.doc_version == doc_version => session.history.clone(),
+        _ => History::default(),
+    }
 }
 
 /// A recusa do core; a de camada travada diz o nome e como destravar.
