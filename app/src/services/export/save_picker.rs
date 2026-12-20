@@ -1,9 +1,13 @@
 //! Diálogo "Salvar como" da exportação.
 
+use std::future::Future;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use daidalos_core::export::ImageFormat;
+use dioxus::desktop::DesktopContext;
+use dioxus::prelude::try_consume_context;
 
 /// O que o Windows não aceita num nome de arquivo, além dos controles.
 const FORBIDDEN: [char; 9] = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
@@ -51,11 +55,23 @@ pub enum SaveKind {
     Lorkarium,
 }
 
+/// A resposta do "Salvar como", que chega quando o usuário decide.
+///
+/// # Examples
+///
+/// ```
+/// use daidalos_app::services::SaveAnswer;
+///
+/// let gave_up: SaveAnswer = Box::pin(async { None });
+/// ```
+pub type SaveAnswer = Pin<Box<dyn Future<Output = Option<PathBuf>>>>;
+
 /// Porta do diálogo "Salvar como".
 pub trait SavePicker {
     /// Pergunta onde salvar, sugerindo `suggested` com a extensão de `kind`;
-    /// `None` quando o usuário desiste.
-    fn pick(&self, suggested: &str, kind: SaveKind) -> Option<PathBuf>;
+    /// `None` quando o usuário desiste. Não pode prender a thread da
+    /// interface: o segundo clique reentraria no evento que abriu o diálogo.
+    fn pick(&self, suggested: &str, kind: SaveKind) -> SaveAnswer;
 }
 
 /// Diálogo nativo do sistema.
@@ -71,12 +87,21 @@ pub trait SavePicker {
 pub struct NativeSavePicker;
 
 impl SavePicker for NativeSavePicker {
-    fn pick(&self, suggested: &str, kind: SaveKind) -> Option<PathBuf> {
+    fn pick(&self, suggested: &str, kind: SaveKind) -> SaveAnswer {
         let (label, extension) = file_type(kind);
-        rfd::FileDialog::new()
+        let dialog = rfd::AsyncFileDialog::new()
             .add_filter(label, &[extension])
-            .set_file_name(format!("{suggested}.{extension}"))
-            .save_file()
+            .set_file_name(format!("{suggested}.{extension}"));
+        let answer = owned_by_the_window(dialog).save_file();
+        Box::pin(async move { answer.await.map(|file| file.path().to_path_buf()) })
+    }
+}
+
+/// Com a janela do app como dona, ela não aceita clique com o diálogo aberto.
+fn owned_by_the_window(dialog: rfd::AsyncFileDialog) -> rfd::AsyncFileDialog {
+    match try_consume_context::<DesktopContext>() {
+        Some(desktop) => dialog.set_parent(&*desktop.window),
+        None => dialog,
     }
 }
 
@@ -102,8 +127,8 @@ fn file_type(kind: SaveKind) -> (&'static str, &'static str) {
 /// use daidalos_app::services::{SaveKind, SavePicker, ScriptedSavePicker};
 ///
 /// let picker = ScriptedSavePicker::new(vec![Some("a.lkmap".into())]);
-/// assert_eq!(picker.pick("a", SaveKind::Lorkarium), Some("a.lkmap".into()));
-/// assert_eq!(picker.pick("a", SaveKind::Lorkarium), None);
+/// let _answer = picker.pick("a", SaveKind::Lorkarium);
+/// assert_eq!(picker.asked().len(), 1);
 /// ```
 #[derive(Debug, Default)]
 pub struct ScriptedSavePicker {
@@ -142,18 +167,31 @@ impl ScriptedSavePicker {
 }
 
 impl SavePicker for ScriptedSavePicker {
-    fn pick(&self, suggested: &str, kind: SaveKind) -> Option<PathBuf> {
+    fn pick(&self, suggested: &str, kind: SaveKind) -> SaveAnswer {
         let mut script = self.script();
         script.asked.push((suggested.to_owned(), kind));
-        script.answers.pop().flatten()
+        let answer = script.answers.pop().flatten();
+        Box::pin(std::future::ready(answer))
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
+
     use daidalos_core::export::Quality;
 
     use super::*;
+
+    /// O fake responde na hora: uma consulta basta.
+    fn answered(picker: &ScriptedSavePicker, name: &str, kind: SaveKind) -> Option<PathBuf> {
+        let answer = pin!(picker.pick(name, kind));
+        match answer.poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(chosen) => chosen,
+            Poll::Pending => None,
+        }
+    }
 
     #[test]
     fn characters_windows_refuses_are_removed_from_the_map_name() {
@@ -196,12 +234,10 @@ mod tests {
     #[test]
     fn scripted_picker_answers_in_order_and_records_what_was_asked() {
         let picker = ScriptedSavePicker::new(vec![Some("um.png".into()), None]);
-        assert_eq!(
-            picker.pick("um", SaveKind::Image(ImageFormat::Png)),
-            Some(PathBuf::from("um.png"))
-        );
-        assert_eq!(picker.pick("dois", SaveKind::Lorkarium), None);
-        assert_eq!(picker.pick("três", SaveKind::Image(ImageFormat::Png)), None);
+        let png = SaveKind::Image(ImageFormat::Png);
+        assert_eq!(answered(&picker, "um", png), Some(PathBuf::from("um.png")));
+        assert_eq!(answered(&picker, "dois", SaveKind::Lorkarium), None);
+        assert_eq!(answered(&picker, "três", png), None);
         let asked = [
             ("um".to_owned(), SaveKind::Image(ImageFormat::Png)),
             ("dois".to_owned(), SaveKind::Lorkarium),

@@ -2,6 +2,7 @@
 //! imagens do mapa, entrega o trabalho ao executor, publica cada estado no
 //! `Signal<ExportStatus>` que a faixa lê e lembra as escolhas da sessão.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -46,6 +47,8 @@ struct CurrentJob {
 struct Jobs {
     started: u64,
     current: Option<CurrentJob>,
+    /// Há um "Salvar como" sem resposta.
+    choosing: bool,
 }
 
 /// Dono da exportação enquanto o app vive, uma por vez. Clonar divide o mesmo
@@ -107,14 +110,15 @@ impl ExportDriver {
     }
 
     /// "Exportar…": pergunta o destino, sugerindo `suggested` sem o que o
-    /// Windows recusa, e gera uma cópia de `document`. Desistir no diálogo não muda nada; com um trabalho rodando, nada.
+    /// Windows recusa, e gera uma cópia de `document`. Desistir no diálogo não
+    /// muda nada; com um trabalho rodando ou o diálogo já aberto, nada.
     ///
     /// # Examples
     ///
     /// Ver [`ExportDriver`].
-    pub fn start(&self, document: &MapDocument, options: ExportOptions, suggested: &str) {
+    pub async fn start(&self, document: &MapDocument, options: ExportOptions, suggested: &str) {
         let kind = SaveKind::Image(options.format);
-        self.start_as(kind, document, options, suggested);
+        self.start_as(kind, document, options, suggested).await;
     }
 
     /// "Exportar…" no formato Lorkarium: como [`ExportDriver::start`], gravando
@@ -123,15 +127,21 @@ impl ExportDriver {
     /// # Examples
     ///
     /// Ver [`ExportDriver`].
-    pub fn start_lorkarium(&self, document: &MapDocument, options: ExportOptions, suggested: &str) {
-        self.start_as(SaveKind::Lorkarium, document, options, suggested);
+    pub async fn start_lorkarium(
+        &self,
+        document: &MapDocument,
+        options: ExportOptions,
+        suggested: &str,
+    ) {
+        self.start_as(SaveKind::Lorkarium, document, options, suggested)
+            .await;
     }
 
     #[expect(
         clippy::too_many_arguments,
         reason = "o tipo mais o que o pedido público já recebe"
     )]
-    fn start_as(
+    async fn start_as(
         &self,
         kind: SaveKind,
         document: &MapDocument,
@@ -141,8 +151,7 @@ impl ExportDriver {
         if self.is_running() {
             return;
         }
-        let stem = suggested_file_stem(suggested);
-        let Some(destination) = self.ports.picker.pick(&stem, kind) else {
+        let Some(destination) = self.ask_destination(suggested, kind).await else {
             return;
         };
         self.remember(kind, &options);
@@ -153,6 +162,17 @@ impl ExportDriver {
             options,
         };
         self.launch(Arc::new(request));
+    }
+
+    /// Um "Salvar como" por vez: o segundo pedido não abre outro.
+    async fn ask_destination(&self, suggested: &str, kind: SaveKind) -> Option<PathBuf> {
+        if std::mem::replace(&mut lock(&self.jobs).choosing, true) {
+            return None;
+        }
+        let stem = suggested_file_stem(suggested);
+        let destination = self.ports.picker.pick(&stem, kind).await;
+        lock(&self.jobs).choosing = false;
+        destination
     }
 
     /// "Cancelar": o trabalho para sem gravar e a faixa some.

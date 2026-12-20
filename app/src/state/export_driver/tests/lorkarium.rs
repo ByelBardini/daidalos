@@ -18,7 +18,7 @@ fn the_lorkarium_request_asks_for_a_lkmap_and_writes_it() {
     let disk = Arc::new(InMemoryExportSink::default());
     let mut fixture = lkmap_fixture(disk.clone());
     let map = room("Cripta", 4.0);
-    fixture.driver.start_lorkarium(&map, options(), "Cripta");
+    fixture.start_lorkarium(&map, options(), "Cripta");
     let asked = vec![("Cripta".to_owned(), SaveKind::Lorkarium)];
     assert_eq!(fixture.picker.asked(), asked);
     fixture.finish_jobs();
@@ -32,7 +32,7 @@ fn a_cancelled_lkmap_leaves_no_file() {
     let disk = Arc::new(InMemoryExportSink::default());
     let mut fixture = lkmap_fixture(disk.clone());
     let map = room("Cripta", 4.0);
-    fixture.driver.start_lorkarium(&map, options(), "Cripta");
+    fixture.start_lorkarium(&map, options(), "Cripta");
     fixture.driver.cancel();
     fixture.finish_jobs();
     assert_eq!(fixture.status(), ExportStatus::Idle);
@@ -44,7 +44,7 @@ fn a_full_disk_fails_the_lkmap_and_retry_writes_a_lkmap_again() {
     let disk = Arc::new(InMemoryExportSink::failing_once(io::ErrorKind::StorageFull));
     let mut fixture = lkmap_fixture(disk.clone());
     let map = room("Cripta", 4.0);
-    fixture.driver.start_lorkarium(&map, options(), "Cripta");
+    fixture.start_lorkarium(&map, options(), "Cripta");
     fixture.finish_jobs();
     assert_eq!(reason_of(&fixture.status()), Some(ExportFailure::DiskFull));
     fixture.driver.retry();

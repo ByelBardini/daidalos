@@ -11,6 +11,6 @@ mod sink;
 pub use assets::PackRenderAssets;
 pub use reveal::{ExplorerFileRevealer, FileRevealer, RecordingFileRevealer, RevealError};
 pub use save_picker::{
-    NativeSavePicker, SaveKind, SavePicker, ScriptedSavePicker, suggested_file_stem,
+    NativeSavePicker, SaveAnswer, SaveKind, SavePicker, ScriptedSavePicker, suggested_file_stem,
 };
 pub use sink::{ExportFile, ExportSink, InMemoryExportSink, LocalExportSink, SinkError};
