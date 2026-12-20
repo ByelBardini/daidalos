@@ -9,7 +9,7 @@ use crate::routes::library::fixtures::{ravenloft_view, render_screen};
 use crate::routes::routed_test_app::RoutedApp;
 use crate::test_support::ScriptedLibraryRepository;
 
-const DIALOG: &str = "aria-labelledby=\"connect-claude\"";
+const DIALOG: &str = "aria-labelledby=\"connect-ai\"";
 
 fn app_at(route: Route) -> RoutedApp {
     RoutedApp::at(route, Arc::new(ScriptedLibraryRepository::default()))
@@ -25,7 +25,7 @@ fn library() -> (RoutedApp, Listeners) {
 async fn the_item_sits_between_kits_and_the_trash() {
     let html = app_at(Route::Library {}).mount();
     let kits = html.find("title=\"Kits\"").expect("kits");
-    let connect = html.find("title=\"Conectar ao Claude\"").expect("connect");
+    let connect = html.find("title=\"Conectar uma IA\"").expect("connect");
     let trash = html.find("title=\"Lixeira\"").expect("trash");
     assert!(kits < connect && connect < trash, "{html}");
     assert!(!html.contains(DIALOG), "{html}");
@@ -55,11 +55,11 @@ async fn enter_on_the_item_opens_the_dialog_and_other_keys_do_not() {
 #[tokio::test]
 async fn the_kits_screen_keeps_the_item() {
     let html = app_at(Route::Kits {}).mount();
-    assert!(html.contains("title=\"Conectar ao Claude\""), "{html}");
+    assert!(html.contains("title=\"Conectar uma IA\""), "{html}");
 }
 
 #[test]
 fn without_the_link_in_context_there_is_no_item() {
     let html = render_screen(ravenloft_view());
-    assert!(!html.contains("Conectar ao Claude"), "{html}");
+    assert!(!html.contains("Conectar uma IA"), "{html}");
 }

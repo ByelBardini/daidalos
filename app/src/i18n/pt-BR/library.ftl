@@ -315,19 +315,30 @@ library-empty-trash-text =
             }
     } de vez. Isso não tem volta.
 
-## Diálogo "Conectar ao Claude" (routes/library/connect_dialog.rs)
+## Diálogo "Conectar uma IA" (routes/library/connect_dialog.rs e connect_clients.rs)
 
-connect-side-panel = Conectar ao Claude
-connect-title = Conectar ao Claude
-connect-description = Com o Daidalos ligado ao Claude, ele cria e edita mapas na sua biblioteca. Escolha onde você usa o Claude.
-connect-code-title = Claude Code
-connect-code-step = Cole no terminal e rode uma vez.
-connect-code-copy = Copiar comando
-connect-code-copied = Comando copiado. Cole no terminal.
-connect-desktop-title = Claude Desktop
-connect-desktop-step = Em Configurações → Desenvolvedor → Editar configuração, cole no arquivo e reabra o Claude. Se o arquivo já tiver “mcpServers”, acrescente só o bloco “daidalos”.
-connect-desktop-copy = Copiar configuração
-connect-desktop-copied = Configuração copiada. Cole no arquivo de configuração.
+connect-side-panel = Conectar uma IA
+connect-title = Conectar uma IA
+connect-description = Com o Daidalos ligado, a IA cria e edita mapas na sua biblioteca. Ela precisa estar instalada neste computador.
+connect-client-label = Qual IA você usa?
+connect-client-claude-code = Claude Code
+connect-client-claude-desktop = Claude Desktop
+connect-client-chatgpt-codex = ChatGPT e Codex
+connect-client-gemini-cli = Gemini CLI
+connect-client-cursor = Cursor
+connect-client-vs-code = VS Code
+connect-client-other = Outra
+connect-step-claude-code = Cole no terminal e rode uma vez.
+connect-step-claude-desktop = Em Configurações → Desenvolvedor → Editar configuração, cole no arquivo e reabra o Claude.
+connect-step-chatgpt-codex = Cole no fim de .codex\config.toml, na sua pasta de usuário, e reabra o app. No ChatGPT para computador dá para preencher os mesmos dados em Configurações → Servidores MCP → STDIO.
+connect-step-gemini-cli = Cole em .gemini\settings.json, na sua pasta de usuário, e reabra o Gemini.
+connect-step-cursor = Cole em .cursor\mcp.json, na sua pasta de usuário, e reabra o Cursor.
+connect-step-vs-code = Rode o comando “MCP: Open User Configuration” e cole no arquivo.
+connect-step-other = Qualquer IA que abra um servidor MCP local serve. Informe o programa e o argumento abaixo.
+connect-other-program = Programa:
+connect-other-argument = Argumento:
+connect-copy = Copiar
+connect-copied = Copiado. Agora cole onde o passo acima indica.
 connect-copy-failed = Não deu para copiar. Selecione o texto e use Ctrl+C.
 connect-program-missing = Não achei o programa do Daidalos neste computador. Feche o app, abra de novo e tente outra vez.
 connect-close = Fechar
