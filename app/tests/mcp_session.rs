@@ -161,6 +161,68 @@ async fn the_tools_are_listed(session: &Session) {
     assert_eq!(names.len(), TOOLS.len() + DRAWING_TOOLS.len());
 }
 
+/// O que algum cliente recusa ou perde, em qualquer profundidade do esquema.
+const REFUSED_KEYWORDS: [&str; 6] = ["$ref", "$defs", "$schema", "oneOf", "const", "format"];
+
+/// Os problemas de um esquema publicado; `properties` é um mapa de nomes, não
+/// um esquema, então um campo chamado `format` não conta.
+fn unportable_parts(schema: &Value, path: &str) -> Vec<String> {
+    let Value::Object(node) = schema else {
+        return Vec::new();
+    };
+    let mut found: Vec<String> = REFUSED_KEYWORDS
+        .iter()
+        .filter(|keyword| node.contains_key(**keyword))
+        .map(|keyword| format!("{path}: {keyword}"))
+        .collect();
+    if node.get("type").is_some_and(|kind| !kind.is_string())
+        || node.get("type") == Some(&json!("null"))
+    {
+        found.push(format!("{path}: type {}", node["type"]));
+    }
+    if node.get("type") == Some(&json!("array")) && !node.contains_key("items") {
+        found.push(format!("{path}: array without items"));
+    }
+    for (key, child) in node {
+        found.extend(unportable_children(key, child, &format!("{path}/{key}")));
+    }
+    found
+}
+
+fn unportable_children(key: &str, child: &Value, path: &str) -> Vec<String> {
+    match (key, child) {
+        ("properties", Value::Object(fields)) => fields
+            .iter()
+            .flat_map(|(name, field)| unportable_parts(field, &format!("{path}/{name}")))
+            .collect(),
+        ("anyOf" | "allOf", Value::Array(variants)) => variants
+            .iter()
+            .enumerate()
+            .flat_map(|(at, variant)| unportable_parts(variant, &format!("{path}/{at}")))
+            .collect(),
+        ("items" | "additionalProperties", _) => unportable_parts(child, path),
+        _ => Vec::new(),
+    }
+}
+
+async fn every_schema_is_portable(session: &Session) {
+    let listed = session.client.list_all_tools().await.unwrap();
+    assert_eq!(listed.len(), TOOLS.len() + DRAWING_TOOLS.len());
+    for tool in &listed {
+        let schema = Value::Object((*tool.input_schema).clone());
+        assert_eq!(schema["type"], "object", "{}: {schema}", tool.name);
+        for composition in ["anyOf", "allOf", "oneOf", "not"] {
+            assert!(
+                schema.get(composition).is_none(),
+                "{}: {composition} at the root",
+                tool.name
+            );
+        }
+        let found = unportable_parts(&schema, &tool.name);
+        assert!(found.is_empty(), "{found:#?}");
+    }
+}
+
 async fn a_room_is_built(session: &Session, map: &str) {
     let floor = json!({ "shape": "rect", "x": 0, "y": 0, "width": 10, "height": 8,
         "fill": { "color": "#6b5a45" } });
@@ -244,6 +306,7 @@ async fn an_unknown_parameter_is_refused(session: &Session, map: &str) {
 async fn an_mcp_client_builds_a_whole_map() {
     let session = Session::open().await;
     the_tools_are_listed(&session).await;
+    every_schema_is_portable(&session).await;
     let created = session.ok("create_map", json!({ "name": "Cripta" })).await;
     let map = created["id"].as_str().unwrap();
     a_room_is_built(&session, map).await;
